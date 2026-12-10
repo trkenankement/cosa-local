@@ -1,0 +1,363 @@
+"""Native HA configuration flow. No raw secrets or protocol messages in UI data."""
+from __future__ import annotations
+
+import ipaddress
+import os
+from pathlib import Path
+import stat
+
+import voluptuous as vol
+from homeassistant import config_entries
+from homeassistant.core import callback
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.helpers import selector
+
+from . import flow
+from .const import DOMAIN, DEMO, PHYSICAL, DEFAULT_BOOTSTRAP
+from .private import create_entry_directory, entry_directory
+from .protocol_core.pending_file import FilePendingStore
+from .protocol_core.bootstrap import import_bootstrap, TemplateError, MAX_TEMPLATE
+from .network_preflight import check_ports
+
+
+def _read_bootstrap(config_dir: str, name: str) -> dict:
+    """Read one regular JSON file directly inside the HA config directory."""
+    base = Path(config_dir).resolve()
+    candidate = Path(name)
+    path = (candidate if candidate.is_absolute() else base / candidate)
+    if path.parent.resolve() != base or not path.name.endswith('.json'):
+        raise TemplateError('file must be directly in the HA config directory')
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, 'rb') as file:
+        if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
+            raise TemplateError('regular file required')
+        raw = file.read(MAX_TEMPLATE + 1)
+    return import_bootstrap(raw)
+
+
+def _private_ipv4(value: str) -> str:
+    ip = ipaddress.IPv4Address(value.strip())
+    if not ip.is_private or ip.is_loopback or ip.is_link_local:
+        raise ValueError('private LAN IPv4 required')
+    return str(ip)
+
+
+async def _busy_ports(hass, host: str, dns: bool, clock: bool) -> dict:
+    """Form errors for enabled helpers whose port is already taken on host.
+
+    Point-in-time bind test only (released at once); a free port can still be
+    taken later, which the runtime then reports as a Repairs issue.
+    """
+    if not (dns or clock):
+        return {}
+    try:
+        status = await hass.async_add_executor_job(check_ports, host)
+    except (ValueError, OSError):
+        return {}
+    errors = {}
+    if dns and (status.get('dns_udp') != 'available' or status.get('dns_tcp') != 'available'):
+        errors['dns'] = 'port_busy'
+    if clock and status.get('clock') != 'available':
+        errors['clock'] = 'port_busy'
+    return errors
+
+
+async def _source_ip(hass) -> str:
+    try:
+        from homeassistant.components.network import async_get_source_ip
+        return await async_get_source_ip(hass) or ''
+    except Exception:  # network helper unavailable: user enters the address
+        return ''
+
+
+class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
+    VERSION = 1
+
+    async def async_step_user(self, user_input=None):
+        errors = {}
+        if user_input is not None:
+            kind = user_input['kind']
+            if kind == 'network_check':
+                return await self.async_step_network_check()
+            if kind == DEMO:
+                await self.async_set_unique_id(DEMO)
+                self._abort_if_unique_id_configured()
+                return await self._create(DEMO)
+            if kind == PHYSICAL:
+                return await self.async_step_device()
+            errors['base'] = 'invalid_config'
+        return self.async_show_form(step_id='user', data_schema=vol.Schema({vol.Required('kind', default=PHYSICAL): vol.In([PHYSICAL, DEMO, 'network_check'])}), errors=errors)
+
+    async def async_step_network_check(self, user_input=None):
+        errors = {}
+        if user_input is not None:
+            try:
+                status = await self.hass.async_add_executor_job(check_ports, user_input['host'], user_input.get('device') or None)
+                status.setdefault('device_http', 'not_tested')
+                return self.async_abort(reason='network_check_complete', description_placeholders=status)
+            except (ValueError, KeyError, TypeError):
+                errors['base'] = 'invalid_config'
+        return self.async_show_form(step_id='network_check',
+            data_schema=vol.Schema({vol.Required('host', default=await _source_ip(self.hass)): str, vol.Optional('device'): str}), errors=errors)
+
+    async def async_step_device(self, user_input=None):
+        errors = {}
+        if user_input is not None:
+            try:
+                host = _private_ipv4(user_input['host'])
+            except ValueError:
+                errors['host'] = 'invalid_address'
+            try:
+                clients = [_private_ipv4(user_input['device_ip'])] if user_input.get('device_ip') else []
+            except ValueError:
+                errors['device_ip'] = 'invalid_address'
+            if not errors:
+                errors.update(await _busy_ports(self.hass, host, user_input['dns'], user_input['clock']))
+            if not errors:
+                try:
+                    template = await self.hass.async_add_executor_job(_read_bootstrap, self.hass.config.config_dir, user_input['bootstrap'])
+                except (OSError, TemplateError, ValueError):
+                    errors['bootstrap'] = 'invalid_bootstrap'
+                else:
+                    await self.async_set_unique_id(template['identity']['endpoint'])
+                    self._abort_if_unique_id_configured()
+                    return await self._create_device(template, host, user_input['dns'], user_input['clock'], clients)
+        defaults = user_input or {}
+        schema = vol.Schema({
+            vol.Required('bootstrap', default=defaults.get('bootstrap', DEFAULT_BOOTSTRAP)): str,
+            vol.Required('host', default=defaults.get('host') or await _source_ip(self.hass)): str,
+            vol.Optional('device_ip', default=defaults.get('device_ip', '')): str,
+            vol.Required('dns', default=defaults.get('dns', False)): bool,
+            vol.Required('clock', default=defaults.get('clock', False)): bool,
+        })
+        return self.async_show_form(step_id='device', data_schema=schema, errors=errors)
+
+    async def _create_device(self, template, host, dns, clock, clients):
+        from .device_store import DeviceStore
+        try:
+            token = await self.hass.async_add_executor_job(create_entry_directory, self.hass.config.config_dir)
+            path = await self.hass.async_add_executor_job(entry_directory, self.hass.config.config_dir, token)
+            await self.hass.async_add_executor_job(lambda: DeviceStore(path).create(template, host, dns=dns, clock=clock, clients=clients))
+            store = FilePendingStore(path)
+            await store.provision_new()
+            await store.save_pending(False)
+        except (OSError, ValueError, RuntimeError, ImportError):
+            return self.async_abort(reason='storage_error')
+        return self.async_create_entry(title='Cosa Local', data={'kind': PHYSICAL, 'storage': token, 'format': 3})
+
+    async def _create(self, kind, profile=None):
+        # Only this new-entry flow creates a new private marker. Setup/reload
+        # never repairs a lost marker or silently clears an uncertain write.
+        try:
+            token = await self.hass.async_add_executor_job(create_entry_directory, self.hass.config.config_dir)
+            path = await self.hass.async_add_executor_job(entry_directory, self.hass.config.config_dir, token)
+            store = FilePendingStore(path)
+            await store.provision_new()
+            if kind == DEMO:
+                await store.save_pending(False)
+        except (OSError, ValueError, RuntimeError):
+            return self.async_abort(reason='storage_error')
+        data = {'kind': kind, 'storage': token}
+        if profile is not None:
+            data['profile'] = profile
+        return self.async_create_entry(title='Cosa Local (Simulation)' if kind == DEMO else 'Cosa Local', data=data)
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry):
+        return CosaLocalOptionsFlow()
+
+
+class CosaLocalOptionsFlow(config_entries.OptionsFlow):
+    """Admin-only HA options. Automatic entries: pairing, native setup, services."""
+
+    def __init__(self):
+        self._task = None
+        self._native = None
+        self._result = None
+
+    async def async_step_init(self, user_input=None):
+        entry = self.config_entry
+        if entry.state != ConfigEntryState.LOADED:
+            return self.async_abort(reason='entry_unavailable')
+        runtime = entry.runtime_data
+        if getattr(runtime, 'auto', None) is not None:
+            return self.async_show_menu(step_id='init', menu_options=['native', 'pair', 'services', 'control', 'flow'],
+                                        description_placeholders={'connection': self._connection(runtime)})
+        return await self.async_step_legacy(user_input)
+
+    @staticmethod
+    def _connection(runtime):
+        status = runtime.diagnostics()
+        return ('live' if status.get('live_ready') else 'connected' if status.get('connected')
+                else 'pairing' if status.get('pairing_open') else 'waiting')
+
+    async def async_step_pair(self, user_input=None):
+        runtime = self._loaded_runtime()
+        if runtime is None:
+            return self.async_abort(reason='entry_unavailable')
+        if user_input is not None:
+            if user_input.get('confirm') is True:
+                runtime.open_pairing()
+                return self.async_abort(reason='pairing_open')
+            return self.async_show_form(step_id='pair', data_schema=vol.Schema({vol.Required('confirm', default=False): bool}),
+                                        errors={'base': 'acknowledge_required'})
+        return self.async_show_form(step_id='pair', data_schema=vol.Schema({vol.Required('confirm', default=False): bool}))
+
+    def _loaded_runtime(self):
+        """Runtime of a still loaded entry; None if it unloaded during the flow."""
+        entry = self.config_entry
+        return entry.runtime_data if entry.state == ConfigEntryState.LOADED else None
+
+    async def async_step_services(self, user_input=None):
+        runtime = self._loaded_runtime()
+        if runtime is None:
+            return self.async_abort(reason='entry_unavailable')
+        store = runtime.device_store
+        try:
+            profile = await self.hass.async_add_executor_job(store.load)
+        except (OSError, ValueError, KeyError):
+            return self.async_abort(reason='storage_error')
+        errors = {}
+        if user_input is not None:
+            try:
+                clients = [_private_ipv4(user_input['device_ip'])] if user_input.get('device_ip') else []
+            except ValueError:
+                errors['device_ip'] = 'invalid_address'
+            else:
+                # Only helpers being switched on now: running ones hold their own port.
+                old = profile['services']
+                errors = await _busy_ports(self.hass, profile['host'], user_input['dns'] and not old['dns'],
+                                           user_input['clock'] and not old['clock'])
+            if not errors:
+                profile['services'] = {'dns': user_input['dns'], 'clock': user_input['clock'], 'clients': clients}
+                try:
+                    await self.hass.async_add_executor_job(store.save, profile)
+                except (OSError, ValueError):
+                    return self.async_abort(reason='storage_error')
+                self.hass.config_entries.async_schedule_reload(self.config_entry.entry_id)
+                # OptionsFlow results replace entry.options: keep the flow and
+                # control settings, only the device profile changed here.
+                return self.async_create_entry(data=dict(self.config_entry.options))
+        svc = profile['services']
+        return self.async_show_form(step_id='services', errors=errors, data_schema=vol.Schema({
+            vol.Optional('device_ip', default=(svc['clients'] or [''])[0]): str,
+            vol.Required('dns', default=svc['dns']): bool,
+            vol.Required('clock', default=svc['clock']): bool}))
+
+    async def async_step_control(self, user_input=None):
+        """HA-side control authority (opt-in). Takes effect without a reload."""
+        entry = self.config_entry
+        if user_input is not None:
+            options = {**entry.options, 'manual_guard': bool(user_input.get('manual_guard')),
+                       'ha_schedule': bool(user_input.get('ha_schedule'))}
+            return self.async_create_entry(data=options)
+        return self.async_show_form(step_id='control', data_schema=vol.Schema({
+            vol.Required('manual_guard', default=bool(entry.options.get('manual_guard'))): bool,
+            vol.Required('ha_schedule', default=bool(entry.options.get('ha_schedule'))): bool}))
+
+    async def async_step_flow(self, user_input=None):
+        """Boiler flow temperature curve and optional output entity."""
+        errors = {}
+        options = dict(self.config_entry.options)
+        entities = {'outdoor_entity': ['sensor', 'weather'], 'flow_modulation_entity': ['sensor'],
+                    'flow_output_entity': ['number']}
+        if user_input is not None:
+            cfg = flow.settings(user_input)
+            # The load span (20 - gains - design outdoor) must stay wide enough,
+            # otherwise the curve is flat or saturates already in mild weather.
+            if not (cfg['min_flow'] < cfg['max_flow'] and cfg['design_return'] < cfg['design_flow']
+                    and 20 - cfg['gains'] - cfg['design_outdoor'] >= 10):
+                errors['base'] = 'invalid_flow_range'
+            else:
+                for key in entities:
+                    options.pop(key, None)
+                options.update({k: v for k, v in user_input.items() if v not in (None, '')})
+                return self.async_create_entry(data=options)
+        values = user_input or options
+        current = flow.settings(values)
+        ranges = {'design_outdoor': (-30, 15), 'design_flow': (30, 80), 'design_return': (20, 70),
+                  'slope': (0.1, 3.5), 'level': (-15, 15), 'min_flow': (20, 60), 'max_flow': (30, 80),
+                  'room_gain': (0, 6), 'gains': (0, 8)}
+        schema = {
+            vol.Required('flow_method', default=current['method']): selector.SelectSelector(
+                selector.SelectSelectorConfig(options=list(flow.METHODS), translation_key='flow_method')),
+            vol.Required('flow_emitter', default=current['emitter']): selector.SelectSelector(
+                selector.SelectSelectorConfig(options=list(flow.EMITTERS), translation_key='flow_emitter')),
+        }
+        for key, (low, high) in ranges.items():
+            schema[vol.Required('flow_' + key, default=current[key])] = vol.All(
+                vol.Coerce(float), vol.Range(min=low, max=high))
+        schema[vol.Required('flow_learn', default=current['learn'])] = bool
+        for key, domains in entities.items():
+            schema[vol.Optional(key, description={'suggested_value': values.get(key)})] = selector.EntitySelector(
+                selector.EntitySelectorConfig(domain=domains))
+        return self.async_show_form(step_id='flow', data_schema=vol.Schema(schema), errors=errors)
+
+    async def async_step_native(self, user_input=None):
+        runtime = self._loaded_runtime()
+        if runtime is None and self._task is None:
+            return self.async_abort(reason='entry_unavailable')
+        errors = {}
+        if user_input is not None and self._task is None:
+            if user_input.get('confirm') is not True:
+                errors['base'] = 'acknowledge_required'
+            elif not user_input.get('ssid') or len(user_input['ssid'].encode()) > 32 or len(user_input.get('password', '').encode()) > 64:
+                errors['base'] = 'invalid_wifi'
+            else:
+                try:
+                    profile = await self.hass.async_add_executor_job(runtime.device_store.load)
+                except (OSError, ValueError, KeyError):
+                    return self.async_abort(reason='storage_error')
+                try:
+                    esp_bssid = user_input['bssid']
+                    from .protocol_core.esptouch import _parse_bssid
+                    _parse_bssid(esp_bssid)
+                except ValueError:
+                    errors['bssid'] = 'invalid_bssid'
+                else:
+                    self._task = self.hass.async_create_task(runtime.native_setup(
+                        user_input['ssid'], user_input.get('password', ''), esp_bssid, profile['host']))
+        if self._task is not None:
+            if not self._task.done():
+                return self.async_show_progress(step_id='native', progress_action='native_setup', progress_task=self._task)
+            try:
+                self._result = self._task.result()
+            except Exception:  # any failure is shown as the generic native error
+                self._result = {'result': 'error'}
+            self._task = None
+            return self.async_show_progress_done(next_step_id='native_done')
+        return self.async_show_form(step_id='native', errors=errors, data_schema=vol.Schema({
+            vol.Required('ssid'): str,
+            vol.Optional('password', default=''): selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)),
+            vol.Required('bssid'): str,
+            vol.Required('confirm', default=False): bool}))
+
+    async def async_step_native_done(self, user_input=None):
+        result = (self._result or {}).get('result', 'error')
+        return self.async_abort(reason='native_' + result)
+
+    async def async_step_legacy(self, user_input=None):
+        entry = self.config_entry
+        runtime = entry.runtime_data
+        errors = {}
+        if not runtime.simulation and runtime.plan is None:
+            return self.async_abort(reason='discovery_only')
+        actions = ['reconcile'] if runtime.simulation else ['approve_startup', 'reconcile']
+        if user_input is not None:
+            if user_input['confirm'] is not True:
+                errors['base'] = 'acknowledge_required'
+            elif user_input['action'] in actions:
+                try:
+                    if user_input['action'] == 'approve_startup':
+                        runtime.approve()
+                        return self.async_abort(reason='startup_approved')
+                    await runtime.reconcile()
+                    return self.async_abort(reason='reconciled')
+                except (OSError, RuntimeError, ValueError):
+                    errors['base'] = 'action_unavailable'
+        status = runtime.diagnostics()
+        connection = ('live' if status.get('live_ready') else
+                      'approved' if status.get('startup_approved') else
+                      'authenticated' if status.get('discovery_peer_recent') else 'waiting')
+        return self.async_show_form(step_id='legacy', data_schema=vol.Schema({vol.Required('action', default=actions[0]): vol.In(actions), vol.Required('confirm', default=False): bool}), errors=errors, description_placeholders={'connection': connection})

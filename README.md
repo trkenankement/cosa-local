@@ -1,0 +1,119 @@
+# Cosa Local
+
+Cosa akıllı termostatı Home Assistant'a bağlayan, üreticinin bulutuna ihtiyaç duymayan özel entegrasyon.
+
+[![HACS](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz)
+[![Lisans: MIT](https://img.shields.io/badge/Lisans-MIT-green.svg)](LICENSE)
+
+Kombi kontrol ünitesi normalde `kiwi-iot.cosa.com.tr` adresine bağlanır. Cosa Local bu sunucunun yerini Home Assistant'ın içinde alır. Cihaza sunucu adresi olarak Home Assistant'ın yerel IP'sini verirsiniz, sonrası ev ağınızda kalır.
+
+> [!WARNING]
+> Proje deneyseldir ve tek bir cihazda denendi (Cosa v5, `KKU1_230V`, yazılım 3.4.0, Home Assistant 2026.12.0). Kurulum şu an cihazınıza ait bir [başlangıç dosyası](docs/kurulum.md#başlangıç-dosyası) istiyor ve depoda bu dosyayı üreten bir araç yok. Dosyanız yoksa entegrasyonu yalnızca simülasyon modunda deneyebilirsiniz.
+
+<p align="center">
+  <img src="docs/img/panel-genel.png" width="380" alt="Cosa Local paneli, genel görünüm (simülasyon verisi)">
+  <img src="docs/img/panel-program.png" width="380" alt="Haftalık program editörü (simülasyon verisi)">
+</p>
+
+## Neler yapıyor
+
+- Termostatı `climate` varlığı olarak ekler. Hedef sıcaklığı 0,1 °C adımla 5 ile 32 °C arasında ayarlayabilirsiniz.
+- Evde, Uyku, Dışarıda ve Özel profilleri ile haftalık programı yönetir.
+- Kendi paneli vardır: haftalık program editörü, hazır şablonlar, ısıtma istatistikleri.
+- Hava durumuna ve oda sıcaklığına göre [petek suyu sıcaklığı](docs/petek-suyu-sicakligi.md) hesaplar. İsterseniz bu değeri kombinize de yazar.
+- Cihaz saatini izler, saat kaybolur ya da kayarsa Home Assistant'ın Onarımlar ekranında uyarır.
+
+## Nasıl çalışıyor
+
+```mermaid
+flowchart LR
+    T[Oda termostatı] <-- radyo --> U[Kombi kontrol ünitesi]
+    U <-- "MQTT / TLS 8883" --> HA[Home Assistant<br/>Cosa Local]
+    U --> K[Kombi]
+    U -. "internet kapalı" .-x B[(Cosa bulutu)]
+```
+
+Home Assistant kombiyi doğrudan sürmez. Hedefi ve modu cihaza bildirir, ısıtma kararını ve güvenliği yine kontrol ünitesiyle kombi yürütür.
+
+## Gerekenler
+
+- Isıtma modunda çalışan bir Cosa v5 kombi kontrol ünitesi ve termostatı
+- Sabit IP'li bir Home Assistant (2025.1 veya üstü)
+- Cihaz için 2,4 GHz Wi-Fi
+- Cihazın internetini kapatabileceğiniz bir modem ya da router
+- Cihazınıza ait başlangıç dosyası
+
+## Kurulum
+
+1. HACS'te sağ üstteki menüden **Özel depolar**'ı açın, `https://github.com/trkenankement/cosa-local` adresini "Entegrasyon" türüyle ekleyin.
+2. **Cosa Local**'i indirin ve Home Assistant'ı yeniden başlatın.
+3. **Ayarlar → Cihazlar ve hizmetler → Entegrasyon ekle → Cosa Local** yolunu izleyin.
+
+Cihazı Home Assistant'a yönlendirme adımları [kurulum rehberinde](docs/kurulum.md).
+
+## Tamamen yerel kullanım
+
+Cihazı Home Assistant'a yönlendirmek tek başına yetmez. Modemden cihazın internetini de kapatmanız gerekir.
+
+İnternet kapanınca geriye saat sorunu kalır. Cihaz saatini normalde `time.nuvia.com.tr` adresinden alır. Üç yoldan birini seçebilirsiniz:
+
+| Yöntem | Ne gerekir | Sınırı |
+| --- | --- | --- |
+| Termostatın saati | Hiçbir şey | Ünite ve termostat aynı anda saatini kaybederse geri gelmez |
+| Saati Home Assistant'tan vermek | DNS yönlendirmesi ve boş 80 portu | Güncel sürümde gerçek cihazla henüz doğrulanmadı |
+| Programı Home Assistant'ın yürütmesi | Tek bir seçenek | Home Assistant kapalıyken program ilerlemez |
+
+Ayrıntılar [tamamen yerel kullanım](docs/tamamen-yerel.md) sayfasında.
+
+## Petek suyu sıcaklığı
+
+Dışarısı ılıkken peteklere 70 °C su göndermek gereksizdir. Yoğuşmalı kombi, dönüş suyu yaklaşık 54 °C'nin altında kaldığında daha verimli çalışır. Cosa Local dış sıcaklığa göre bir ısıtma eğrisi hesaplar, oda hedefin altında ya da üstünde kaldıkça bunu düzeltir.
+
+Cosa kontrol ünitesi röleyle bağlıysa su sıcaklığını değiştiremez. O durumda öneriyi kombinin üzerinden elle uygularsınız. Kombinizi Home Assistant'a başka bir yoldan (OpenTherm ağ geçidi, eBUS, ESPHome) bağladıysanız o `number` varlığını seçin, değer otomatik yazılsın.
+
+## Belgeler
+
+- [Kurulum ve güncelleme](docs/kurulum.md)
+- [Tamamen yerel kullanım ve saat](docs/tamamen-yerel.md)
+- [Petek suyu sıcaklığı: formüller ve kaynaklar](docs/petek-suyu-sicakligi.md)
+- [Cihaz protokolü](docs/protokol.md)
+- [Sürüm notları](CHANGELOG.md)
+
+## Eksikler
+
+- Başlangıç dosyası olmadan, buluta hiç bağlanmamış bir cihazı kurmak
+- Yerel saat hizmetinin gerçek cihazda yeniden doğrulanması
+- Haftalık program yazımının, havalandırmanın ve uzun süreli kopmaların fiziksel testleri
+- Farklı donanım ve yazılım sürümleri
+- OpenTherm ile bağlı Cosa'larda su sıcaklığı alanlarının denenmesi
+
+Farklı bir cihazınız varsa deneyiminizi [issue](https://github.com/trkenankement/cosa-local/issues) olarak yazın. Paylaşmadan önce seri numarası, MAC adresi, kimlik ve Wi-Fi bilgilerini silin.
+
+## Geliştirme
+
+```sh
+python3 -m unittest discover -s tests
+
+# Home Assistant Core içinde uçtan uca test
+pip install pytest-homeassistant-custom-component home-assistant-frontend
+pytest tests/ha
+
+# Panelin tarayıcı testleri
+pip install playwright && playwright install chromium
+python3 tests/browser/test_weekly_panel.py
+```
+
+Testler gerçek cihaza ya da buluta bağlanmaz.
+
+## Sorumluluk reddi
+
+Bu proje Cosa ya da Nuvia ile bağlantılı değildir ve onlar tarafından desteklenmez. Isıtma sisteminde yaptığınız değişikliklerin sorumluluğu size aittir. Kombinin kendi güvenlik düzenekleri devre dışı bırakılmaz.
+
+- Resmi değildir. Cosa, yerel çalışmayı desteklemediğini ve protokolünü paylaşmadığını yazılı olarak bildirdi; bu proje onların belgelerine değil, kendi cihazımızla yapılan birlikte çalışabilirlik çalışmasına dayanır.
+- "Cosa" ve "Nuvia" sahiplerinin markalarıdır; burada yalnızca cihazı tanımlamak için kullanılır.
+- Depoda üreticiye ait yazılım, firmware dökümü, sertifika, anahtar ya da logo yoktur ve eklenmemelidir.
+- Üreticinin garanti koşullarını etkileyebilir. Yazılım "olduğu gibi", hiçbir garanti olmadan sunulur (bkz. lisans).
+
+## Lisans
+
+[MIT](LICENSE)

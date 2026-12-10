@@ -1,0 +1,52 @@
+"""Pure local statistics: no device, network or fabricated historical backfill."""
+import unittest
+
+from custom_components.cosa_local.statistics import LocalStatistics
+
+
+class StatisticsTests(unittest.TestCase):
+    def setUp(self):
+        self.t = 1796601600  # fixed UTC timestamp at an hour boundary
+        self.stats = LocalStatistics(now=self.t)
+        self.on = (21.0, 22.0, True, 'manual', 'home', False)
+        self.off = (22.0, 22.0, False, 'manual', 'home', False)
+
+    def test_missing_and_disconnected_are_not_zero_filled(self):
+        s = self.stats
+        s.observe(self.t, self.on)
+        s.observe(self.t+60, self.on)
+        s.observe(self.t+61, None)
+        s.observe(self.t+600, self.off)
+        s.observe(self.t+660, self.off)
+        r = s.summary(1, 0.5, 'UTC', now=self.t+660)
+        self.assertEqual(r['valid'], 120)
+        self.assertEqual(r['heat'], 60)
+        self.assertEqual(r['ratio'], 0.5)
+        self.assertEqual(r['comfort'], 0.5)
+        self.assertEqual(r['mae'], 0.5)
+
+    def test_empty_history_unknown(self):
+        r = self.stats.summary(1, 0.5, 'UTC', now=self.t+3600)
+        self.assertEqual(r['valid'], 0)
+        self.assertIsNone(r['heat'])
+        self.assertIsNone(r['comfort'])
+
+    def test_gap_and_restart_do_not_bridge(self):
+        s = self.stats
+        s.observe(self.t, self.on)
+        s.observe(self.t+100, self.on)
+        s.observe(self.t+160, self.on)
+        restored = LocalStatistics(s.data(), now=self.t+160)
+        restored.observe(self.t+300, self.on)
+        restored.observe(self.t+360, self.on)
+        self.assertEqual(restored.summary(1, 0.5, 'UTC', now=self.t+360)['valid'], 120)
+
+    def test_away_excluded_from_comfort(self):
+        s = self.stats
+        sample = (20.0, 17.0, False, 'manual', 'away', False)
+        s.observe(self.t, sample)
+        s.observe(self.t+60, sample)
+        r = s.summary(1, 0.5, 'UTC', now=self.t+60)
+        self.assertEqual(r['valid'], 60)
+        self.assertIsNone(r['comfort'])
+        self.assertEqual(r['heat'], 0)

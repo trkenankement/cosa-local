@@ -1,0 +1,202 @@
+# Sürüm notları
+
+## 0.13.14
+
+- **Verim ve tasarruf tahmini (İstatistik sekmesi)**: seçilen dönem için dört tahmin, hepsi bu evin ölçümlerinden ve kaynaklı formüllerden:
+  - Petek suyunu öneriye göre ayarlamanın gaz kazancı ve yoğuşma verimi (doğalgaz yanma hesabı; BRE ve Salford/Nesta ölçümleriyle doğrulandı).
+  - Odayı 1 °C düşürmenin kazancı (derece-saat yöntemi).
+  - Haftalık programın sürekli konfora göre kazancı (ölçülen oda sıcaklığıyla, ısıl kütle hesaba katılır).
+  - Aç/kapa çevrim kaybı (Orr vd. 2009 ölçümleri).
+  Bedava ısı (güneş, insan, cihaz) yeterli veri olunca PRISM enerji imzasıyla bu evden ölçülür. Sayaç ölçümü değildir. Formüller ve kaynaklar: `docs/verim-ve-tasarruf.md`.
+- İstatistiklere saatlik dış sıcaklık kaydı eklendi (eski kayıtlar korunur; tahmin en az 24 saatlik dış sıcaklık kaydı ister).
+- Çocuk kilidi yazma denemesi kaldırıldı. İki biçim de (kilit kombi ayarlarının yanında ya da içinde) termostatta denendi; ikisi de kilidi değiştirmedi. Kilit yalnız termostatın menüsünden (P04) değişir; Home Assistant kilidin durumunu göstermeye devam eder. Denenen biçimler `docs/protokol.md` içinde yazılı.
+
+## 0.13.12
+
+### Değişti
+
+- **Türkçe adlar**: termostatın önayarları (Evde, Uyku, Dışarıda, Özel, Haftalık program), "Çalışma modu" ve "Güç kaynağı" sensörlerinin değerleri artık HA'da çevrilmiş görünür. Bu iki sensör seçenek (enum) sensörü oldu; bilinmeyen bir değer gelirse "bilinmiyor" görünür.
+- **Açık hata mesajları**: son ayar doğrulanmadan HA'nın kendi kontrolleriyle (sıcaklık, profil sıcaklığı, pencere koruması, havalandırma süresi…) değişiklik yapılırsa, panelde olduğu gibi "son ayar henüz doğrulanmadı" denir; hiçbir şey gönderilmez.
+- Yeni kurulumların başlığı "Cosa Local".
+- **Panel erişilebilirliği**: Genel'de çalışma modu gerçek bir seçim grubu (ekran okuyucu "Haftalık program, seçili değil" der); petek suyu "Öneriyi izle / Sabit tut" düğmeleri ok tuşlarıyla artık kendiliğinden yazmaz; hatalar ekran okuyucuya hemen (uyarı olarak) okunur; ekran yenilense de odak aynı düğmede kalır; programdaki gün satırları tam gün adıyla okunur. Profil sıcaklıkları her yerde "22,0 °C" biçiminde; "Manuel profil" notu mod kartının içinde; telefonda "Aralığı seç" belirgin bir düğme ve "Değişecek dilim" sayısı düğmelerin üstünde ayrı satırda.
+
+### Düzeltildi
+
+- Cihaz durumu ve eşleşme kayıtları HA'nın izlediği görevlerle yazılır; HA kapanırken yarıda kalmaz.
+
+### Güvenlik
+
+- Cihazın giriş bilgisinin özeti artık her kurulum için rastgele bir anahtarla (HMAC-SHA256) saklanır. Var olan eşleşmeler cihazın ilk başarılı girişinde kendiliğinden yeni biçime geçer; yeniden eşleştirme gerekmez.
+
+## 0.13.11
+
+### Değişti
+
+- **Çocuk kilidi artık salt okunur**: 0.13.10'daki deneme anahtarı kaldırıldı. Gerçek cihazda denendi: alıcı uzaktan gelen `childLock` yazmasını yok sayıyor; resmi uygulamada da bu ayar yok. Kilit termostatın menüsünden açılıp kapanır (☰ 2 sn → P04 → 1/0). Termostat değişikliği hemen bildiriyor; Cihaz sekmesi "Kilitli / Kilitli değil" ve "Termostatta P04 menüsünden" notunu gösterir.
+- **Cihaz sekmesi yeniden düzenlendi** (arayüz incelemesiyle): sıra **Termostat ayarları** → **Durum** → **Petek suyu** → katlı **Gelişmiş**. Ayarlar kilitliyse en üstte nedenini söyleyen tek bir uyarı çıkar ("Son ayar doğrulanmadı", "Termostata ulaşılamıyor", "Havalandırma açık"…); bağlantı yokken ayar kartları gizlenir. Isıtma aralığı tek satırda ("−0,3 / +0,5 °C · Değiştir"), düzenleyici altında iki etiketli seçimle açılır. Petek suyu kartı kısaldı; uzun açıklamalar "Hesap ayrıntıları"na taşındı. Bağlantı ve veri durumu tek satırda. Kadran adımı Genel sekmesine taşındı.
+- **Erişilebilirlik ve tutarlılık**: kapalı düğmeler nedenini ekran okuyucuya söyler; sekmeler sekme paneline bağlı; +/− düğmeleri güncel değeri okur; dokunmatikte küçük düğmeler 44 px; eksi işareti her yerde "−". "İstatistikler" sekmesi "İstatistik" oldu, Genel'de adım "Adım 0,1 °C" yazar, Program altındaki geliştirici notu kaldırıldı.
+
+### Düzeltildi
+
+- **Yeniden başlatmadan sonra kontroller kilitli kalmıyor**: diskte kalan bekleyen yazma işareti, cihazdan güncel durum geldiği halde paneldeki tüm kontrolleri, iklim hedefini ve havalandırma düğmelerini kapatıyordu. Artık güncel durum varsa kontroller açık; işaret bir sonraki komutta temizlenir.
+- **Doğrulanmamış yazmadan sonra eski veriyle yazılmıyor**: bir yazma doğrulanamazsa, alıcıdan yeni bir durum bildirimi (ya da yeni bağlantı) gelene kadar yeni yazma kabul edilmez. Önceden bir sonraki komut, cihazın uygulamış olabileceği değişikliği eski durumla geri alabiliyordu. "Yazma incelemesi gerekli" sensörü bu bekleme süresince açık kalır.
+- Termostatın çocuk kilidi bildirimi, o sırada süren başka bir yazmayı artık bozmaz.
+- Otomatik modda termostatın geç gelen kayıt isteği (pil takıldıktan sonra) bağlantıyı düşürmüyor.
+- HA kapanırken istatistikler ve cihaz durumu kaydediliyor (önceden her yeniden başlatmada 15 dakikaya kadar istatistik kaybolabiliyordu).
+- HA 2027.11'de kaldırılacak `temperature_unit` kullanımı düzeltildi; seçenek kaydı sonrası yeniden yükleme güncel HA yöntemiyle yapılıyor; eksik "kurulum zaten sürüyor" metni eklendi.
+- Kurulum belgesinde yeniden eşleme penceresi 10 dakika olarak düzeltildi.
+
+### Güvenlik
+
+- Cihaz IP'si girilmemiş ve eşleşmemiş kurulumlarda eşleştirme penceresi açılışta kendiliğinden açılmaz; yalnız yönetici "Eşleştir" adımıyla açılır.
+- Wi-Fi kurulumunda (ESPTouch) ayarlı cihaz IP'sinden farklı bir adres yanıt verirse kurulum durur ve o adrese hiçbir şey gönderilmez.
+- Yapılandırılmış cihazın DNS sorguları, cihaz adresi taklit edilerek yapılan yoğun sorgularla da engellenemez.
+
+## 0.13.10
+
+### Eklendi
+
+- **Çocuk kilidi (deneme)**: Cihaz → Cihaz ayarları'nda kilidi açıp kapatma anahtarı. Cihaza `{"childLock": true/false}` gönderilir ve termostatın bildirimiyle (en fazla 30 sn) doğrulanır; doğrulanmazsa yeniden denenmez, "Yazma incelemesi gerekli" işareti açılır. Gerçek cihazda henüz doğrulanmadığı için "deneme" olarak işaretli.
+
+### Değişti (panel, arayüz tasarımı incelemesiyle)
+
+- **İstatistikler**: en üstte "Kombi çalışma süresi"; ardından günlük çalışma (oda/hedef aynı satırda), tek kartlık "Konfor" ve katlı "Ayrıntılar". Konfor toleransı seçimi kaldırıldı (±0,5 °C sabit); veri kapsamı yalnız %90'ın altındaysa uyarı olarak çıkar. Yüzdeler Türkçe yazımla (%18).
+- **Program**: profil sıcaklıkları ızgaranın üstünde renk etiketleri olarak görünür; etikete dokununca sıcaklık oradan değiştirilir. Metinler sadeleşti ("Sonraki değişim", "Her kare 15 dakika").
+- **Cihaz**: kadran adımı "Bağlantı ve tanılama" içine taşındı.
+- Kaydederken yanlış "Güncel cihaz durumu alınamadı" uyarısı ve hazır program açıklamasının titremesi giderildi; "Aralığı seç" her basışta ekran okuyucuya duyurulur.
+
+### Güvenlik
+
+- Eşleştirme penceresi 30 dakikadan 10 dakikaya indi ve seçeneklerde cihaz IP'si girildiyse yalnız o adresten giriş kabul edilir.
+- Cihazın kendi bekleyen bağlantısı, ağdaki başka bir makinenin açtığı bağlantılar yüzünden düşürülmez.
+- Yapılandırılmış cihazın DNS sorguları, sahte kaynaklı yoğun sorgularla ortak bütçe tükense bile yanıtlanır.
+- ESPTouch kurulumunda ikinci bir yanıt için 5 sn beklenir (sahte erken yanıta karşı).
+
+## 0.13.9
+
+### Değişti (panel yerleşimi, UX incelemesiyle)
+
+- **Genel**: "Çalışma modu" kadranın hemen altında; profil düğmeleri "Manuel profil · seçince haftalık program durur" notuyla ondan sonra.
+- **Program**: önce haftalık program. Telefonda "Aralık seç" kartın içinde, profil düğmelerinin hemen üstünde; "Aralığı seç" sonrası odak profil düğmesine geçer ve seçilen dilim sayısı okunur. Ardından "Gün kopyala", "Profil sıcaklıkları" (Cihaz sekmesinden taşındı) ve katlı "Hazır programlar". Kaydederken yerleşim artık zıplamıyor.
+- **İstatistikler**: konfor toleransı ve "Yenile" aralık seçimiyle aynı satırda.
+- **Cihaz**: sıra petek suyu → **Cihaz ayarları** (pencere koruması, havalandırma süresi, aç/kapa aralığı, katlı "ne demek?" açıklaması) → **Cihaz durumu** (bağlantı, güç, sinyal, pencere algılandı Evet/Hayır, çocuk kilidi) → katlı panel tercihleri ve tanılama. Geniş ekranda petek suyu ve ayarlar yan yana, yalnız ikisi de varsa.
+- Erişilebilirlik: pencere koruması anahtarının adı görünen etiketle aynı; bilinmeyen değerler "Cihaz bildirmedi".
+
+## 0.13.8
+
+### Yeni
+
+- **Aç/kapa aralığı panelden ayarlanır**: Cihaz sekmesinde "Termostat aç/kapa aralığı" satırında "Hedefin altında" ve "Hedefin üstünde" seçimleri (0,1–1,0 °C). Seçimler yalnız taslağı değiştirir (ok tuşlarıyla gezinmek cihaza yazmaz); "Uygula" tek onayla ikisini birlikte yazar, "Vazgeç" geri alır. Yalnız cihaz yeni değeri geri bildirince onaylanır ve sonuç değerleriyle duyurulur. Cihaz normal modda değilse ya da değer 0,1–1,0 dışında/ara bir değerse satır salt okunur gösterilir. Gerçek cihazda denendi: 0,2 → 0,3 → 0,2 her iki adım da onaylandı, ısıtma ayarı değişmedi.
+
+## 0.13.7
+
+### Yeni
+
+- **Termostat aç/kapa aralığı (PID bandı) yazma**: `combiSettings.pidWindowLow/High` cihaza yazılabilir (0,1–1,0 K, 0,1 adım). Isıtma/soğutma bayrakları cihazın bu oturumda bildirdiği değerlerle aynen gönderilir. Yazma yalnız cihaz yeni değeri geri bildirince "onaylandı" sayılır; bildirmezse "Yazma incelemesi gerekli" açılır ve tekrar denenmez. Cihaz bu oturumda ayarlarını bildirmediyse hiçbir şey gönderilmez.
+- PID yazma güvenliği (iki ajanın incelemesi ve 40 düşmanca testle): onay için cihazın bildirdiği ısıtma/soğutma bayrakları da aynı kalmalı; gönderimden hemen önce bayrak değiştiyse komut gönderilmez; cihaz `cooling` bildirmiyorsa değer açılış ayarından alınır; onaylanmayan yazmadan sonra geri alma "zaten ayarlı" demeden gerçekten gönderilir; tam sayılar ondalık gönderilir; kayıtlı ayarlarda yanlış türde değerler açılışta yeniden gönderilmez.
+
+## 0.13.5
+
+### Yeni
+
+- **Port kontrolü**: kurulumda ya da Yerel servisler seçeneğinde DNS (53) veya saat (80) servisi açılırken port HA adresinde doluysa (ör. HA'nın kendi web sunucusu, AdGuard, Pi-hole) form o alanda "port kullanılıyor" der ve kaydetmez. Seçeneklerde yalnız yeni açılan servis denetlenir.
+- **Onarım bildirimi**: servis çalışırken portunu açamazsa HA Onarımlar'da "Cosa yerel servisi başlatılamadı: DNS 53 / HTTP 80" çıkar. MQTT çalışmaya devam eder; port boşaltılıp yeniden yüklenince bildirim kalkar.
+- **Entegrasyon silinince temizlik**: kaydın gizli klasörü (TLS anahtarı, cihaz profili, durum) ile öneri ve istatistik kayıtları silinir. Yalnız kaydın kendi klasörü; elle hazırlanan `cosa_local_private` dosyalarına dokunulmaz.
+
+### Düzeltildi
+
+- HA açılışında "Detected blocking call to read_text … manifest.json" uyarısı artık çıkmıyor: panel modülü olay döngüsünün dışında yükleniyor.
+- Kurulum yarıda hata verirse (istatistik, öneri ya da panel adımında) dinleyiciler kapatılıyor; HA'nın yeniden denemesi "port kullanımda" hatasına düşmüyor.
+- Seçenekler: kayıt dosyası okunamaz ya da yazılamazsa "Bilinmeyen hata" yerine açık bir mesaj; akış sırasında entegrasyon yeniden yüklendiyse adım güvenle kapanıyor.
+- Panel: yenilemeden sonra klavye odağı aynı düğmede kalıyor (kaydederken geçici olarak kapanan düğme dahil), istatistik listesi başa kaymıyor, durum mesajları ekran okuyucuya bir kez ve güvenilir biçimde okunuyor.
+
+## 0.13.4
+
+### Yeni
+
+- **Petek suyu ayarı: "Öneriyi izle" / "Sabit tut"**. Kombiyi bilerek kendi değerinizde (ör. 45 °C) tutuyorsanız "Sabit tut" seçin. Seçim yeni bir seçim varlığında saklanır ve Cihaz sekmesindeki kartın üstünden değiştirilir. Sabit modda "yükseltin / düşürebilirsiniz" uyarıları gösterilmez, öneri yalnız bilgi olarak ayrıntılarda kalır. Çıkış varlığı tanımlıysa bile kombiye yazılmaz.
+- Sabit modda yalnız **ölçüme dayalı** uyarı: son 3 saatte kombi neredeyse hep çalıştı (≥ %95) ve oda hedefin en az 0,5 K altında kaldıysa "bu değer bu havada yetmiyor" denir ve bir üst değer önerilir. Kart "Yetiyor / Bol geliyor / Yetmiyor" gösterir. Açık pencere, havalandırma ve hedef değişikliği sayımı baştan başlatır.
+
+- **En az zahmetle öneri**: kombiye girilecek değer son 7 günün en soğuk saatine ve konfor hedefine göre hesaplanır. Kombideki değer haftanın ihtiyacını karşılıyor ve en fazla 5 K üstündeyse öneri "değiştirmeyin"dir; değişiklik gerekiyorsa yuvarlak bir basamak (40, 45, 50, 55…) önerilir. Örnek bir İstanbul kışı simülasyonunda kombiyi elle değiştirme sayısı sezonda 161'den 2'ye iner. Yükseltme önerisi gerçekten soğuk bir saat gelince hemen, düşürme önerisi ise en az 1 gün sürdükten ve en az 3 günlük hava bilgisi biriktikten sonra gelir. Saatlik hava geçmişi diske kaydedilir, HA yeniden başlayınca kaybolmaz.
+
+- **Termostat aç/kapa aralığı (PID penceresi) okunur**: cihazın bildirdiği alt/üst aralık panelin ayarlar kartında gösterilir. Yazma henüz desteklenmez; cihazda doğrulanmadan termostat davranışını değiştirecek bir değer gönderilmez.
+
+### Düzeltildi
+
+- Fark işaret değiştirince (çok düşükten çok yükseğe) "düşürebilirsiniz" 2 saat beklemeden çıkıyordu.
+- HA yeniden başladıktan sonra yalnız birkaç saatlik hava bilgisiyle "düşürebilirsiniz" denebiliyordu. Yeniden başlatmadan sonraki ilk 3 saat öğrenmede sayılmaz.
+- Haftalık programda öneri eko hedefine göre her gün inip çıkıyordu; artık haftanın konfor hedefini karşılar.
+- Dış hava verisi kısa süre kesilince kart kayboluyordu; artık son hesap 3 saate kadar "bayat" notuyla gösterilir.
+- "Öneriyi kombiye girdim" düğmesi fark uygunken de görünüyordu. İngilizce "düşürebilirsiniz" metni düzeltildi.
+- Panelde "Sabit tut" ya da kombi değeri değişince kart 1 dakika eski haliyle kalıyordu; artık hemen yenilenir (kombi varlığına yazmadan).
+- Sabit mod ve "düşürebilirsiniz" bekleme süresi HA yeniden başlayınca kaybolmaz. Saat bir an ileri sıçrarsa oluşan gelecek tarihli kayıtlar atılır.
+- Yerden ısıtmada sabit mod önerisi 45 °C'yi aşmaz; tavana dayalıyken "—" yerine açıklayıcı metin gösterilir. Çıkış varlığı kullananlar da mod seçicisini görür.
+- Yalnız değişince bildiren dış sıcaklık sensörleri (template, MQTT, Zigbee) 3 saat sabit kalınca "yok" sayılıyordu; sensörlerde süre 12 saat.
+- İstatistik dosyası yarı boyuta indi ve 5 yerine 15 dakikada bir yazılır (SD kart ömrü).
+- Kurulumda geçersiz Cosa IP'si hatası doğru alanda gösterilir. Türkçe metinler düzeltildi (istasyon modu, "Manuelde tutma koruması", "Dışarıda profili sıcaklığı", "Veri kapsamı").
+- Belgeler: sorun giderme tablosu, yedekleme/geri yükleme, 80 portunu taşımanın etkileri, DNS'i yalnız Cosa'ya verme önerisi, ESPTouch uyarısı.
+
+### Güvenlik
+
+- Yeniden eşleme penceresi yeni cihaz bağlanmadan biterse eşli cihaz artık kilitli kalmaz; eski giriş geri gelir, pencere açıkken de kabul edilir.
+- Saat hizmetine istemci başına hız sınırı ve en fazla 8 eşzamanlı bağlantı; tek bir LAN cihazı gerçek cihazın saat isteğini engelleyemez (DNS'e de aynı istemci sınırı). İzin listesi yoksa yabancı istek yolları günlüğe yazılmaz.
+- Bir MQTT paketine sığmayan başlangıç dosyası içe aktarılırken reddedilir (önceden her bağlanışta oturum düşerdi).
+
+## 0.13.3
+
+### Yeni
+
+- **Kombide ayarlı petek suyu**: kombinin panelinde elle ayarladığınız su sıcaklığını girdiğiniz yeni sayı varlığı (30–80 °C). Panelin Cihaz sekmesinde "Petek suyu sıcaklığı" kartının içinden de girilir. Hiçbir cihaza yazılmaz.
+- Röleli kombi için **kombiye girilecek öneri**: son 24 saatin en soğuk saatine göre, oda düzeltmesi olmadan, tam sayıya yuvarlanır ve 0,75 K'den küçük değişimlerde oynamaz. Fark 2 K'yi geçince panel "yükseltin" (hemen) ya da "düşürebilirsiniz" (2 saat sonra) der.
+- Elle ayarlı kombide öğrenme: kombideki değere ve ısı talebi oranına göre sınır kestirimi (pencere başına en fazla 1 K). Kombideki değer önerinin altındayken soğuk kalan oda artık yanlış öğrenmeye yol açmaz; hedef yükseldikten sonraki 3 saat sayılmaz.
+
+### Değişti
+
+- Röleli kombide kısa çevrimi azaltmak için en düşük petek suyu varsayılanı 30 → 38 °C.
+- Panel: masaüstünde iki sütun; mobilde "Aralık seç" açık ve ızgaranın üstünde; dokunma hedefleri 44 px; açık temada okunur vurgu rengi; farklar "K" ile; boş Pil/Firmware satırları kaldırıldı. Panel adresi sürümle değişir, güncellemeden sonra eski panel önbellekte kalmaz.
+- Wi-Fi parolası gizli alanda girilir. Sinyal ve güç kaynağı tanılama kategorisinde. Öneri sensörünün açıklayıcı öznitelikleri kayıt veritabanına yazılmaz.
+
+### Düzeltildi
+
+- "Yerel DNS / saat hizmetleri" ayarı kaydedilince diğer bütün seçenekler (petek suyu, HA zamanlaması) siliniyordu.
+- MQTT dinleyicisi tek bir `accept` hatasında kalıcı olarak kapanıyordu. Otomatik modda geç gelen ilk mesajlar oturumu düşürebiliyordu.
+- Çıkış varlıklı kombide elle değiştirilen değer öneriyle buluşunca öğrenme yeniden başlamıyordu.
+- HA yeniden başlayınca HA zamanlaması elle tutulan profili eziyordu.
+- Saat farkı yaz saati geçişlerinde 1 saat yanlış hesaplanabiliyordu. Eğriyi bozan ayar kombinasyonları (iç kazanç + tasarım dış sıcaklığı) reddedilir. NaN değerler yok sayılır.
+
+### Güvenlik
+
+- ESPTouch kurulumunda eşleşme yalnız cevap veren cihazın IP'sinden kabul edilir; iki farklı cevap gelirse kurulum durur.
+- MQTT bağlantı yuvaları doluyken en eski kimliksiz bağlantı kapatılır (boşta bekleyen sokets cihazı dışarıda bırakamaz). DNS-TCP en fazla 8 eşzamanlı bağlantı, istemci denetimi okumadan önce.
+- Kaydedilen cihaz ayarları tür ve boyut denetiminden geçer. Saat isteği ve saat kaynağı günlüğe süzülerek yazılır.
+
+## 0.13.2
+
+- Saat hizmeti gerçek `time.nuvia.com.tr` sunucusu gibi her yola ve `Host` başlığına `GET`/`HEAD` yanıtı verir. Önceden yalnız `GET /` yanıtlanıyordu. Cihazın istek satırı günlüğe yazılır. Tanılamaya `clock_served` ve `clock_name_resolved` eklendi.
+- Cihaz saati: güncelleme denetimi aralığındaki sapma muhtemel bir saat sıçraması olarak günlüğe yazılır. Kanıtlanmamış bir tahmin olduğu için sensörü ve onarım uyarısını değiştirmez.
+- Güvenlik: saat portuna bağlantı yağdırmak artık DNS yanıtlarını kesmiyor (hizmet başına ayrı hız sınırı). Tek bir ağ adresi MQTT'nin dört bağlantı yuvasından en fazla ikisini tutabilir. Reddedilen giriş uyarısı ve saat isteği günlüğü dakikada bir / ilk istekle sınırlı.
+- Petek suyu: yeni **İç ısı kazancı** ayarı (varsayılan 0). Yük oranı sınırı 1,2'den 1,5'e çıktı; tasarımdan soğuk havada eğri artık düzleşmiyor (−10 °C'de 4,7 K düşük kalıyordu).
+- Petek suyu: öğrenen kaydırma yalnız bir çıkış varlığı seçiliyken uygulanır ve yalnız varlık son yazılan değeri tutarken öğrenir. Sonuç Cosa Local'in ya da kombi varlığının sınırındayken o yöne kaymaz. Sensöre `limit` özniteliği eklendi.
+
+## 0.13.1
+
+- Havalandırma Manuel veya Haftalık Program modunda başlatılabilir ve cihaz geçerli bir dönüş durumu bildirdiğinde erken kapatılabilir. Haftalık programa dönüşte aktif dilimi cihaz seçer; çizelge ve profil sıcaklıkları yazılmaz.
+
+## 0.13.0
+
+### Yeni
+
+- Petek suyu sıcaklığı hesabı: dört ısıtma eğrisi, oda düzeltmesi, kendini ayarlayan kaydırma. İsteğe bağlı olarak bir kombi `number` varlığına yazar. Yeni **Önerilen petek suyu** sensörü ve ayar ekranı.
+
+### Düzeltildi
+
+- HA programı açıkken bir profil geçişinin yazımı başarısız olursa artık yeniden deneniyor. Önceden cihaz bir sonraki geçişe kadar eski sıcaklıkta kalıyordu.
+
+### Kaldırıldı
+
+- Belirli bir kuruluma özgü yardımcı varlıkları okuyan öneri kartı, Jinja şablonu ve salon soğuma gözlemi.
+- Saat araştırması için eklenmiş deney anahtarı.
+
+## 0.12.x
+
+Yerel MQTT/TLS sunucusu, ESPTouch ile yönlendirme, dört sekmeli panel, haftalık program editörü, yerel istatistikler, saat izleme ve isteğe bağlı HA denetimli kontrol.

@@ -1,0 +1,294 @@
+"""End-to-end inside Home Assistant Core: config flow -> entry -> fake Cosa over TLS.
+
+Run: pytest tests/ha  (needs homeassistant + pytest-homeassistant-custom-component)
+"""
+import asyncio
+import json
+import socket
+import ssl
+
+import pytest
+from homeassistant import config_entries
+from homeassistant.data_entry_flow import FlowResultType
+
+from cosa_local_protocol import mqtt_wire as w
+from tests.test_local_auto import E, R, N, NODE_REQ, PROFILES, PROGRAM, ID, bootstrap
+
+DOMAIN = 'cosa_local'
+
+
+@pytest.fixture(autouse=True)
+def auto_enable_custom_integrations(enable_custom_integrations):
+    yield
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        return s.getsockname()[1]
+
+
+async def device_login(port, password=b'device-secret'):
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    r, wr = await asyncio.open_connection('127.0.0.1', port, ssl=ctx)
+    body = w.text_field('MQTT') + bytes((4, 0xC2, 0, 60)) + w.text_field('cosa-client') + w.text_field(E) + w.field_bytes(password)
+    wr.write(w.packet(0x10, body))
+    await wr.drain()
+    return r, wr, await asyncio.wait_for(w.read_packet(r), 3)
+
+
+async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
+    from pathlib import Path
+    src = Path(hass.config.path('cosa_bootstrap.json'))
+    await hass.async_add_executor_job(src.write_bytes, bootstrap())
+    import shutil
+    request_cleanup = lambda: (src.unlink(missing_ok=True), shutil.rmtree(hass.config.path('.storage'), ignore_errors=True))
+    port = free_port()
+    import custom_components.cosa_local.device_store as ds
+    original = ds.validate_profile
+
+    def test_port(obj):  # listener on a free loopback port instead of 8883
+        obj['port'] = port if obj.get('port') == 8883 else obj['port']
+        return original(obj)
+    monkeypatch.setattr(ds, 'validate_profile', test_port)
+    import custom_components.cosa_local.config_flow as cf
+    monkeypatch.setattr(cf, '_private_ipv4', lambda v: '127.0.0.1' if v == '127.0.0.1' else ValueError and (_ for _ in ()).throw(ValueError()))
+
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={'source': config_entries.SOURCE_USER})
+    assert result['type'] is FlowResultType.FORM
+    result = await hass.config_entries.flow.async_configure(result['flow_id'], {'kind': 'device'})
+    assert result['step_id'] == 'device'
+    bad = await hass.config_entries.flow.async_configure(result['flow_id'], {
+        'bootstrap': 'missing.json', 'host': '127.0.0.1', 'device_ip': '', 'dns': False, 'clock': False})
+    assert bad['errors'] == {'bootstrap': 'invalid_bootstrap'}
+    result = await hass.config_entries.flow.async_configure(result['flow_id'], {
+        'bootstrap': 'cosa_bootstrap.json', 'host': '127.0.0.1', 'device_ip': '', 'dns': False, 'clock': False})
+    assert result['type'] is FlowResultType.CREATE_ENTRY, result
+    assert result['data']['format'] == 3 and 'storage' in result['data']
+    await hass.async_block_till_done()
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    assert entry.state is config_entries.ConfigEntryState.LOADED
+    climate = [s for s in hass.states.async_all('climate')][0]
+    assert climate.state == 'unavailable'
+
+    # Options menu for an automatic entry.
+    menu = await hass.config_entries.options.async_init(entry.entry_id)
+    assert menu['type'] is FlowResultType.MENU and set(menu['menu_options']) == {'native', 'pair', 'services', 'control', 'flow'}
+    form = await hass.config_entries.options.async_configure(menu['flow_id'], {'next_step_id': 'native'})
+    assert form['step_id'] == 'native'
+    bad = await hass.config_entries.options.async_configure(form['flow_id'], {'ssid': 'x', 'password': 'y', 'bssid': 'zz', 'confirm': True})
+    assert bad['errors'] == {'bssid': 'invalid_bssid'}
+    await hass.config_entries.options.async_configure(form['flow_id'], {'ssid': 'x', 'password': 'y', 'bssid': '00:11:22:33:44:55', 'confirm': False})
+    calls = []
+    async def fake_native(ssid, password, bssid, host, timeout=90):
+        calls.append((ssid, bssid, host))
+        await asyncio.sleep(.05)
+        return {'result': 'configured', 'device_ip': '192.168.0.50'}
+    monkeypatch.setattr(entry.runtime_data, 'native_setup', fake_native)
+    menu = await hass.config_entries.options.async_init(entry.entry_id)
+    form = await hass.config_entries.options.async_configure(menu['flow_id'], {'next_step_id': 'native'})
+    progress = await hass.config_entries.options.async_configure(form['flow_id'], {'ssid': 'Home', 'password': 'pw', 'bssid': '00:11:22:33:44:55', 'confirm': True})
+    assert progress['type'] is FlowResultType.SHOW_PROGRESS
+    await hass.async_block_till_done()
+    done = await hass.config_entries.options.async_configure(progress['flow_id'])
+    assert done['type'] is FlowResultType.ABORT and done['reason'] == 'native_configured', done
+    assert calls == [('Home', '00:11:22:33:44:55', '127.0.0.1')]
+
+    # Fake Cosa: first login pairs, then the startup sequence and live state.
+    r, wr, ack = await device_login(port)
+    assert ack == (0x20, b'\x00\x00')
+    subs = (ID.control_topic, '/remote/' + E, '/device/' + R, '/subscription/' + R)
+    wr.write(w.packet(0x82, b'\x00\x01' + b''.join(w.text_field(t) + b'\x00' for t in subs)))
+    await wr.drain()
+    seen = []
+    for _ in range(4):
+        head, body = await asyncio.wait_for(w.read_packet(r), 3)
+        if head >> 4 == 3:
+            seen.append(json.loads(w.parse_publish(head, body)[1])['action'])
+    assert seen == ['config', 'configRelaySchedule', 'subscription']
+    pub = lambda topic, obj: wr.write(w.publish_packet(topic, json.dumps(obj).encode()))
+    pub('/node/' + E, {'action': 'nodeSetup', 'node': NODE_REQ})
+    head, body = await asyncio.wait_for(w.read_packet(r), 3)
+    assert json.loads(w.parse_publish(head, body)[1])['action'] == 'nodeSetup'
+    pub(ID.telemetry_topic, {'action': 'telemetries', 'telemetries': {'endpoint': E, 'currentMaster': R, 'mode': 'manual', 'option': 'home',
+        'operationMode': 'heating', 'targetTemperature': 22.0, 'rollback': {}, 'rollbackAt': '', 'openWindowState': False,
+        'openWindowEnable': True, 'openWindowDuration': 15, 'combiState': 'on', 'pairState': 'connected', 'failState': 'false',
+        'hasTime': 'nuvia', 'time': 1796588509}})
+    pub(ID.telemetry_topic, {'action': 'deviceSetTemp', 'targetTemperatures': PROFILES})
+    pub(ID.telemetry_topic, {'action': 'telemetries', 'telemetries': {'schedule': PROGRAM, 'schedulePresetType': 4, 'endpoint': E}})
+    pub(ID.telemetry_topic, {'action': 'telemetries', 'telemetries': {'temperature': 21.4, 'humidity': 50.0, 'powerSource': 'battery', 'node': N, 'endpoint': E}})
+    await wr.drain()
+    for _ in range(40):
+        await asyncio.sleep(.1)
+        await hass.async_block_till_done()
+        if hass.states.get(climate.entity_id).state == 'heat':
+            break
+    state = hass.states.get(climate.entity_id)
+    assert state.state == 'heat'
+    assert state.attributes['current_temperature'] == 21.4
+    assert state.attributes['target_temp_step'] == 0.1 and state.attributes['max_temp'] == 32
+    assert state.attributes['hvac_action'] == 'heating'
+    source = [s for s in hass.states.async_all('sensor') if s.state == 'nuvia']
+    assert source, 'time source sensor'
+
+    from homeassistant.components.climate import ClimateEntityFeature
+    from homeassistant.exceptions import HomeAssistantError
+
+    async def mode_report(mode, option, target):
+        pub(ID.telemetry_topic, {'action': 'telemetries', 'telemetries': {
+            'endpoint': E, 'mode': mode, 'option': option, 'operationMode': 'heating',
+            'targetTemperature': target}})
+        await wr.drain()
+        for _ in range(30):
+            await asyncio.sleep(.05)
+            await hass.async_block_till_done()
+            current = hass.states.get(climate.entity_id).attributes
+            if current.get('preset_mode') == (option if mode == 'manual' else 'schedule'):
+                return current
+        pytest.fail('Climate did not reflect device mode')
+
+    # Native dial starts in schedule/Sleep and must use two confirmed commands.
+    scheduled = await mode_report('schedule', 'sleep', PROFILES['sleep'])
+    assert scheduled['temperature'] == PROFILES['sleep']
+    assert scheduled['supported_features'] & ClimateEntityFeature.TARGET_TEMPERATURE
+    call = hass.async_create_task(hass.services.async_call('climate', 'set_temperature',
+                                  {'entity_id': climate.entity_id, 'temperature': 22.4}, blocking=True))
+    head, body = await asyncio.wait_for(w.read_packet(r), 3)
+    cmd = json.loads(w.parse_publish(head, body)[1])
+    expected_profiles = {**PROFILES, 'custom': 22.4}
+    assert {k: v for k, v in cmd['updates'].items() if k != 'updatedAt'} == {
+        f'{key}Temperature': value for key, value in expected_profiles.items()}
+
+    def echo(mode, option, target):
+        pub(ID.telemetry_topic, {'action': 'deviceSetTemp', 'targetTemperatures': expected_profiles})
+        pub(ID.telemetry_topic, {'action': 'telemetries', 'telemetries': {'endpoint': E, 'mode': mode,
+            'option': option, 'operationMode': 'heating', 'targetTemperature': target}})
+
+    echo('schedule', 'sleep', PROFILES['sleep'])
+    await wr.drain()
+    head, body = await asyncio.wait_for(w.read_packet(r), 3)
+    mode_update = json.loads(w.parse_publish(head, body)[1])['updates']
+    assert mode_update['mode'] == 'manual' and mode_update['option'] == 'custom'
+    assert 'schedule' not in mode_update
+    echo('manual', 'custom', 22.4)
+    await wr.drain()
+    await asyncio.wait_for(call, 5)
+    await hass.async_block_till_done()
+    assert hass.states.get(climate.entity_id).attributes['temperature'] == 22.4
+    assert hass.states.get(climate.entity_id).attributes['preset_mode'] == 'custom'
+    assert entry.runtime_data.snapshot().program.encode() == PROGRAM
+    assert dict(entry.runtime_data.snapshot().profiles) == expected_profiles
+
+    # Flow temperature: options form, sensor, and the optional boiler number.
+    writes = []
+
+    async def set_value(call):
+        writes.append(dict(call.data))
+
+    hass.services.async_register('number', 'set_value', set_value)
+    hass.states.async_set('sensor.out', '2.0', {'unit_of_measurement': '°C'})
+    hass.states.async_set('number.boiler', '70', {'unit_of_measurement': '°C', 'min': 35, 'max': 80})
+    menu = await hass.config_entries.options.async_init(entry.entry_id)
+    form = await hass.config_entries.options.async_configure(menu['flow_id'], {'next_step_id': 'flow'})
+    bad = await hass.config_entries.options.async_configure(form['flow_id'], {'flow_min_flow': 60, 'flow_max_flow': 40})
+    assert bad['errors'] == {'base': 'invalid_flow_range'}
+    saved_options = await hass.config_entries.options.async_configure(form['flow_id'], {
+        'outdoor_entity': 'sensor.out', 'flow_output_entity': 'number.boiler',
+        'flow_min_flow': 30, 'flow_max_flow': 65})
+    assert saved_options['type'] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    await entry.runtime_data.flow_advisor.tick()
+    report = entry.runtime_data.flow_report
+    assert 30 <= report['flow'] <= 65 and report['outdoor'] == 2.0
+    assert writes == [{'entity_id': 'number.boiler', 'value': report['flow']}]
+    entry.runtime_data.refresh()
+    await hass.async_block_till_done()
+    assert [s for s in hass.states.async_all('sensor') if s.attributes.get('method') == 'radiator']
+
+    # A program referencing Custom removes the native target controls.
+    pub(ID.telemetry_topic, {'action': 'telemetries', 'telemetries': {
+        'schedule': '5' + PROGRAM[1:], 'schedulePresetType': 4, 'endpoint': E}})
+    await wr.drain()
+    for _ in range(30):
+        await asyncio.sleep(.05)
+        attrs = hass.states.get(climate.entity_id).attributes
+        if not attrs['supported_features'] & ClimateEntityFeature.TARGET_TEMPERATURE:
+            break
+    assert attrs['temperature'] == 22.4
+    assert not attrs['supported_features'] & ClimateEntityFeature.TARGET_TEMPERATURE
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call('climate', 'set_temperature',
+            {'entity_id': climate.entity_id, 'temperature': 24}, blocking=True)
+    assert dict(entry.runtime_data.snapshot().profiles) == expected_profiles
+
+    # Diagnostics stay Boolean-only.
+    from custom_components.cosa_local.diagnostics import async_get_config_entry_diagnostics
+    diag = await async_get_config_entry_diagnostics(hass, entry)
+    assert diag['paired'] and diag['automatic_startup'] and diag['live_ready']
+    assert all(type(v) is bool for v in diag.values())
+
+    directory = entry.runtime_data.device_store.directory
+    wr.close()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    # State and pairing persisted privately for the next start.
+    store = ds.DeviceStore(directory)
+    profile = await hass.async_add_executor_job(store.load)
+    assert profile['peer']['client_id'] == 'cosa-client'
+    saved = await hass.async_add_executor_job(store.load_state)
+    assert saved['endpoint']['homeTemperature'] == PROFILES['home']
+    assert saved['endpoint']['customTemperature'] == 22.4
+    await hass.async_add_executor_job(request_cleanup)
+
+
+async def test_device_form_rejects_busy_service_port(hass, monkeypatch):
+    import custom_components.cosa_local.config_flow as cf
+    monkeypatch.setattr(cf, '_private_ipv4', lambda v: v)
+    busy = {'mqtt': 'available', 'dns_udp': 'available', 'dns_tcp': 'in_use', 'clock': 'in_use'}
+    monkeypatch.setattr(cf, 'check_ports', lambda host, device=None: dict(busy))
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={'source': config_entries.SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result['flow_id'], {'kind': 'device'})
+    form = {'bootstrap': 'missing.json', 'host': '192.168.1.2', 'device_ip': '', 'dns': True, 'clock': True}
+    result = await hass.config_entries.flow.async_configure(result['flow_id'], form)
+    assert result['errors'] == {'dns': 'port_busy', 'clock': 'port_busy'}
+    # Helpers off: no port test, the flow goes on to the (missing) startup file.
+    result = await hass.config_entries.flow.async_configure(result['flow_id'], {**form, 'dns': False, 'clock': False})
+    assert result['errors'] == {'bootstrap': 'invalid_bootstrap'}
+
+
+async def test_service_port_issue_created_and_removed(hass):
+    from types import SimpleNamespace
+    from homeassistant.helpers import issue_registry as ir
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from custom_components.cosa_local import service_issue
+    entry = MockConfigEntry(domain=DOMAIN, data={})
+    runtime = SimpleNamespace(services=SimpleNamespace(status={'dns_error': False, 'clock_error': True}))
+    remove = service_issue(hass, entry, runtime)
+    registry = ir.async_get(hass)
+    issue = registry.async_get_issue(DOMAIN, 'service_port_' + entry.entry_id)
+    assert issue is not None and issue.translation_placeholders == {'ports': 'HTTP 80'}
+    remove()
+    assert registry.async_get_issue(DOMAIN, 'service_port_' + entry.entry_id) is None
+    runtime.services.status['clock_error'] = False
+    assert service_issue(hass, entry, runtime) is None
+    assert service_issue(hass, entry, SimpleNamespace(services=None)) is None
+
+
+async def test_remove_entry_deletes_private_storage(hass):
+    from homeassistant.helpers.storage import Store
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from custom_components.cosa_local import async_remove_entry
+    from custom_components.cosa_local.private import create_entry_directory, entry_directory
+    config = hass.config.config_dir
+    token = await hass.async_add_executor_job(create_entry_directory, config)
+    path = await hass.async_add_executor_job(entry_directory, config, token)
+    entry = MockConfigEntry(domain=DOMAIN, data={'kind': 'device', 'storage': token, 'format': 3})
+    store = Store(hass, 1, f'cosa_local_flow.{entry.entry_id}', private=True)
+    await store.async_save({'trim': 1})
+    await async_remove_entry(hass, entry)
+    assert not path.exists()
+    assert await Store(hass, 1, f'cosa_local_flow.{entry.entry_id}').async_load() is None
+    await async_remove_entry(hass, entry)  # second call: nothing left, no error
+

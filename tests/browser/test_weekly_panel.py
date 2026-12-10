@@ -1,0 +1,407 @@
+"""Optional real Chromium UI test against an in-memory HA WebSocket fixture.
+Run separately: python tests/browser/test_weekly_panel.py
+No network and no actual Home Assistant installation are required.
+"""
+from pathlib import Path
+import re
+import shutil
+import unittest
+from playwright.sync_api import sync_playwright, expect
+
+MODULE=Path(__file__).resolve().parents[2]/'custom_components/cosa_local/frontend/weekly-panel.js'
+FIXTURE='''
+window.requests=[]; window.rows=Array.from({length:7},(_,d)=>'3'.repeat(24)+'2'.repeat(12)+'4'.repeat(32)+'2'.repeat(20)+'3'.repeat(8));
+window.rev='a'.repeat(64); window.editable=true; window.mode='manual'; window.returnMode='manual'; window.interrupt=false;window.option='home';window.profiles={home:22,sleep:19,away:17,custom:23};window.duration=15;window.detection=true;window.online=true;window.pending=false;window.controlFail=false;
+window.fakeHass={language:'tr',config:{time_zone:'Europe/Istanbul'},user:{id:'fixture-user',is_admin:true},callWS:async(msg)=>{
+  requests.push(structuredClone(msg));
+  if(msg.type==='cosa_local/entries')return [{entry_id:'fixture-entry',simulation:true}];
+  if(msg.type==='cosa_local/program/get'){
+    const status={initialized:true,connected:online,live_ready:online,pending_write:pending};
+    if(!online)return {available:false,simulation:true,editable:false,status};
+    const normal=!pending&&['manual','schedule'].includes(mode);
+    return {available:true,simulation:true,editable:window.editable&&['manual','schedule'].includes(mode)&&!pending,reason:pending?'pending':window.editable&&['manual','schedule'].includes(mode)?null:'manual_required',revision:rev,rows:[...rows],profiles:{...profiles},mode:window.mode,status,control:{temperature:23.8,humidity:54.4,rssi:-63,powerSource:'battery',target:profiles[option],option,heating:false,child_lock:false,detection,window_detected:false,duration,ventilation:mode==='ventilation',rollback_at:mode==='ventilation'?'2026-01-01T12:15:00Z':null,capabilities:{normal,manual_target:normal&&!(mode==='schedule'&&option==='custom')&&!rows.some(row=>row.includes('5')),ventilation_on:normal&&detection,ventilation_off:!pending&&mode==='ventilation'}}};}
+  if(msg.type==='cosa_local/statistics')return window.stats?structuredClone(window.stats):{available:false,simulation:true};
+  if(msg.type==='cosa_local/program/draft'){
+    if(msg.revision!==rev)throw Error('stale');const changes=[];
+    for(let d=0;d<7;d++)for(let i=0;i<96;i++)if(rows[d][i]!==msg.rows[d][i])changes.push([d,i,msg.rows[d][i]]);
+    let confirmed=0;for(const [d,i,c] of changes){rows[d]=rows[d].slice(0,i)+c+rows[d].slice(i+1);confirmed++;if(window.interrupt)break;}
+    rev=rev[0]==='a'?'b'.repeat(64):'a'.repeat(64);return {result:window.interrupt?'interrupted':'confirmed',confirmed,requested:changes.length,pending:window.interrupt};
+  }
+  if(msg.type==='cosa_local/control'){
+    if(msg.revision!==rev||controlFail)throw Error('stale');
+    if(msg.operation==='schedule')mode='schedule';else if(msg.operation==='manual'){mode='manual';option=msg.profile;}
+    else if(msg.operation==='temperature')profiles[msg.profile]=msg.value;
+    else if(msg.operation==='manual_target'){if(!['manual','schedule'].includes(mode)||rows.some(row=>row.includes('5')))throw Error('protected');profiles.custom=msg.value;mode='manual';option='custom';}
+    else if(msg.operation==='window_duration')duration=msg.minutes;
+    else if(msg.operation==='window_detection')detection=msg.enabled;
+    else if(msg.operation==='ventilation_on'){returnMode=mode;mode='ventilation';}else if(msg.operation==='ventilation_off')mode=returnMode;else throw Error('bad operation');
+    rev='b'.repeat(64);return {result:'confirmed'};
+  }
+  if(msg.type==='cosa_local/program/copy_day'){
+    if(msg.revision!==rev)throw Error('stale');const count=[...rows[msg.source]].filter((c,i)=>c!==rows[msg.destination][i]).length;rows[msg.destination]=rows[msg.source];rev='b'.repeat(64);return {result:'confirmed',confirmed:count,requested:count,pending:false};
+  }
+  if(msg.type==='cosa_local/program/apply'){
+    if(msg.revision!==rev)throw Error('stale');let r=rows[msg.day],count=0;const code={home:'2',sleep:'3',away:'4',custom:'5'}[msg.profile];
+    for(let i=msg.start;i<msg.end;i++)if(r[i]!==code){r=r.slice(0,i)+code+r.slice(i+1);count++;if(window.interrupt)break;}
+    rows[msg.day]=r;rev='b'.repeat(64);return {result:window.interrupt?'interrupted':'confirmed',confirmed:count,requested:msg.end-msg.start,pending:window.interrupt};
+  }throw Error('unexpected request');
+}};
+'''
+
+class BrowserTests(unittest.TestCase):
+    program_default=True
+    @classmethod
+    def setUpClass(cls):
+        cls.p=sync_playwright().start();cls.addClassCleanup(cls.p.stop)
+        cls.browser=cls.p.chromium.launch(executable_path=shutil.which('chromium'),headless=True,args=['--no-sandbox']);cls.addClassCleanup(cls.browser.close)
+    def setUp(self):
+        self.page=self.browser.new_page(viewport={'width':1280,'height':900});self.addCleanup(self.page.close)
+        self.page.set_default_timeout(3000)
+        self.errors=[];self.network=[]
+        self.page.on('pageerror',lambda error:self.errors.append(str(error)))
+        self.page.on('request',lambda request:self.network.append(request.url))
+        self.page.set_content('<html><body style="margin:0;font-family:Arial,sans-serif"><cosa-local-panel></cosa-local-panel></body></html>')
+        self.page.evaluate(FIXTURE)
+        self.page.add_script_tag(type='module',content=MODULE.read_text(encoding='utf-8'))
+        self.page.evaluate('''async()=>{await customElements.whenDefined('cosa-local-panel');document.querySelector('cosa-local-panel').hass=window.fakeHass;}''')
+        expect(self.page.get_by_text('Simülasyon — gerçek cihaz bağlı değil',exact=True)).to_be_visible()  # version comes from the view
+        if self.program_default:self.page.get_by_role('tab',name='Program',exact=True).click()
+    def tearDown(self):
+        self.assertEqual(self.errors,[]);self.assertEqual(self.network,[])
+    def open_templates(self):  # folded while the program is editable
+        summary=self.page.locator('summary',has_text='Hazır programlar')
+        if summary.count() and not summary.evaluate('(el)=>el.parentElement.open'): summary.click()
+    def open_editor(self):
+        details=self.page.locator('details').filter(has=self.page.get_by_text('Aralık seç · Mobil ve hassas seçim',exact=True))
+        if not details.evaluate('(el)=>el.open'): details.locator('summary').click()
+        return details
+    def pick_range(self):
+        editor=self.open_editor()
+        editor.get_by_role('button',name='Pzt',exact=True).click()
+        editor.get_by_role('button',name='Paz',exact=True).click()
+        self.page.get_by_label('Başlangıç',exact=True).select_option('92')
+        self.page.get_by_label('Bitiş',exact=True).select_option('96')
+        self.page.get_by_role('button',name='Aralığı seç',exact=True).click()
+        self.page.locator('[data-paint="custom"]').click()
+    def test_mobile_partial_room_data_has_no_heat_controls(self):
+        self.page.set_viewport_size({'width': 375, 'height': 812})
+        self.page.evaluate("""() => {
+            const original = fakeHass.callWS;
+            fakeHass.callWS = msg => msg.type === 'cosa_local/program/get'
+                ? Promise.resolve({available:false, simulation:true, room:{temperature:21.5},
+                    status:{connected:true, live_ready:false}}) : original(msg);
+        }""")
+        self.page.get_by_role('tab', name='Genel', exact=True).click()
+        self.page.get_by_role('button', name='Cihazdan oku', exact=True).click()
+        expect(self.page.get_by_text('21,5 °C', exact=True)).to_be_visible()
+        expect(self.page.get_by_text('Güncel kontrol verisi yok.', exact=True)).to_be_visible()
+        expect(self.page.get_by_role('radio', name='Manuel', exact=True)).to_have_count(0)
+        self.assertTrue(self.page.evaluate(
+            """() => {const main=document.querySelector('cosa-local-panel').shadowRoot.querySelector('main');
+            return main.scrollWidth<=main.clientWidth;}"""))
+
+    def test_flow_card_is_read_only(self):
+        self.page.evaluate("""() => {
+            const original=fakeHass.callWS;
+            fakeHass.callWS=async msg=>{const result=await original(msg);
+                if(msg.type==='cosa_local/program/get')result.flow={flow:46.5,curve:44,room_correction:2.5,trim:0,outdoor:3,condensing:true};
+                return result;};
+        }""")
+        self.page.get_by_role('tab', name='Cihaz', exact=True).click()
+        self.page.get_by_role('button', name='Cihazdan oku', exact=True).click()
+        card=self.page.locator('.flowAdvice')
+        expect(card.get_by_role('heading', name='Petek suyu', exact=True)).to_be_visible()
+        expect(card.get_by_text('46,5 °C', exact=True)).to_be_visible()
+        expect(card.get_by_role('button')).to_have_count(0)
+
+    def test_initial_weekly_grid(self):
+        expect(self.page.get_by_role('heading',name='Haftalık program')).to_be_visible()
+        expect(self.page.locator('cosa-local-panel .bar')).to_have_count(7)
+        expect(self.page.get_by_text('Her kare 15 dakika. Değişiklikler Kaydet’e basınca cihaza gider.',exact=True)).to_be_visible()
+        self.assertEqual(self.page.locator('.bar').evaluate_all('(bars)=>bars.map(b=>[...b.children].reduce((n,c)=>n+Number(c.dataset.slots),0))'),[96]*7)
+        self.assertEqual(self.page.locator('.axis span').all_text_contents(),['00','04','08','12','16','20','24'])
+        self.assertEqual(self.page.evaluate('requests.map(r=>r.type)'),['cosa_local/entries','cosa_local/program/get'])
+    def test_apply_and_readback(self):
+        self.pick_range()
+        self.assertEqual(self.page.evaluate('rows[6].slice(92)'), '3333')
+        self.page.once('dialog',lambda d:d.accept());self.page.get_by_role('button',name='Kaydet',exact=True).click()
+        expect(self.page.get_by_role('status')).to_have_text('Onaylanan dilim: 4/4');expect(self.page.get_by_role('alert')).to_have_text('')
+        self.assertEqual(self.page.evaluate('rows[6].slice(92)'), '5555')
+        self.assertEqual(self.page.evaluate('requests.slice(-2).map(r=>r.type)'),['cosa_local/program/draft','cosa_local/program/get'])
+    def test_cancel_sends_nothing(self):
+        self.pick_range();self.page.once('dialog',lambda d:d.dismiss());self.page.get_by_role('button',name='Kaydet',exact=True).click()
+        self.assertFalse(self.page.evaluate('requests.some(r=>r.type.endsWith("/draft"))'))
+    def test_invalid_and_noop_disabled(self):
+        expect(self.page.get_by_role('button',name='Kaydet',exact=True)).to_be_disabled()
+        self.open_editor();self.page.get_by_label('Başlangıç',exact=True).select_option('92');self.page.get_by_label('Bitiş',exact=True).select_option('91')
+        self.page.get_by_role('button',name='Aralığı seç',exact=True).click()
+        expect(self.page.get_by_role('alert')).to_contain_text('Bitiş');expect(self.page.get_by_role('status')).to_have_text('')
+        expect(self.page.get_by_role('button',name='Kaydet',exact=True)).to_be_disabled()
+    def test_non_admin_clears_program(self):
+        self.page.evaluate('document.querySelector("cosa-local-panel").hass={...fakeHass,user:{id:"other",is_admin:false}}')
+        expect(self.page.get_by_text('Bu panel yalnızca HA yöneticileri için kullanılabilir.')).to_be_visible()
+        expect(self.page.locator('cosa-local-panel .bar')).to_have_count(0)
+        self.assertEqual(self.page.evaluate('requests.length'),2)
+    def test_partial_result_and_refresh(self):
+        self.page.evaluate('window.interrupt=true');self.pick_range();self.page.once('dialog',lambda d:d.accept());self.page.get_by_role('button',name='Kaydet',exact=True).click()
+        expect(self.page.get_by_role('alert')).to_have_text('İşlem kesildi. Onaylanan dilim: 1/4')
+        self.assertEqual(self.page.evaluate('requests.filter(r=>r.type.endsWith("/draft")).length'),1)
+        expect(self.page.get_by_role('button',name='Kaydet',exact=True)).to_be_disabled()
+        expect(self.page.get_by_role('button',name='Güncel programla karşılaştır')).to_be_visible()
+    def test_schedule_edit_does_not_switch_mode(self):
+        self.page.evaluate('window.mode="schedule"');self.page.get_by_role('button',name='Cihazdan oku').click()
+        self.pick_range();expect(self.page.get_by_role('button',name='Kaydet',exact=True)).to_be_enabled()
+        self.page.once('dialog',lambda d:d.accept());self.page.get_by_role('button',name='Kaydet',exact=True).click()
+        expect(self.page.get_by_role('status')).to_have_text('Onaylanan dilim: 4/4')
+        self.assertEqual(self.page.evaluate('mode'),'schedule')
+        self.assertFalse(self.page.evaluate('requests.some(r=>r.type==="cosa_local/control")'))
+    def test_ventilation_program_read_only(self):
+        self.page.evaluate('window.mode="ventilation"');self.page.get_by_role('button',name='Cihazdan oku').click()
+        expect(self.page.get_by_text('Havalandırma sürerken program düzenlenemez.')).to_be_visible()
+        expect(self.page.get_by_role('button',name='Kaydet',exact=True)).to_be_disabled()
+    def test_template_cards_and_preview_only(self):
+        self.open_templates()
+        cards=self.page.locator('[data-template]')
+        expect(cards).to_have_count(4)
+        expect(self.page.locator('.miniBar')).to_have_count(8)
+        expect(self.page.get_by_text('08.00–17.30 dışarıda · Akşam evde',exact=True)).to_be_visible()
+        self.page.get_by_role('button',name='Mesai düzeni',exact=True).click()
+        expect(self.page.get_by_role('button',name='Kaydet',exact=True)).to_be_enabled()
+        self.assertFalse(self.page.evaluate('requests.some(r=>r.type.endsWith("/draft"))'))
+        self.page.evaluate('online=false')
+        self.page.get_by_role('button',name='Cihazdan oku').click()
+        expect(cards).to_have_count(4)
+        expect(self.page.get_by_role('button',name='Mesai düzeni',exact=True)).to_be_disabled()
+        expect(self.page.get_by_text('Hazır programlar',exact=True)).to_be_visible()
+        self.assertFalse(self.page.evaluate('requests.some(r=>r.type.endsWith("/draft"))'))
+    def test_templates_visible_in_read_only_mode(self):
+        self.page.evaluate('window.mode="ventilation"')
+        self.page.get_by_role('button',name='Cihazdan oku').click()
+        expect(self.page.get_by_role('button',name='Evden çalışma',exact=True)).to_be_disabled()
+        expect(self.page.locator('.miniBar')).to_have_count(8)
+    def test_grid_day_buttons_have_full_names(self):
+        for short,full in [('Pzt','Pazartesi'),('Çar','Çarşamba'),('Paz','Pazar')]:
+            button=self.page.locator('.draftGrid').get_by_role('button',name=full,exact=True)
+            expect(button).to_have_text(short);expect(button).to_have_attribute('title',full)
+    def test_mobile_width(self):
+        self.page.set_viewport_size({'width':390,'height':844})
+        self.assertTrue(self.page.evaluate('document.documentElement.scrollWidth<=innerWidth'))
+        self.open_editor();expect(self.page.get_by_label('Başlangıç',exact=True)).to_be_visible()
+
+class DashboardTests(unittest.TestCase):
+    program_default=False
+    setUpClass=classmethod(BrowserTests.setUpClass.__func__)
+    setUp=BrowserTests.setUp
+    tearDown=BrowserTests.tearDown
+    def tab(self,label):self.page.get_by_role('tab',name=label,exact=True).click()
+    def press(self,label):self.page.get_by_role('button',name=label,exact=True).click()
+    def mode(self,label):return self.page.get_by_role('radio',name=label,exact=True)
+    def test_main_order_and_room(self):
+        expect(self.page.get_by_role('heading',name='Cosa Local')).to_be_visible()
+        expect(self.page.get_by_role('region',name='Oda ölçümleri',exact=True)).to_be_visible()
+        expect(self.page.locator('.roomGrid .value').first).to_have_text('23,8 °C')
+        expect(self.page.locator('.target')).to_have_text('22,0°')
+        expect(self.page.locator('.dial .tick')).to_have_count(49)
+        expect(self.page.locator('.profileButtons button')).to_have_count(4)
+        self.assertEqual(self.page.get_by_role('tab').all_text_contents(),['Genel','Program','İstatistik','Cihaz'])
+        self.assertEqual(self.page.locator('.modeRow span').all_text_contents(),['Haftalık program','Manuel'])
+    def test_schedule_then_manual(self):
+        self.mode('Haftalık program').click();expect(self.page.get_by_text('Haftalık program etkin',exact=True)).to_be_visible()
+        self.page.get_by_role('button',name='Uyku 19,0 °C').click();expect(self.page.get_by_text('Haftalık program etkin değil',exact=True)).to_be_visible()
+        self.assertEqual(self.page.evaluate('option'), 'sleep')
+    def test_ventilation_cycle(self):
+        self.press('Havalandırmayı aç');expect(self.page.get_by_role('button',name='Havalandırmayı kapat')).to_be_visible();expect(self.mode('Haftalık program')).to_be_disabled()
+        self.press('Havalandırmayı kapat');expect(self.page.get_by_role('button',name='Havalandırmayı aç')).to_be_visible()
+        self.assertEqual(self.page.evaluate('duration'),15)
+    def test_weekly_schedule_ventilation_cycle(self):
+        self.mode('Haftalık program').click()
+        original = self.page.evaluate('({ rows: [...rows], profiles: {...profiles} })')
+        self.press('Havalandırmayı aç')
+        expect(self.page.get_by_role('button', name='Havalandırmayı kapat')).to_be_enabled()
+        self.press('Havalandırmayı kapat')
+        expect(self.page.get_by_text('Haftalık program etkin',exact=True)).to_be_visible()
+        self.assertEqual(self.page.evaluate('({ rows: [...rows], profiles: {...profiles} })'), original)
+        self.assertEqual(self.page.evaluate("requests.filter(x=>x.type==='cosa_local/control').map(x=>x.operation)"), ['schedule','ventilation_on','ventilation_off'])
+
+    def test_temperature_and_duration(self):
+        self.mode('Haftalık program').click()
+        expect(self.page.get_by_text('Derece değişirse Manuel → Özel etkinleşir.')).to_be_visible()
+        self.page.get_by_role('button',name=re.compile(r'^Hedefi artır, şu an 22,0 °C$')).click()
+        expect(self.page.locator('.target')).to_have_text('22,1°')
+        self.assertEqual(self.page.evaluate('profiles.home'),22)
+        self.assertEqual(self.page.evaluate('option'), 'custom')
+        self.assertEqual(self.page.evaluate('mode'), 'manual')
+        self.tab('Cihaz')
+        self.page.get_by_label('Havalandırma süresi',exact=True).select_option('45')
+        expect(self.page.get_by_label('Havalandırma süresi',exact=True)).to_have_value('45')
+
+    def test_custom_used_in_week_is_read_only_in_dial(self):
+        self.page.evaluate('rows[0]="5"+rows[0].slice(1);option="custom"')
+        self.press('Cihazdan oku')
+        expect(self.page.locator('.dialSteps')).to_have_count(0)
+        expect(self.page.get_by_text('Özel profil haftalık programda kullanılıyor.')).to_be_visible()
+        self.assertFalse(self.page.evaluate('requests.some(r=>r.operation==="manual_target")'))
+
+    def test_read_only_child_and_battery(self):
+        self.tab('Cihaz');status=self.page.locator('.deviceInformation');expect(status.get_by_role('heading',name='Durum',exact=True)).to_be_visible()
+        value=status.locator('.deviceRow',has_text='Çocuk kilidi').locator('.deviceValue')
+        expect(value.locator('.lockValue span').first).to_have_text('Kilitli değil');expect(value.locator('.lockHint')).to_have_text('Termostatta P04 menüsünden')
+        expect(value.locator('button,select,[role=switch]')).to_have_count(0);self.assertEqual(self.page.get_by_role('button',name='Çocuk kilidi').count(),0)
+        expect(status.locator('.deviceRow',has_text='Güç kaynağı').locator('.deviceValue')).to_have_text('Pil')
+        expect(status.locator('.deviceRow',has_text='Bağlantı').locator('.deviceValue')).to_have_text('Bağlı')
+    def test_copy_day(self):
+        self.page.evaluate('rows[0]="5"+rows[0].slice(1)');self.tab('Program');self.press('Cihazdan oku')
+        self.page.get_by_text('Gün kopyala',exact=True).click()
+        self.press('Taslağa kopyala')
+        self.assertFalse(self.page.evaluate('rows[0]===rows[1]'))
+        self.page.once('dialog',lambda d:d.accept());self.press('Kaydet')
+        expect(self.page.get_by_role('status')).to_have_text('Onaylanan dilim: 4/4')
+        self.assertTrue(self.page.evaluate('rows[0]===rows[1]'))
+    def test_pending_disables(self):
+        self.page.evaluate('pending=true');self.press('Cihazdan oku');expect(self.mode('Haftalık program')).to_be_disabled();expect(self.page.get_by_role('button',name='Havalandırmayı aç')).to_be_disabled();self.tab('Cihaz');self.page.get_by_text('Gelişmiş',exact=True).click();expect(self.page.get_by_text('Onay bekliyor',exact=True)).to_be_visible()
+    def test_offline_has_no_stale_temperature(self):
+        self.page.evaluate('online=false');self.press('Cihazdan oku');expect(self.page.get_by_text('Cihaza ulaşılamıyor.',exact=True)).to_be_visible();expect(self.page.locator('.roomGrid .value').first).to_have_text('—');self.tab('Cihaz');expect(self.page.locator('.deviceRows').get_by_text('Bağlı değil',exact=True)).to_be_visible()
+    def test_control_error_no_retry(self):
+        self.page.evaluate('controlFail=true');self.mode('Haftalık program').click();expect(self.page.get_by_role('alert')).to_have_text('İşlem doğrulanamadı. Güncel programı oku ve kontrol et; otomatik tekrar yapılmadı.');expect(self.page.get_by_role('status')).to_have_text('');self.assertEqual(self.page.evaluate('requests.filter(x=>x.type==="cosa_local/control").length'),1);expect(self.page.locator('.roomGrid .value').first).to_have_text('—')
+    def test_mobile_and_dark_theme(self):
+        self.page.set_viewport_size({'width':390,'height':844});self.page.evaluate('document.documentElement.style.cssText="--primary-background-color:#121212;--secondary-background-color:#292929;--card-background-color:#1c1c1e;--primary-text-color:#f2f2f7;--secondary-text-color:#b0b0b0;--divider-color:#404044;--primary-color:#6ab7ed"');self.assertTrue(self.page.evaluate('document.documentElement.scrollWidth<=innerWidth'));self.assertEqual(self.page.locator('.hero').evaluate('(el)=>getComputedStyle(el).getPropertyValue("--cl-shell").trim()'),'#1c1c1e');self.tab('Cihaz');self.assertTrue(self.page.evaluate('document.documentElement.scrollWidth<=innerWidth'));self.tab('Program');self.assertTrue(self.page.evaluate('document.documentElement.scrollWidth<=innerWidth'))
+    def test_live_poll_and_recovery(self):
+        self.page.evaluate('online=false');self.page.evaluate('document.querySelector("cosa-local-panel").poll()');expect(self.page.locator('.roomGrid .value').first).to_have_text('—')
+        self.page.evaluate('online=true');self.page.evaluate('document.querySelector("cosa-local-panel").poll()');expect(self.page.locator('.roomGrid .value').first).to_have_text('23,8 °C');expect(self.page.get_by_role('status')).to_have_text('')
+    def test_program_poll_preserves_draft(self):
+        self.tab('Program');BrowserTests.open_templates(self);self.press('Mesai düzeni');before=self.page.evaluate('requests.length')
+        self.page.evaluate('document.querySelector("cosa-local-panel").poll()')
+        self.assertGreater(self.page.evaluate('requests.length'),before)
+        expect(self.page.get_by_role('button',name='Kaydet',exact=True)).to_be_enabled()
+        self.assertFalse(self.page.evaluate('requests.some(r=>r.type.endsWith("/draft"))'))
+    def test_keyboard_tabs(self):
+        self.page.get_by_role('tab',name='Genel',exact=True).focus();self.page.keyboard.press('ArrowRight');expect(self.page.get_by_role('tab',name='Program',exact=True)).to_have_attribute('aria-selected','true');self.page.keyboard.press('End');expect(self.page.get_by_role('tab',name='Cihaz',exact=True)).to_have_attribute('aria-selected','true')
+    def test_click_schedule_cell_selects_without_write(self):
+        self.tab('Program');self.page.locator('[data-cell="192"]').click()
+        expect(self.page.locator('[data-cell="192"]')).to_have_attribute('aria-pressed','true')
+        self.page.locator('[data-paint="custom"]').click()
+        expect(self.page.locator('[data-cell="192"]')).to_have_attribute('aria-pressed','false')
+        expect(self.page.get_by_role('button',name='Kaydet',exact=True)).to_be_enabled()
+        self.assertFalse(self.page.evaluate('requests.some(r=>r.type.endsWith("/draft"))'))
+    def test_statistics_no_fake_history(self):
+        self.tab('İstatistik')
+        expect(self.page.get_by_text('Simülasyon geçmişi gerçek istatistik değildir.')).to_be_visible()
+        self.assertEqual(self.page.locator('.statVal').count(),0)
+    def test_statistics_efficiency_estimate(self):
+        self.page.evaluate('''window.stats={available:true,valid:86400,expected:86400,heat:30000,ratio:.35,coverage:1,comfort:.9,eligible:80000,mae:.2,cold:.1,hot:.1,starts:40,cycle:300,room:21,target:21,series:[],
+          efficiency:{available:true,hours:48,gains:2.8,gains_source:'assumed',signature:null,degree_hours:633,outdoor:5,per_kelvin:7.6,schedule:4.2,cycling_loss:.9,flow:{saving:5.3,efficiency_now:87.6,efficiency_recommended:92.5}}}''')
+        self.tab('İstatistik')
+        box=self.page.locator('#stats-efficiency')
+        expect(box.get_by_role('heading',name='Verim ve tasarruf (tahmini)')).to_be_visible()
+        expect(box.locator('.statVal')).to_have_text('%5,3')
+        expect(box.get_by_text('Odayı 1 °C düşürmek')).to_be_visible()
+        expect(box.get_by_text('%7,6 daha az ısı')).to_be_visible()
+        expect(box.get_by_text('varsayılan (ASHRAE)',exact=False)).to_be_attached()
+    def test_statistics_efficiency_needs_outdoor_history(self):
+        self.page.evaluate('''window.stats={available:true,valid:3600,expected:3600,heat:600,ratio:.2,coverage:1,series:[],efficiency:{available:false,reason:'outdoor_history'}}''')
+        self.tab('İstatistik')
+        expect(self.page.locator('#stats-efficiency').get_by_text('en az 24 saatlik',exact=False)).to_be_visible()
+    def test_protection_switch(self):
+        self.tab('Cihaz');switch=self.page.get_by_role('switch',name='Pencere koruması');expect(switch).to_have_attribute('aria-checked','true');switch.click();expect(switch).to_have_attribute('aria-checked','false');self.assertFalse(self.page.evaluate('detection'));switch.click();expect(switch).to_have_attribute('aria-checked','true')
+    def test_manual_mode_row_and_reference_colors(self):
+        self.mode('Haftalık program').click();expect(self.page.locator('.modeRow').first).to_have_attribute('aria-checked','true');self.mode('Manuel').click();expect(self.page.locator('.modeRow').nth(1)).to_have_attribute('aria-checked','true');self.assertEqual(self.page.evaluate('mode'),'manual')
+        self.assertEqual(self.page.locator('.sleep').first.evaluate('(el)=>getComputedStyle(el).getPropertyValue("--fill").trim()'),'#91a4d3')
+    def test_mode_radiogroup_keyboard(self):
+        group=self.page.get_by_role('radiogroup',name='Çalışma modu',exact=True)
+        expect(group.get_by_role('radio')).to_have_count(2)
+        weekly=group.get_by_role('radio',name='Haftalık program',exact=True);manual=group.get_by_role('radio',name='Manuel',exact=True)
+        expect(manual).to_have_attribute('aria-checked','true');expect(weekly).to_have_attribute('aria-checked','false')
+        self.assertEqual(group.locator('[aria-label]').count(),0)  # the visible text is the accessible name
+        weekly.focus()
+        for key in ['ArrowDown','ArrowUp','ArrowRight','ArrowLeft']:self.page.keyboard.press(key)
+        self.assertFalse(self.page.evaluate('requests.some(r=>r.type==="cosa_local/control")'))
+        self.page.locator('#mode-schedule').focus();self.page.keyboard.press('Enter')
+        expect(weekly).to_have_attribute('aria-checked','true');self.assertEqual(self.page.evaluate('mode'),'schedule')
+        expect(self.page.locator('#mode-schedule')).to_be_focused()  # focus survives the redraw
+        self.page.keyboard.press('Space')  # already selected: nothing more is written
+        self.assertEqual(self.page.evaluate('requests.filter(r=>r.type==="cosa_local/control").length'),1)
+        card=self.page.locator('.modeCard');expect(card.locator('.modeNote',has_text='Manuel profil · seçince haftalık program durur')).to_have_count(1)
+        expect(self.page.get_by_role('status')).to_have_text('Cihaz değişikliği doğruladı.');expect(self.page.get_by_role('alert')).to_have_text('')
+    def with_boiler(self):
+        self.page.evaluate("""() => {window.services=[];window.boilerMode='follow';const original=fakeHass.callWS;
+            fakeHass.callService=async(domain,service,data)=>{services.push([domain,service,structuredClone(data)]);if(domain==='select')boilerMode=data.option;};
+            fakeHass.callWS=async msg=>{const result=await original(msg);
+                if(msg.type==='cosa_local/program/get'&&result.available){result.mode_entity='select.boiler_mode';result.flow={flow:46.5,curve:44,room_correction:2.5,trim:0,outdoor:3,condensing:true,boiler_mode:boilerMode};}
+                return result;};
+        }""")
+        self.press('Cihazdan oku');self.tab('Cihaz')
+    def test_boiler_mode_needs_explicit_activation(self):
+        self.with_boiler();card=self.page.locator('.flowAdvice')
+        group=card.get_by_role('group',name='Petek suyu ayarı',exact=True)
+        follow=group.get_by_role('button',name='Öneriyi izle',exact=True);fixed=group.get_by_role('button',name='Sabit tut',exact=True)
+        expect(follow).to_have_attribute('aria-pressed','true');expect(fixed).to_have_attribute('aria-pressed','false')
+        follow.focus()
+        for key in ['ArrowRight','ArrowLeft','ArrowDown','ArrowUp']:self.page.keyboard.press(key)
+        self.assertEqual(self.page.evaluate('services'),[])
+        fixed.focus();self.page.keyboard.press('Enter')
+        expect(fixed).to_have_attribute('aria-pressed','true');expect(follow).to_have_attribute('aria-pressed','false')
+        self.assertEqual(self.page.evaluate('services'),[['select','select_option',{'entity_id':'select.boiler_mode','option':'fixed'}]])
+    def test_boiler_mode_failure_is_alert(self):
+        self.with_boiler()
+        self.page.evaluate("()=>{fakeHass.callService=async()=>{throw Error('refused');};}")
+        self.page.get_by_role('button',name='Sabit tut',exact=True).click()
+        expect(self.page.get_by_role('alert')).to_have_text('Ayar kaydedilemedi.');expect(self.page.get_by_role('status')).to_have_text('')
+    def with_pid(self):
+        self.page.evaluate("""() => {window.pid={pidWindowLow:0.3,pidWindowHigh:0.5};const original=fakeHass.callWS;
+            fakeHass.callWS=async msg=>{
+                if(msg.type==='cosa_local/control'&&msg.operation==='pid_window'){requests.push(structuredClone(msg));window.pid={pidWindowLow:msg.low,pidWindowHigh:msg.high};rev='b'.repeat(64);return {result:'confirmed'};}
+                const result=await original(msg);if(msg.type==='cosa_local/program/get'&&result.available)result.pid={...window.pid};return result;};
+        }""")
+        self.press('Cihazdan oku')
+    def test_device_banner_when_pending_write(self):
+        self.page.evaluate('pending=true');self.press('Cihazdan oku');self.tab('Cihaz')
+        banner=self.page.locator('.deviceBanner')
+        expect(banner).to_have_count(1)
+        expect(banner.locator('.bannerTitle')).to_have_text('Son ayar doğrulanmadı')
+        expect(self.page.locator('#lockReason')).to_have_text('Termostatın onayı bekleniyor. Bu sürede ayarlar kilitli.')
+        switch=self.page.get_by_role('switch',name='Pencere koruması')
+        expect(switch).to_be_disabled();expect(switch).to_have_attribute('aria-describedby','lockReason')
+        expect(self.page.get_by_label('Havalandırma süresi',exact=True)).to_have_attribute('aria-describedby','lockReason')
+    def test_device_no_banner_when_normal(self):
+        self.tab('Cihaz')
+        expect(self.page.get_by_role('heading',name='Termostat ayarları',exact=True)).to_be_visible()
+        expect(self.page.locator('.deviceBanner')).to_have_count(0)
+        expect(self.page.locator('#lockReason')).to_have_count(0)
+        expect(self.page.get_by_role('switch',name='Pencere koruması')).to_be_enabled()
+        expect(self.page.get_by_role('switch',name='Pencere koruması')).not_to_have_attribute('aria-describedby','lockReason')
+    def test_device_offline_banner_hides_settings(self):
+        self.page.evaluate('online=false');self.press('Cihazdan oku');self.tab('Cihaz')
+        expect(self.page.locator('.deviceBanner .bannerTitle')).to_have_text('Termostata ulaşılamıyor')
+        expect(self.page.locator('.deviceSettings')).to_have_count(0);expect(self.page.locator('.flowAdvice')).to_have_count(0)
+        self.page.evaluate('online=true');self.press('Yeniden dene')
+        expect(self.page.locator('.deviceBanner')).to_have_count(0);expect(self.page.locator('.deviceSettings')).to_have_count(1)
+    def test_pid_editor_opens_with_labelled_selects(self):
+        self.with_pid();self.tab('Cihaz')
+        row=self.page.locator('.deviceRow',has_text='Isıtma aralığı')
+        expect(row.locator('.deviceValue')).to_contain_text('−0,3 / +0,5 °C')
+        expect(self.page.locator('#pidEditor')).to_have_count(0)
+        self.press('Değiştir')
+        editor=self.page.locator('#pidEditor')
+        expect(editor).to_be_visible();expect(row.locator('select')).to_have_count(0)
+        low=editor.get_by_label('Başlasın: hedefin altında',exact=True);high=editor.get_by_label('Dursun: hedefin üstünde',exact=True)
+        expect(low).to_have_value('0.3');expect(high).to_have_value('0.5')
+        expect(editor.get_by_role('button',name='Kaydet',exact=True)).to_be_disabled()
+        low.select_option('0.2');self.press('Kaydet')
+        expect(self.page.get_by_role('status')).to_have_text('Isıtma aralığı kaydedildi: −0,2 / +0,5 °C')
+        self.assertEqual(self.page.evaluate("requests.filter(r=>r.operation==='pid_window').map(r=>[r.low,r.high])"),[[0.2,0.5]])
+        expect(self.page.locator('#pidEditor')).to_have_count(0)
+    def test_pid_editor_cancel_sends_nothing(self):
+        self.with_pid();self.tab('Cihaz');self.press('Değiştir')
+        self.page.get_by_label('Dursun: hedefin üstünde',exact=True).select_option('0.8');self.press('Vazgeç')
+        expect(self.page.locator('#pidEditor')).to_have_count(0)
+        self.assertFalse(self.page.evaluate("requests.some(r=>r.operation==='pid_window')"))
+    def test_tabs_have_tabpanel(self):
+        panel=self.page.get_by_role('tabpanel')
+        expect(panel).to_have_attribute('aria-labelledby','tab-general')
+        expect(self.page.get_by_role('tab',name='Genel',exact=True)).to_have_attribute('aria-controls','tabpanel')
+        expect(self.page.locator('.dialSteps .small')).to_have_text('Adım 0,1 °C')
+        expect(self.page.get_by_label('Kadran adımı',exact=True)).to_be_visible()
+    def test_non_admin_clears_device(self):
+        self.page.evaluate('document.querySelector("cosa-local-panel").hass={...fakeHass,user:{id:"other",is_admin:false}}');expect(self.page.get_by_text('Bu panel yalnızca HA yöneticileri için kullanılabilir.')).to_be_visible();expect(self.page.locator('.roomGrid')).to_have_count(0);expect(self.page.get_by_role('tab')).to_have_count(0)
+
+if __name__=='__main__':unittest.main(verbosity=2)

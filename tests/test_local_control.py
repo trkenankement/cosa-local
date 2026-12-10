@@ -1,0 +1,152 @@
+"""HA-side control authority: manual guard and HA-run schedule (opt-in)."""
+import asyncio
+import unittest
+from datetime import datetime
+from types import SimpleNamespace
+
+from custom_components.cosa_local.local_control import LocalControl, MIN_INTERVAL
+from custom_components.cosa_local.protocol_core import protocol as p
+
+
+def program(home_everywhere_but_sleep_from_slot=None):
+    row = ['2'] * 96  # all 'home'
+    if home_everywhere_but_sleep_from_slot is not None:
+        for s in range(home_everywhere_but_sleep_from_slot, 96):
+            row[s] = '3'  # 'sleep'
+    return p.WeeklyProgram(tuple(''.join(row) for _ in range(7)))
+
+
+def snap(mode='manual', option='home', *, prog=None, window=False, rollback=None, rollback_at=None):
+    return p.Snapshot(mode=mode, option=option, operation_mode='heating', target=20.0,
+                      profiles={k: 20.0 for k in p.PROFILES}, program=prog or program(),
+                      open_window_enabled=True, open_window_duration=15, open_window_state=window,
+                      child_lock=False, rollback=rollback, rollback_at=rollback_at)
+
+
+def fake(options, snapshot, clock):
+    calls = []
+    async def execute(op, **kw):
+        calls.append((op, kw))
+        return SimpleNamespace(result='confirmed')
+    runtime = SimpleNamespace(snapshot=lambda: snapshot[0], execute=execute, auto=object())
+    entry = SimpleNamespace(options=options)
+    lc = LocalControl(runtime, entry, monotonic=lambda: clock[0])
+    return lc, calls
+
+
+AT_HOME = datetime(2026, 12, 7, 9, 0)      # slot 36
+AT_SLEEP = datetime(2026, 12, 7, 23, 0)    # slot 92
+
+
+class ManualGuardTests(unittest.TestCase):
+    def test_restores_manual_after_station_revert(self):
+        s = [snap('manual', 'sleep')]
+        lc, calls = fake({'manual_guard': True}, s, [0.0])
+        self.assertIsNone(lc.desired(s[0], AT_HOME))         # records intent 'sleep'
+        s[0] = snap('station', 'home')                        # power-on revert
+        self.assertEqual(lc.desired(s[0], AT_HOME), 'sleep')  # restore held profile
+
+    def test_no_intent_no_action(self):
+        s = [snap('station', 'home')]
+        lc, _ = fake({'manual_guard': True}, s, [0.0])
+        self.assertIsNone(lc.desired(s[0], AT_HOME))  # never held manual yet
+
+    def test_inactive_when_off(self):
+        s = [snap('station', 'home')]
+        lc, _ = fake({}, s, [0.0])
+        self.assertFalse(lc.active)
+
+
+class RestartTests(unittest.TestCase):
+    def test_manual_hold_survives_ha_restart(self):
+        # Before the restart the user held 'sleep' during a 'home' block. A fresh
+        # LocalControl (memory lost) must not force 'home' on its first tick...
+        s = [snap('manual', 'sleep', prog=program(80))]
+        lc, _ = fake({'ha_schedule': True}, s, [0.0])
+        self.assertIsNone(lc.desired(s[0], AT_HOME))
+        # ...but the next scheduled transition (home -> sleep at slot 80) still
+        # applies when the device is on another profile.
+        s[0] = snap('manual', 'home', prog=program(80))
+        self.assertEqual(lc.desired(s[0], AT_SLEEP), 'sleep')
+
+
+class RetryTests(unittest.TestCase):
+    def test_failed_transition_is_retried_until_confirmed(self):
+        s = [snap('manual', 'home', prog=program(92))]
+        clock, calls, failures = [0.0], [], [True]
+
+        async def execute(op, **kw):
+            calls.append(kw['profile'])
+            if failures:
+                failures.pop()
+                raise RuntimeError('stale')
+
+        runtime = SimpleNamespace(snapshot=lambda: s[0], execute=execute, auto=object())
+        lc = LocalControl(runtime, SimpleNamespace(options={'ha_schedule': True}), monotonic=lambda: clock[0])
+
+        async def run():
+            await lc.tick(AT_HOME)
+            for _ in range(3):
+                await lc.tick(AT_SLEEP)
+                clock[0] += MIN_INTERVAL + 1
+
+        asyncio.run(run())
+        self.assertEqual(calls, ['sleep', 'sleep'])  # failed once, succeeded, then quiet
+
+
+class HaScheduleTests(unittest.TestCase):
+    def test_converts_firmware_schedule_to_manual(self):
+        s = [snap('schedule', 'home')]
+        lc, _ = fake({'ha_schedule': True}, s, [0.0])
+        self.assertEqual(lc.desired(s[0], AT_HOME), 'home')
+
+    def test_aligned_is_left_alone(self):
+        s = [snap('manual', 'home')]
+        lc, _ = fake({'ha_schedule': True}, s, [0.0])
+        self.assertIsNone(lc.desired(s[0], AT_HOME))
+
+    def test_mid_block_manual_hold_is_respected(self):
+        prog = program()  # all home
+        s = [snap('manual', 'home', prog=prog)]
+        lc, _ = fake({'ha_schedule': True}, s, [0.0])
+        lc.desired(s[0], AT_HOME)                       # establish slot profile 'home'
+        s[0] = snap('manual', 'sleep', prog=prog)        # user holds sleep
+        self.assertIsNone(lc.desired(s[0], AT_HOME))     # not fought mid-block
+
+    def test_scheduled_transition_enforced_over_hold(self):
+        prog = program(home_everywhere_but_sleep_from_slot=92)
+        s = [snap('manual', 'home', prog=prog)]
+        lc, _ = fake({'ha_schedule': True}, s, [0.0])
+        self.assertIsNone(lc.desired(s[0], AT_HOME))     # 09:00 home aligned
+        s[0] = snap('manual', 'home', prog=prog)         # still home while clock reaches 23:00
+        self.assertEqual(lc.desired(s[0], AT_SLEEP), 'sleep')  # transition enforced
+
+    def test_schedule_implies_guard(self):
+        lc, _ = fake({'ha_schedule': True}, [snap()], [0.0])
+        self.assertTrue(lc.manual_guard)
+
+
+class SafetyTests(unittest.TestCase):
+    def test_never_acts_during_window_or_ventilation_or_rollback(self):
+        lc, _ = fake({'ha_schedule': True}, [None], [0.0])
+        self.assertIsNone(lc.desired(snap(window=True), AT_SLEEP))
+        self.assertIsNone(lc.desired(snap('ventilation', 'home'), AT_SLEEP))
+        self.assertIsNone(lc.desired(snap(rollback={'mode': 'manual'}), AT_SLEEP))
+        self.assertIsNone(lc.desired(snap(rollback_at='2026-12-07T20:00:00.000Z'), AT_SLEEP))
+
+    def test_tick_issues_command_and_rate_limits(self):
+        clock = [1000.0]
+        s = [snap('station', 'sleep')]
+        lc, calls = fake({'manual_guard': True}, s, clock)
+        lc._intent = 'sleep'
+        asyncio.run(lc.tick(AT_HOME))
+        self.assertEqual(calls, [('manual', {'profile': 'sleep'})])
+        asyncio.run(lc.tick(AT_HOME))                    # within MIN_INTERVAL: no repeat
+        self.assertEqual(len(calls), 1)
+        clock[0] += MIN_INTERVAL + 1
+        asyncio.run(lc.tick(AT_HOME))
+        self.assertEqual(len(calls), 2)
+
+
+if __name__ == '__main__':
+    unittest.main()

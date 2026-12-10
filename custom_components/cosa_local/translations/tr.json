@@ -1,0 +1,310 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Cosa Local",
+        "description": "device: Cosa'yı yalnızca yerel ağ üzerinden Home Assistant'a bağla (bulut yok). simulation: sentetik test cihazı. network_check: kayıt oluşturmadan HA portlarını dene.",
+        "data": {
+          "kind": "Kurulum türü"
+        }
+      },
+      "device": {
+        "title": "Yerel Cosa cihazı",
+        "description": "1) Özel Cosa başlangıç dosyanızı (cosa-local-v11-bootstrap-v1 biçimi) HA config klasörüne kopyalayın. 2) Cihazın bağlanacağı HA yerel IP adresini onaylayın (MQTT/TLS 8883). İsteğe bağlı: yerel DNS (53) ve saat (80) servisleri; yalnızca router'ınız Cosa'nın DNS sorgularını HA'ya yönlendiriyorsa açın. TLS sertifikası HA içinde üretilir. Cihaz önümüzdeki 10 dakika içindeki ilk girişinde otomatik eşleştirilir.",
+        "data": {
+          "bootstrap": "HA config klasöründeki başlangıç dosyasının adı",
+          "host": "HA yerel IPv4 adresi",
+          "device_ip": "Cosa IPv4 (isteğe bağlı, DNS/saati bu cihazla sınırlar)",
+          "dns": "Yerel DNS servisi (port 53)",
+          "clock": "Yerel saat servisi (port 80)"
+        }
+      },
+      "network_check": {
+        "title": "Yerel port ön kontrolü",
+        "description": "Yalnızca HA Core içinde geçici bind denemesi. İsteğe bağlı Cosa IP: veri göndermeden tek bir TCP/80 bağlantısı açılıp kapatılır.",
+        "data": {
+          "host": "HA yerel IPv4 adresi",
+          "device": "Cosa yerel IPv4 (isteğe bağlı)"
+        }
+      }
+    },
+    "error": {
+      "invalid_config": "Geçersiz yapılandırma.",
+      "invalid_address": "Özel (yerel) bir IPv4 adresi girin.",
+      "invalid_bootstrap": "Başlangıç dosyası HA config klasöründe bulunamadı veya geçerli bir Cosa başlangıç dosyası değil.",
+      "acknowledge_required": "Açık onay gerekli.",
+      "action_unavailable": "İşlem yapılamıyor; bağlantıyı ve güncel durumu kontrol edin.",
+      "port_busy": "Bu port HA adresinde zaten kullanılıyor (ör. HA'nın kendi web sunucusu, AdGuard ya da Pi-hole). Bu servisi kapatın ya da önce portu boşaltın."
+    },
+    "abort": {
+      "already_configured": "Bu cihaz zaten kurulu.",
+      "storage_error": "Özel kayıt alanı oluşturulamadı.",
+      "entry_unavailable": "Entegrasyon yüklü değil.",
+      "network_check_complete": "MQTT 8883/TCP: {mqtt}; DNS 53/UDP: {dns_udp}; DNS 53/TCP: {dns_tcp}; saat 80/TCP: {clock}. available=boş; in_use=kullanımda; denied=izin yok; address_unavailable=adres yok. Cosa TCP/80: {device_http} (tcp_open/refused/unreachable/timeout/not_tested). Cosa 80 portunu yalnızca Wi-Fi kurulum modunda açar.",
+      "already_in_progress": "Bu cihazın kurulumu zaten sürüyor."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Cosa Local",
+        "description": "Bağlantı: {connection} (live = kontrol edilebilir, connected = giriş yaptı, pairing = ilk giriş bekleniyor, waiting = cihaz yok).",
+        "menu_options": {
+          "native": "Cihazı Home Assistant'a yönlendir (Wi-Fi kurulumu)",
+          "pair": "Cihaz girişini yeniden eşleştir",
+          "services": "Yerel DNS / saat servisleri",
+          "control": "HA denetimli kontrol (manuel koruması / program)",
+          "flow": "Petek suyu sıcaklığı"
+        }
+      },
+      "native": {
+        "title": "Cihazı Home Assistant'a yönlendir",
+        "description": "Önce cihazı Wi-Fi kurulum moduna alın: kombi kontrol ünitesindeki Wi-Fi tuşuna ışık sarı yanıp sönene kadar 5 sn basın veya termostat menüsünde P08'i seçin (adaptörle besleme gerekir). HA, Wi-Fi bilgisini Cosa uygulamasındaki gibi ESPTouch ile gönderir ve cihazın sunucu adresini bu HA'ya ayarlar. Wi-Fi şifresi bir kez kullanılır, saklanmaz. BSSID, router'ınızın 2,4 GHz Wi-Fi MAC adresidir (router durum sayfası). Başarısız olursa resmi uygulamayla kurulum orijinal sunucuyu geri yükler.",
+        "data": {
+          "ssid": "Wi-Fi adı (2,4 GHz)",
+          "password": "Wi-Fi şifresi",
+          "bssid": "Router 2,4 GHz BSSID (aa:bb:cc:dd:ee:ff)",
+          "confirm": "Cihaz kurulum modunda yanıp sönüyor; sunucu adresini HA olarak değiştir"
+        }
+      },
+      "pair": {
+        "title": "Yeniden eşleştir",
+        "description": "Kayıtlı cihaz giriş özetini unut ve bu cihazın (aynı endpoint kimliği) 10 dakika içindeki bir sonraki girişini kabul et.",
+        "data": {
+          "confirm": "Yeniden eşleştir"
+        }
+      },
+      "services": {
+        "title": "Yerel servisler",
+        "description": "Yalnızca router'ınız Cosa'nın DNS sorgularını bu HA adresine yönlendiriyorsa açın. DNS yalnızca Cosa sunucu ve saat adlarını yanıtlar, hiçbir sorguyu dışarı iletmez. Saat servisi HA sistem saatinden yanıt verir.",
+        "data": {
+          "device_ip": "Cosa IPv4 (isteğe bağlı izin listesi)",
+          "dns": "Yerel DNS servisi (port 53)",
+          "clock": "Yerel saat servisi (port 80)"
+        }
+      },
+      "legacy": {
+        "title": "Onaylı başlangıç / inceleme",
+        "description": "Eski özel profil kaydı. Bağlantı: {connection}.",
+        "data": {
+          "action": "İşlem",
+          "confirm": "Durumu ve kapsamı inceledim, açıkça onaylıyorum"
+        }
+      },
+      "control": {
+        "title": "HA denetimli kontrol",
+        "description": "İsteğe bağlı. Aktif modu cihazın firmware saati değil HA belirler. Manuelde tutma koruması cihazı manuelde tutar; elektrik geldiğinde istasyon (station) moduna düşerse geri alır. HA programı, haftalık programı HA saatiyle HA yürütür (manuel korumasını da açar). Bu durumda zamanlama HA çalışırken işler. Açmadan önce manuel davranışı doğrulayın.",
+        "data": {
+          "manual_guard": "Manuelde tutma koruması (elektrik sonrası manuele dön)",
+          "ha_schedule": "Haftalık programı HA yürütsün (HA saati)"
+        }
+      },
+      "flow": {
+        "title": "Petek suyu sıcaklığı",
+        "description": "Isıtma eğrisine göre petek suyu sıcaklığı hesaplanır. Çıkış varlığı seçilmezse yalnızca öneri gösterilir, kombiye hiçbir şey yazılmaz.",
+        "data": {
+          "flow_method": "Isıtma eğrisi",
+          "flow_emitter": "Isıtıcı tipi",
+          "flow_design_outdoor": "Tasarım dış sıcaklığı (°C)",
+          "flow_design_flow": "Tasarım koşulunda petek (gidiş) suyu (°C)",
+          "flow_design_return": "Tasarım koşulunda dönüş suyu (°C)",
+          "flow_slope": "Eğim (Viessmann, doğrusal, SAT)",
+          "flow_level": "Eğri kaydırma (K)",
+          "flow_min_flow": "En düşük petek suyu (°C) – röleli kombide 38 önerilir",
+          "flow_max_flow": "En yüksek petek suyu (°C)",
+          "flow_room_gain": "Oda düzeltmesi (her 1 °C fark için K)",
+          "flow_gains": "İç ısı kazancı: güneş, insan, cihaz (K)",
+          "flow_learn": "Oda konforu ve ısı talebine göre eğriyi kendisi ayarlasın",
+          "outdoor_entity": "Dış sıcaklık kaynağı",
+          "flow_modulation_entity": "Kombi modülasyon yüzdesi (isteğe bağlı)",
+          "flow_output_entity": "Kombiye otomatik yazılacak su sıcaklığı varlığı (OpenTherm vb., isteğe bağlı)"
+        }
+      }
+    },
+    "progress": {
+      "native_setup": "Wi-Fi kurulumu (ESPTouch) gönderiliyor ve cihaz yapılandırılıyor. Bu işlem 90 saniyeye kadar sürebilir…"
+    },
+    "error": {
+      "invalid_config": "Geçersiz yapılandırma.",
+      "invalid_address": "Özel (yerel) bir IPv4 adresi girin.",
+      "invalid_wifi": "Wi-Fi adı 1-32 bayt, şifre en fazla 64 bayt olmalı.",
+      "invalid_bssid": "BSSID aa:bb:cc:dd:ee:ff biçiminde olmalı.",
+      "acknowledge_required": "Açık onay gerekli.",
+      "action_unavailable": "İşlem yapılamıyor; bağlantıyı ve güncel durumu kontrol edin.",
+      "invalid_flow_range": "En düşük değer en yüksekten, dönüş suyu petek suyundan küçük olmalı; 20 − iç ısı kazancı − tasarım dış sıcaklığı en az 10 K olmalı.",
+      "port_busy": "Bu port HA adresinde zaten kullanılıyor (ör. HA'nın kendi web sunucusu, AdGuard ya da Pi-hole). Bu servisi kapatın ya da önce portu boşaltın."
+    },
+    "abort": {
+      "entry_unavailable": "Entegrasyon yüklü değil.",
+      "pairing_open": "Eşleştirme 10 dakika açık (seçeneklerde cihaz IP adresi girildiyse yalnız o adresten). Cihazın elektriğini kesip verin veya bir sonraki girişini bekleyin.",
+      "native_configured": "Cihaz Home Assistant adresini kabul etti. Şimdi HA'ya giriş yapacak; eşleştirme 10 dakika açık.",
+      "native_configure_failed": "Wi-Fi kurulumu cihaza ulaştı ama /configure onaylanmadı. Kurulum modunda tekrar deneyin veya resmi uygulamayla geri yükleyin.",
+      "native_esptouch_timeout": "Wi-Fi kurulumuna hiçbir cihaz yanıt vermedi. Kurulum modunu (sarı yanıp sönme), 2,4 GHz ağ adını, şifreyi ve BSSID'yi kontrol edin.",
+      "native_error": "Kurulum başarısız.",
+      "startup_approved": "Tek başlangıç 120 saniye için onaylandı.",
+      "reconciled": "Canlı durum incelendi; bekleyen işaret temizlendi.",
+      "discovery_only": "Salt okunur kayıt.",
+      "storage_error": "Cosa Local kendi gizli kayıt dosyalarını okuyamadı ya da yazamadı. HA depolamasını ve kayıtları kontrol edip tekrar deneyin.",
+      "native_esptouch_ip_mismatch": "Wi-Fi kurulumuna ayarlı cihaz IP adresinden farklı bir adres yanıt verdi; ona hiçbir şey gönderilmedi. Cihazın IP adresi değiştiyse seçeneklerden güncelleyip tekrar deneyin."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "temperature": {
+        "name": "Oda sıcaklığı"
+      },
+      "humidity": {
+        "name": "Nem"
+      },
+      "rssi": {
+        "name": "Sinyal gücü"
+      },
+      "power_source": {
+        "name": "Güç kaynağı",
+        "state": {
+          "battery": "Pil",
+          "adapter": "Adaptör",
+          "plugged": "Takılı",
+          "unplugged": "Takılı değil",
+          "mains": "Şebeke",
+          "charging": "Şarj oluyor",
+          "discharging": "Pilden"
+        }
+      },
+      "mode": {
+        "name": "Çalışma modu",
+        "state": {
+          "manual": "Manuel",
+          "schedule": "Haftalık program",
+          "station": "İstasyon",
+          "auto": "Otomatik",
+          "ventilation": "Havalandırma"
+        }
+      },
+      "time_source": {
+        "name": "Cihaz saat kaynağı"
+      },
+      "clock_offset": {
+        "name": "Cihaz saat farkı"
+      },
+      "flow_temperature": {
+        "name": "Önerilen petek suyu"
+      }
+    },
+    "binary_sensor": {
+      "child_lock": {
+        "name": "Çocuk kilidi"
+      },
+      "window_detected": {
+        "name": "Açık pencere algılandı"
+      },
+      "ventilation_active": {
+        "name": "Havalandırma aktif"
+      },
+      "heating": {
+        "name": "Isıtma aktif"
+      },
+      "connected": {
+        "name": "Bağlantı"
+      },
+      "pending": {
+        "name": "Yazma incelemesi gerekli"
+      }
+    },
+    "number": {
+      "profile_home": {
+        "name": "Evde sıcaklığı"
+      },
+      "profile_sleep": {
+        "name": "Uyku sıcaklığı"
+      },
+      "profile_away": {
+        "name": "Dışarıda profili sıcaklığı"
+      },
+      "profile_custom": {
+        "name": "Özel sıcaklık"
+      },
+      "boiler_flow_setpoint": {
+        "name": "Kombide ayarlı petek suyu"
+      }
+    },
+    "select": {
+      "duration": {
+        "name": "Havalandırma süresi (dk)"
+      },
+      "boiler_mode": {
+        "name": "Petek suyu ayarı",
+        "state": {
+          "follow": "Öneriyi izle",
+          "fixed": "Sabit tut"
+        }
+      }
+    },
+    "switch": {
+      "window_detection": {
+        "name": "Otomatik pencere algılama"
+      }
+    },
+    "button": {
+      "ventilation_start": {
+        "name": "Havalandırmayı başlat"
+      },
+      "ventilation_stop": {
+        "name": "Havalandırmayı durdur"
+      }
+    },
+    "climate": {
+      "thermostat": {
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "home": "Evde",
+              "sleep": "Uyku",
+              "away": "Dışarıda",
+              "custom": "Özel",
+              "schedule": "Haftalık program"
+            }
+          }
+        }
+      }
+    }
+  },
+  "issues": {
+    "device_clock_missing": {
+      "title": "Cosa cihaz saati yok",
+      "description": "Cosa kontrol ünitesi 10 dakikadan uzun süredir geçerli saat bildirmiyor. İnternet olmadan saati muhtemelen eşli termostattan alır. Termostatın pilini ve eşleşmesini kontrol edin; saat gelene kadar haftalık program yanlış saatte çalışabilir."
+    },
+    "device_clock_drift": {
+      "title": "Cosa cihaz saati {offset} sn kaymış",
+      "description": "Cosa saati Home Assistant saatinden 5 dakikadan fazla ({offset} sn) farklı. Haftalık program geçişleri yanlış saatte olur. Termostat saatini düzeltin veya termostatı ve kontrol ünitesini yeniden başlatın; bildirim düzelince kendiliğinden kalkar."
+    },
+    "service_port_busy": {
+      "title": "Cosa yerel servisi başlatılamadı: {ports}",
+      "description": "{ports} üzerindeki yerel yardımcı, HA adresinde portunu açamadı; portu başka bir program kullanıyor (80'de HA'nın kendi web sunucusu, 53'te AdGuard ya da Pi-hole). MQTT çalışmaya devam eder, ama Cosa cihazı bu yardımcıyı kullanamaz. Portu boşaltın ya da Cosa Local seçeneklerinde (Yerel servisler) bu servisi kapatın; sorun bir sonraki yeniden yüklemede kendiliğinden kalkar."
+    }
+  },
+  "selector": {
+    "flow_method": {
+      "options": {
+        "radiator": "Radyatör yasası (EN 442)",
+        "viessmann": "Viessmann eğrisi",
+        "linear": "Doğrusal (reset oranı)",
+        "sat": "SAT eğrisi"
+      }
+    },
+    "flow_emitter": {
+      "options": {
+        "radiator": "Radyatör",
+        "underfloor": "Yerden ısıtma"
+      }
+    }
+  },
+  "exceptions": {
+    "review_required": {
+      "message": "Cosa Local: son ayar henüz doğrulanmadı. Termostattan güncel durum gelince tekrar deneyin."
+    },
+    "not_confirmed": {
+      "message": "Cosa Local: işlem yapılamadı ya da doğrulanamadı. Yeniden denemeden önce cihaz durumunu kontrol edin."
+    }
+  }
+}

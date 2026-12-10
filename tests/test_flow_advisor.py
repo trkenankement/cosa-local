@@ -1,0 +1,297 @@
+"""FlowAdvisor: trim use and learning follow the boiler entity (HA stubbed)."""
+import asyncio
+import sys
+import types
+import unittest
+from types import SimpleNamespace
+
+
+def _stub_homeassistant():
+    try:  # use the real package where it is installed (Linux CI)
+        import homeassistant.const  # noqa: F401
+        return
+    except ImportError:
+        pass
+    mods = {name: types.ModuleType(name) for name in (
+        'homeassistant', 'homeassistant.const', 'homeassistant.helpers',
+        'homeassistant.helpers.storage', 'homeassistant.util', 'homeassistant.util.unit_conversion')}
+    mods['homeassistant.const'].UnitOfTemperature = SimpleNamespace(CELSIUS='°C')
+    mods['homeassistant.helpers.storage'].Store = object
+    mods['homeassistant.util.unit_conversion'].TemperatureConverter = SimpleNamespace(VALID_UNITS={'°C'})
+    sys.modules.update(mods)
+
+
+_stub_homeassistant()
+from custom_components.cosa_local import flow_ha  # noqa: E402
+
+
+class State(SimpleNamespace):
+    pass
+
+
+class Hass:
+    def __init__(self, states):
+        self._states, self.calls = states, []
+        self.services = SimpleNamespace(async_call=self._call)
+
+    async def _call(self, domain, service, data, blocking=False):
+        self.calls.append(data)
+        self._states[data['entity_id']].state = str(data['value'])
+
+    @property
+    def states(self):
+        outer = self
+
+        class S:
+            def get(self, entity_id):
+                return outer._states.get(entity_id)
+        return S()
+
+
+def advisor(options, boiler=None, trim=6.0):
+    states = {}
+    if boiler is not None:
+        states['number.boiler'] = State(state=str(boiler[0]), attributes={
+            'unit_of_measurement': '°C', 'min': boiler[1], 'max': boiler[2]})
+    hass = Hass(states)
+    snap = SimpleNamespace(operation_mode='heating', open_window_state=False, mode='manual', target=21.0)
+    runtime = SimpleNamespace(closed=False, snapshot=lambda: snap, sensor=lambda k: 20.0,
+                              controller=SimpleNamespace(live=SimpleNamespace(health={'combiState': 'on'})))
+    entry = SimpleNamespace(options=options)
+    store = SimpleNamespace(async_delay_save=lambda *a: None)
+    adv = flow_ha.FlowAdvisor(hass, entry, runtime, store, {'trim': trim})
+    return adv, hass, runtime
+
+
+class FlowAdvisorTests(unittest.TestCase):
+    def setUp(self):
+        original = flow_ha.outdoor_observation
+        flow_ha.outdoor_observation = lambda hass, entry, now: 5.0
+        self.addCleanup(setattr, flow_ha, 'outdoor_observation', original)
+
+    def tick(self, adv, now):
+        asyncio.run(adv.tick(now))
+
+    def test_stored_trim_unused_without_output_entity(self):
+        adv, _, runtime = advisor({})
+        self.tick(adv, 1000.0)
+        self.assertEqual(runtime.flow_report['trim'], 0.0)
+
+    def test_boiler_range_counts_as_limit(self):
+        adv, hass, runtime = advisor({'flow_output_entity': 'number.boiler'}, boiler=(40, 30, 45), trim=0.0)
+        self.tick(adv, 1000.0)
+        self.assertGreater(runtime.flow_report['flow'], 45)
+        self.assertEqual(adv.limit, 'high')
+        self.assertEqual(hass.calls[-1]['value'], 45)
+
+    def test_no_learning_when_boiler_value_overridden(self):
+        adv, hass, _ = advisor({'flow_output_entity': 'number.boiler'}, boiler=(40, 30, 80), trim=0.0)
+        self.tick(adv, 1000.0)                         # writes the recommendation
+        self.assertIsNotNone(adv.written_value)
+        hass._states['number.boiler'].state = '70'     # someone sets the boiler by hand
+        self.tick(adv, 1060.0)
+        self.assertEqual(adv.trim.samples, [])
+        hass._states['number.boiler'].state = str(adv.written_value)
+        self.tick(adv, 1120.0)
+        self.assertEqual(len(adv.trim.samples), 1)
+
+    def test_learning_resumes_when_hand_value_meets_recommendation(self):
+        adv, hass, _ = advisor({'flow_output_entity': 'number.boiler'}, boiler=(40, 30, 80), trim=0.0)
+        self.tick(adv, 1000.0)
+        written = adv.written_value
+        hass._states['number.boiler'].state = str(written + 3)   # set by hand
+        self.tick(adv, 1060.0)
+        self.assertEqual(adv.trim.samples, [])
+        # The recommendation reaches the hand value: no rewrite is needed,
+        # yet the boiler now runs what the advisor wants, so it learns again.
+        hass._states['number.boiler'].state = str(adv.last_flow)
+        self.tick(adv, 1120.0)
+        self.assertEqual(len(adv.trim.samples), 1)
+
+
+    def test_hand_set_value_report_and_advice(self):
+        adv, _, runtime = advisor({}, trim=0.0)
+        self.tick(adv, 1000.0)
+        rep = runtime.flow_report
+        self.assertIsInstance(rep['manual'], int)
+        self.assertIsNone(rep['boiler_set'])
+        self.assertIsNone(rep['advice'])
+        runtime.boiler_set = float(rep['need'] - 3)        # boiler set 3 K too low
+        self.tick(adv, 1060.0)
+        self.assertEqual(runtime.flow_report['advice'], 'raise')   # at once
+        runtime.boiler_set = float(rep['need'] + 7)        # 7 K too high
+        self.tick(adv, 1120.0)
+        self.assertIsNone(runtime.flow_report['advice'])           # lowering waits
+        self.tick(adv, 1120.0 + flow_ha.ADVICE_LOWER_AFTER)
+        self.assertIsNone(runtime.flow_report['advice'])   # < 12 h of weather since start
+        adv.cold.appendleft((1000.0 - flow_ha.LOWER_COVERAGE, 30.0, 0.0))
+        self.tick(adv, 1180.0 + flow_ha.ADVICE_LOWER_AFTER)
+        self.assertEqual(runtime.flow_report['advice'], 'lower')
+
+    def test_lower_waits_again_after_sign_flip(self):
+        adv, _, runtime = advisor({}, trim=0.0)
+        self.tick(adv, 1000.0)
+        manual = runtime.flow_report['need']
+        adv.cold.appendleft((1000.0 - flow_ha.LOWER_COVERAGE, 30.0, 0.0))
+        runtime.boiler_set = float(manual - 3)
+        self.tick(adv, 1060.0)
+        self.assertEqual(runtime.flow_report['advice'], 'raise')
+        runtime.boiler_set = float(manual + 7)   # jumps over the band
+        self.tick(adv, 1060.0 + flow_ha.ADVICE_LOWER_AFTER - 60)
+        self.assertIsNone(runtime.flow_report['advice'])
+
+    def test_manual_covers_comfort_target_of_the_day(self):
+        adv, _, runtime = advisor({}, trim=0.0)
+        self.tick(adv, 1000.0)
+        comfort = runtime.flow_report['manual']
+        runtime.snapshot().target = 18.0          # eco setback of a weekly program
+        self.tick(adv, 1060.0)
+        self.assertEqual(runtime.flow_report['manual'], comfort)
+
+    def test_weather_gap_keeps_last_report_stale(self):
+        adv, _, runtime = advisor({}, trim=0.0)
+        self.tick(adv, 1000.0)
+        flow_ha.outdoor_observation = lambda hass, entry, now: None
+        self.tick(adv, 1060.0)
+        self.assertTrue(runtime.flow_report['stale'])
+        self.tick(adv, 1000.0 + flow_ha.MAX_WEATHER_AGE + 60)
+        self.assertIsNone(runtime.flow_report)
+
+    def test_fixed_mode_never_nags_and_never_writes(self):
+        adv, hass, runtime = advisor({}, trim=0.0)
+        runtime.boiler_mode = 'fixed'
+        runtime.boiler_set = 30.0                # far below any recommendation
+        self.tick(adv, 1000.0)
+        rep = runtime.flow_report
+        self.assertIsNone(rep['advice'])
+        self.assertEqual(rep['boiler_mode'], 'fixed')
+        self.assertIsNone(rep['adequacy'])        # no 3 h of evidence yet
+        self.assertNotIn('raise_to', rep)
+
+    def test_fixed_mode_output_entity_is_not_written(self):
+        adv, hass, runtime = advisor({'flow_output_entity': 'number.boiler'}, boiler=(40, 30, 80), trim=0.0)
+        runtime.boiler_mode = 'fixed'
+        self.tick(adv, 1000.0)
+        self.assertIsNone(adv.written_value)
+
+    def test_adequacy_from_three_hours_of_evidence(self):
+        adv = advisor({}, trim=0.0)[0]
+        self.assertIsNone(adv._adequacy(0, 22.0, 21.3, True, False))
+        for t in range(60, 3 * 3600 + 1, 60):
+            result = adv._adequacy(t, 22.0, 21.3, True, False)
+        self.assertEqual(result, 'short')
+        self.assertIsNone(adv._adequacy(t + 60, 22.0, 21.3, True, True))   # window open: start over
+        for t2 in range(t + 120, t + 120 + 3 * 3600 + 1, 60):
+            result = adv._adequacy(t2, 22.0, 22.0, t2 % 600 < 120, False)
+        self.assertEqual(result, 'ample')
+        self.assertIsNone(adv._adequacy(t2 + 60, 23.0, 22.0, True, False))  # target changed
+
+    def test_hand_value_ignored_with_output_entity(self):
+        adv, _, runtime = advisor({'flow_output_entity': 'number.boiler'}, boiler=(40, 30, 80), trim=0.0)
+        runtime.boiler_set = 45.0
+        self.tick(adv, 1000.0)
+        self.assertNotIn('manual', runtime.flow_report)
+
+    def test_manual_covers_coldest_hour_of_the_day(self):
+        adv, _, runtime = advisor({}, trim=0.0)
+        flow_ha.outdoor_observation = lambda hass, entry, now: 0.0
+        self.tick(adv, 0.0)
+        cold = runtime.flow_report['manual']
+        flow_ha.outdoor_observation = lambda hass, entry, now: 15.0
+        for t in range(60, 6 * 3600, 600):
+            self.tick(adv, float(t))
+        self.assertEqual(runtime.flow_report['manual'], cold)      # still covers last night
+        self.assertLess(runtime.flow_report['flow'], cold)
+
+    def test_hand_value_keeps_current_and_uses_round_steps(self):
+        cfg = flow_ha.flow.settings({})
+        self.assertEqual(flow_ha._hand_value(cfg, 43.0, None), 45)
+        self.assertEqual(flow_ha._hand_value(cfg, 43.0, 45.0), 45)   # covers it: keep
+        self.assertEqual(flow_ha._hand_value(cfg, 46.0, 45.0), 45)   # within 2 K: keep
+        self.assertEqual(flow_ha._hand_value(cfg, 47.5, 45.0), 50)   # next round step
+        self.assertEqual(flow_ha._hand_value(cfg, 40.0, 45.0), 45)   # 5 K over: keep
+        self.assertEqual(flow_ha._hand_value(cfg, 38.5, 45.0), 40)   # far over: lower
+        self.assertEqual(flow_ha._hand_value(cfg, 30.0, None), cfg['min_flow'])
+
+    def test_refresh_does_not_double_learn_or_write(self):
+        adv, hass, runtime = advisor({}, trim=0.0)
+        self.tick(adv, 1000.0)
+        self.tick(adv, 1060.0)
+        n = len(adv.evidence)
+        self.assertEqual(n, 1)
+        asyncio.run(adv.tick(1065.0, write=False))
+        self.assertEqual(len(adv.evidence), n)        # same minute: no extra sample
+        self.assertEqual(hass.calls, [])
+
+    def test_raise_to_stays_in_range(self):
+        adv, _, runtime = advisor({}, trim=0.0)
+        runtime.boiler_mode, runtime.boiler_set = 'fixed', 79.0
+        for t in range(0, 3 * 3600 + 61, 60):
+            self.tick(adv, float(t))
+        rep = runtime.flow_report
+        self.assertEqual(rep['adequacy'], 'short')
+        self.assertLessEqual(rep.get('raise_to', 0), 80)
+
+    def test_underfloor_never_suggests_above_45(self):
+        cfg = flow_ha.flow.settings({'flow_emitter': 'underfloor'})
+        self.assertLessEqual(flow_ha._hand_value(cfg, 60.0, None), 45)
+        adv, _, runtime = advisor({'flow_emitter': 'underfloor'}, trim=0.0)
+        runtime.boiler_mode, runtime.boiler_set = 'fixed', 44.0
+        for t in range(0, 3 * 3600 + 61, 60):
+            self.tick(adv, float(t))
+        self.assertEqual(runtime.flow_report['adequacy'], 'short')
+        self.assertLessEqual(runtime.flow_report.get('raise_to', 0), 45)
+
+    def test_future_hours_dropped_after_clock_jump(self):
+        adv, _, runtime = advisor({}, trim=0.0)
+        flow_ha.outdoor_observation = lambda hass, entry, now: -15.0
+        self.tick(adv, 400 * 86400.0)                 # clock a year ahead
+        flow_ha.outdoor_observation = lambda hass, entry, now: 5.0
+        self.tick(adv, 1000.0)
+        self.assertEqual(runtime.flow_report['cold_outdoor'], 5.0)
+
+    def test_mode_and_lower_timer_survive_restart(self):
+        saved = {}
+        adv, hass, runtime = advisor({}, trim=0.0)
+        adv.store = SimpleNamespace(async_delay_save=lambda fn, _delay: saved.update(fn()))
+        runtime.boiler_mode = 'fixed'
+        self.tick(adv, 1000.0)
+        self.assertEqual(saved['mode'], 'fixed')
+        runtime.boiler_mode = 'follow'
+        need = runtime.flow_report['need']
+        runtime.boiler_set = float(need + 7)
+        self.tick(adv, 1060.0)
+        self.assertEqual(saved['advice'][0], -1)
+        fresh = flow_ha.FlowAdvisor(hass, adv.entry, runtime, adv.store, saved)
+        self.assertEqual((fresh.advice_sign, fresh.advice_since), (-1, 1060.0))
+
+    def test_week_window_and_storage(self):
+        adv, _, runtime = advisor({}, trim=0.0)
+        flow_ha.outdoor_observation = lambda hass, entry, now: 0.0
+        self.tick(adv, 0.0)
+        cold = runtime.flow_report['manual']
+        flow_ha.outdoor_observation = lambda hass, entry, now: 15.0
+        self.tick(adv, 6 * 86400.0)                 # six days later: still covered
+        self.assertEqual(runtime.flow_report['manual'], cold)
+        saved = [list(h) for h in adv.cold]
+        again = flow_ha.FlowAdvisor(adv.hass, adv.entry, runtime, adv.store,
+                                    {'cold': saved + [['x', 1, 2], [0, float('nan'), 20]]})
+        self.assertEqual(list(again.cold), [tuple(map(float, h)) for h in saved])
+        self.tick(adv, 8 * 86400.0)                 # the cold hour left the week
+        self.assertLess(adv.cold[0][0], 8 * 86400.0)
+        self.assertGreater(min(x for _t, x, _g in adv.cold), 0.0)
+
+    def test_lower_needs_a_day_and_three_days_of_history(self):
+        adv, _, runtime = advisor({}, trim=0.0)
+        self.tick(adv, 1000.0)
+        runtime.boiler_set = float(runtime.flow_report['need'] + 7)
+        adv.cold.appendleft((1000.0 - flow_ha.LOWER_COVERAGE, 30.0, 0.0))
+        self.tick(adv, 1060.0)
+        self.tick(adv, 1060.0 + 12 * 3600)
+        self.assertIsNone(runtime.flow_report['advice'])      # not after half a day
+        self.tick(adv, 1060.0 + flow_ha.ADVICE_LOWER_AFTER)
+        self.assertEqual(runtime.flow_report['advice'], 'lower')
+
+
+if __name__ == '__main__':
+    unittest.main()

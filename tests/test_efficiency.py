@@ -1,0 +1,111 @@
+"""Efficiency and savings estimate: physics checked against published values."""
+import unittest
+
+from custom_components.cosa_local import efficiency as e, flow
+from custom_components.cosa_local.statistics import LocalStatistics
+
+
+class CombustionTests(unittest.TestCase):
+    def test_dew_point_matches_literature(self):
+        # Satyavada & Baldi 2016: ~54.4 C; stoichiometric ~59 C.
+        self.assertAlmostEqual(e.dew_point(1.0), 59.1, delta=0.3)
+        self.assertAlmostEqual(e.dew_point(1.3), 54.1, delta=0.3)
+
+    def test_curve_close_to_bre_theoretical(self):
+        # BRE STP09/B02: 97.3 % gross at 30 C return, 88.3 % at 60 C.
+        self.assertAlmostEqual(e.boiler_efficiency(30)['hhv'] * 100, 97.3, delta=1.6)
+        self.assertAlmostEqual(e.boiler_efficiency(60)['hhv'] * 100, 88.3, delta=1.0)
+        self.assertEqual(e.boiler_efficiency(60)['condensed'], 0.0)
+
+    def test_efficiency_falls_with_return(self):
+        values = [e.boiler_efficiency(t)['hhv'] for t in range(20, 75, 5)]
+        self.assertEqual(values, sorted(values, reverse=True))
+
+    def test_nesta_flow_reduction_order_of_magnitude(self):
+        # Salford/Nesta 2022: flow 80 -> 50 C, return 55 -> 38.4, efficiency 83 -> 89 %.
+        gain = e.boiler_efficiency(38.4)['hhv'] - e.boiler_efficiency(55)['hhv']
+        self.assertTrue(0.04 <= gain <= 0.08, gain)
+
+
+class DemandTests(unittest.TestCase):
+    def test_setpoint_saving_is_one_over_mean_difference(self):
+        hours = [(21.0, 5.0, 3600)] * 10       # 16 K - 3 K gains = 13 K
+        self.assertAlmostEqual(e.setpoint_saving(hours, 3.0), 1 / 13)
+
+    def test_schedule_saving_uses_measured_room(self):
+        hours = [(21.0, 5.0, 3600)] * 16 + [(18.0, 5.0, 3600)] * 8
+        saved = e.schedule_saving(hours, 21.0, 3.0)
+        self.assertAlmostEqual(saved, 8 * 3 / (24 * 13))
+
+    def test_signature_recovers_slope_and_gains(self):
+        days = [(dt, 0.05 * (dt - 3.0)) for dt in range(5, 19)]
+        fit = e.signature(days)
+        self.assertAlmostEqual(fit['slope'], 0.05)
+        self.assertAlmostEqual(fit['gains'], 3.0)
+        self.assertAlmostEqual(fit['r2'], 1.0)
+
+    def test_signature_refuses_flat_or_short_data(self):
+        self.assertIsNone(e.signature([(10.0, 0.4)] * 10))
+        self.assertIsNone(e.signature([(x, 0.03 * x) for x in range(5, 9)]))
+
+    def test_cycling_loss_follows_orr_table(self):
+        self.assertAlmostEqual(e.cycling_loss(60), 4.1)
+        self.assertAlmostEqual(e.cycling_loss(90), 3.2)
+        self.assertAlmostEqual(e.cycling_loss(360), 0.75)
+        self.assertIsNone(e.cycling_loss(None))
+
+
+class EstimateTests(unittest.TestCase):
+    def rows(self, outdoor=5.0, hours=48, room=21.0):
+        return [('2026-12-%02d' % (1 + h // 24), room, outdoor, 3600.0, 1800.0, 3600.0, 21.0) for h in range(hours)]
+
+    def curve(self, room, out):
+        return flow.calculate(flow.DEFAULTS, room, out)['flow']
+
+    def test_needs_a_day_of_outdoor_history(self):
+        self.assertFalse(e.estimate(self.rows(hours=10), flow.DEFAULTS, self.curve)['available'])
+
+    def test_lower_flow_than_hand_value_saves_gas(self):
+        r = e.estimate(self.rows(), flow.DEFAULTS, self.curve, comfort=21.0, current=70.0, cycle=300)
+        self.assertTrue(r['available'])
+        self.assertEqual(r['gains_source'], 'assumed')
+        self.assertGreater(r['flow']['saving'], 0)
+        self.assertGreater(r['flow']['efficiency_recommended'], r['flow']['efficiency_now'])
+        self.assertEqual(r['schedule'], 0.0)
+        self.assertAlmostEqual(r['per_kelvin'], round(100 / (16 - e.ASSUMED_GAINS), 1))
+        self.assertAlmostEqual(r['cycling_loss'], 0.9)
+
+    def test_without_hand_value_only_reports_recommended_efficiency(self):
+        r = e.estimate(self.rows(), flow.DEFAULTS, self.curve)
+        self.assertEqual(set(r['flow']), {'efficiency_recommended'})
+        self.assertIsNone(r['schedule'])
+
+
+class StatisticsOutdoorTests(unittest.TestCase):
+    def test_outdoor_recorded_and_version_one_upgraded(self):
+        t = 1796601600
+        s = LocalStatistics(now=t)
+        sample = (21.0, 22.0, True, 'manual', 'home', False)
+        s.observe(t, sample, 4.0)
+        s.observe(t + 60, sample, 4.0)
+        rows = s.hourly(1, 'UTC', now=t + 120)
+        self.assertEqual(len(rows), 1)
+        self.assertAlmostEqual(rows[0][2], 4.0)
+        self.assertEqual(s.data()['version'], 2)
+        old = {'version': 1, 'hours': {str(t): [60.0, 60.0] + [0.0] * 19}}
+        restored = LocalStatistics(old, now=t + 120)
+        self.assertEqual(len(restored.hours[t]), len(s.hours[t]))
+        self.assertEqual(restored.hourly(1, 'UTC', now=t + 120), [])   # no outdoor before v2
+
+    def test_unknown_outdoor_keeps_indoor_sample(self):
+        t = 1796601600
+        s = LocalStatistics(now=t)
+        sample = (21.0, 22.0, True, 'manual', 'home', False)
+        s.observe(t, sample, float('nan'))
+        s.observe(t + 60, sample, None)
+        self.assertEqual(s.hours[t][0], 60)
+        self.assertEqual(s.hourly(1, 'UTC', now=t + 120), [])
+
+
+if __name__ == '__main__':
+    unittest.main()

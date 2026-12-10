@@ -1,0 +1,310 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Cosa Local",
+        "description": "device: connect your Cosa to Home Assistant over the local network only (no cloud). simulation: synthetic test device. network_check: test HA ports without creating an entry.",
+        "data": {
+          "kind": "Installation type"
+        }
+      },
+      "device": {
+        "title": "Local Cosa device",
+        "description": "1) Copy your private Cosa startup file (format cosa-local-v11-bootstrap-v1) into the HA config folder. 2) Confirm the HA LAN address the device will connect to (MQTT/TLS 8883). Optional: local DNS (53) and clock (80) services; enable only if your router sends the Cosa's DNS queries to HA. A TLS certificate is generated inside HA. The device is paired automatically on its first login during the next 10 minutes.",
+        "data": {
+          "bootstrap": "Startup file name in the HA config folder",
+          "host": "HA LAN IPv4 address",
+          "device_ip": "Cosa IPv4 (optional, restricts DNS/clock to this device)",
+          "dns": "Local DNS service (port 53)",
+          "clock": "Local clock service (port 80)"
+        }
+      },
+      "network_check": {
+        "title": "Local port preflight",
+        "description": "Temporary bind probes in HA Core only. Optional Cosa IP: one TCP/80 connection is opened and closed without data.",
+        "data": {
+          "host": "HA LAN IPv4 address",
+          "device": "Cosa local IPv4 (optional)"
+        }
+      }
+    },
+    "error": {
+      "invalid_config": "Invalid configuration.",
+      "invalid_address": "Enter a private LAN IPv4 address.",
+      "invalid_bootstrap": "Startup file not found in the HA config folder or not a valid Cosa startup file.",
+      "acknowledge_required": "Explicit confirmation required.",
+      "action_unavailable": "Action unavailable; check connection and current state.",
+      "port_busy": "Port already in use on this HA address (for example by HA's own web server, AdGuard or Pi-hole). Turn this service off or free the port first."
+    },
+    "abort": {
+      "already_configured": "This device is already configured.",
+      "storage_error": "Private entry storage could not be created.",
+      "entry_unavailable": "Integration is not loaded.",
+      "network_check_complete": "MQTT 8883/TCP: {mqtt}; DNS 53/UDP: {dns_udp}; DNS 53/TCP: {dns_tcp}; clock 80/TCP: {clock}. available=free; in_use=occupied; denied=permission; address_unavailable=address absent. Cosa TCP/80: {device_http} (tcp_open/refused/unreachable/timeout/not_tested). The Cosa opens port 80 only in Wi-Fi setup mode.",
+      "already_in_progress": "Setup for this device is already in progress."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Cosa Local",
+        "description": "Connection: {connection} (live = controllable, connected = logged in, pairing = waiting for first login, waiting = no device).",
+        "menu_options": {
+          "native": "Point the device to Home Assistant (Wi-Fi setup)",
+          "pair": "Re-pair device login",
+          "services": "Local DNS / clock services",
+          "control": "HA-run control (manual guard / schedule)",
+          "flow": "Boiler flow temperature"
+        }
+      },
+      "native": {
+        "title": "Point the device to Home Assistant",
+        "description": "Put the device in Wi-Fi setup mode first: hold the Wi-Fi button on the boiler control unit for 5 s until the LED blinks yellow, or choose P08 in the thermostat menu (adapter power required). HA then sends the Wi-Fi details (ESPTouch, like the Cosa app) and sets the device's server address to this HA. The Wi-Fi password is used once and not stored. BSSID is the MAC address of your router's 2.4 GHz Wi-Fi (router status page). If it fails, the official app setup restores the original server.",
+        "data": {
+          "ssid": "Wi-Fi name (2.4 GHz)",
+          "password": "Wi-Fi password",
+          "bssid": "Router 2.4 GHz BSSID (aa:bb:cc:dd:ee:ff)",
+          "confirm": "The device is blinking in setup mode; change its server address to HA"
+        }
+      },
+      "pair": {
+        "title": "Re-pair",
+        "description": "Forget the stored device login digest and accept the next login of this device (same endpoint id) within 10 minutes.",
+        "data": {
+          "confirm": "Re-pair"
+        }
+      },
+      "services": {
+        "title": "Local services",
+        "description": "Enable only if your router sends the Cosa's DNS queries to this HA address. DNS answers only the Cosa server and clock names, never forwards. The clock service answers from the HA system clock.",
+        "data": {
+          "device_ip": "Cosa IPv4 (optional allowlist)",
+          "dns": "Local DNS service (port 53)",
+          "clock": "Local clock service (port 80)"
+        }
+      },
+      "legacy": {
+        "title": "Authorized startup / review",
+        "description": "Legacy private-profile entry. Connection: {connection}.",
+        "data": {
+          "action": "Action",
+          "confirm": "I reviewed state and scope and explicitly approve"
+        }
+      },
+      "control": {
+        "title": "HA-run control",
+        "description": "Opt-in. HA, not the device firmware clock, decides the active mode. Manual guard keeps the device in manual and restores it after a power-on reverts it to station. HA schedule makes HA drive the weekly program by the HA clock (implies manual guard). Scheduling then needs HA running. Verify manual behaviour before enabling.",
+        "data": {
+          "manual_guard": "Manual guard (restore manual after power-on)",
+          "ha_schedule": "HA runs the weekly schedule (HA clock)"
+        }
+      },
+      "flow": {
+        "title": "Boiler flow temperature",
+        "description": "Computes the flow temperature from a heating curve. Without an output entity it only advises and writes nothing to the boiler.",
+        "data": {
+          "flow_method": "Heating curve",
+          "flow_emitter": "Emitter",
+          "flow_design_outdoor": "Design outdoor temperature (°C)",
+          "flow_design_flow": "Flow temperature at design (°C)",
+          "flow_design_return": "Return temperature at design (°C)",
+          "flow_slope": "Slope (Viessmann, linear, SAT)",
+          "flow_level": "Parallel shift (K)",
+          "flow_min_flow": "Minimum flow temperature (°C)",
+          "flow_max_flow": "Maximum flow temperature (°C)",
+          "flow_room_gain": "Room correction (K per K)",
+          "flow_gains": "Free heat from sun, people and appliances (K)",
+          "flow_learn": "Self-adjust from comfort and demand",
+          "outdoor_entity": "Outdoor temperature source",
+          "flow_modulation_entity": "Boiler modulation % (optional)",
+          "flow_output_entity": "Boiler setpoint to write (optional)"
+        }
+      }
+    },
+    "progress": {
+      "native_setup": "Sending Wi-Fi setup (ESPTouch) and configuring the device. This can take up to 90 seconds…"
+    },
+    "error": {
+      "invalid_config": "Invalid configuration.",
+      "invalid_address": "Enter a private LAN IPv4 address.",
+      "invalid_wifi": "Wi-Fi name 1-32 bytes, password up to 64 bytes.",
+      "invalid_bssid": "BSSID must look like aa:bb:cc:dd:ee:ff.",
+      "acknowledge_required": "Explicit confirmation required.",
+      "action_unavailable": "Action unavailable; check connection and current state.",
+      "invalid_flow_range": "Minimum must be below maximum, return below flow, and 20 − internal gains − design outdoor temperature at least 10 K.",
+      "port_busy": "Port already in use on this HA address (for example by HA's own web server, AdGuard or Pi-hole). Turn this service off or free the port first."
+    },
+    "abort": {
+      "entry_unavailable": "Integration is not loaded.",
+      "pairing_open": "Pairing open for 10 minutes (only from the device IP in the options, if set). Power-cycle the device or wait for its next login.",
+      "native_configured": "Device accepted the Home Assistant address. It will now log in to HA; pairing is open for 10 minutes.",
+      "native_configure_failed": "Wi-Fi setup reached the device but /configure was not confirmed. Retry in setup mode, or restore with the official app.",
+      "native_esptouch_timeout": "No device answered the Wi-Fi setup. Check setup mode (yellow blinking), 2.4 GHz Wi-Fi name, password and BSSID.",
+      "native_error": "Setup failed.",
+      "startup_approved": "One startup approved for 120 seconds.",
+      "reconciled": "Live state reviewed; pending marker cleared.",
+      "discovery_only": "Read-only enrollment.",
+      "storage_error": "Cosa Local could not read or write its private storage. Check the HA storage and logs, then try again.",
+      "native_esptouch_ip_mismatch": "A device answered the Wi-Fi setup from a different address than the configured device IP. Nothing was sent to it. If the device IP changed, update it in the options and retry."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "temperature": {
+        "name": "Room temperature"
+      },
+      "humidity": {
+        "name": "Humidity"
+      },
+      "rssi": {
+        "name": "Signal strength"
+      },
+      "power_source": {
+        "name": "Power source",
+        "state": {
+          "battery": "Battery",
+          "adapter": "Adapter",
+          "plugged": "Plugged in",
+          "unplugged": "Unplugged",
+          "mains": "Mains",
+          "charging": "Charging",
+          "discharging": "On battery"
+        }
+      },
+      "mode": {
+        "name": "Operating mode",
+        "state": {
+          "manual": "Manual",
+          "schedule": "Weekly schedule",
+          "station": "Station",
+          "auto": "Automatic",
+          "ventilation": "Ventilation"
+        }
+      },
+      "time_source": {
+        "name": "Device time source"
+      },
+      "clock_offset": {
+        "name": "Device clock offset"
+      },
+      "flow_temperature": {
+        "name": "Recommended flow temperature"
+      }
+    },
+    "binary_sensor": {
+      "child_lock": {
+        "name": "Child lock"
+      },
+      "window_detected": {
+        "name": "Window detected"
+      },
+      "ventilation_active": {
+        "name": "Ventilation active"
+      },
+      "heating": {
+        "name": "Heating active"
+      },
+      "connected": {
+        "name": "Connected"
+      },
+      "pending": {
+        "name": "Write review required"
+      }
+    },
+    "number": {
+      "profile_home": {
+        "name": "Home temperature"
+      },
+      "profile_sleep": {
+        "name": "Sleep temperature"
+      },
+      "profile_away": {
+        "name": "Away temperature"
+      },
+      "profile_custom": {
+        "name": "Custom temperature"
+      },
+      "boiler_flow_setpoint": {
+        "name": "Boiler set flow temperature"
+      }
+    },
+    "select": {
+      "duration": {
+        "name": "Ventilation duration (min)"
+      },
+      "boiler_mode": {
+        "name": "Boiler water setting",
+        "state": {
+          "follow": "Follow recommendation",
+          "fixed": "Keep fixed"
+        }
+      }
+    },
+    "switch": {
+      "window_detection": {
+        "name": "Automatic window detection"
+      }
+    },
+    "button": {
+      "ventilation_start": {
+        "name": "Start ventilation"
+      },
+      "ventilation_stop": {
+        "name": "Stop ventilation"
+      }
+    },
+    "climate": {
+      "thermostat": {
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "home": "Home",
+              "sleep": "Sleep",
+              "away": "Away",
+              "custom": "Custom",
+              "schedule": "Weekly schedule"
+            }
+          }
+        }
+      }
+    }
+  },
+  "issues": {
+    "device_clock_missing": {
+      "title": "Cosa device clock is missing",
+      "description": "The Cosa control unit has reported no valid clock for more than 10 minutes. Without internet it takes the time from the paired thermostat. Check that the thermostat is powered and paired; until then the weekly program may run at the wrong time."
+    },
+    "device_clock_drift": {
+      "title": "Cosa device clock is off by {offset} s",
+      "description": "The Cosa clock differs from the Home Assistant clock by more than 5 minutes ({offset} s). Weekly program transitions happen at the wrong time. Correct the thermostat clock or power-cycle the thermostat and control unit; the issue clears automatically."
+    },
+    "service_port_busy": {
+      "title": "Cosa local service could not start: {ports}",
+      "description": "The local helper on {ports} could not open its port on the HA address; another program is using it (HA's own web server on port 80, AdGuard or Pi-hole on 53). MQTT keeps working, but the Cosa unit cannot use this helper. Free the port, or turn the service off in the Cosa Local options (Local services); the issue clears on the next reload."
+    }
+  },
+  "selector": {
+    "flow_method": {
+      "options": {
+        "radiator": "Radiator law (EN 442)",
+        "viessmann": "Viessmann curve",
+        "linear": "Linear (reset ratio)",
+        "sat": "SAT curve"
+      }
+    },
+    "flow_emitter": {
+      "options": {
+        "radiator": "Radiators",
+        "underfloor": "Underfloor"
+      }
+    }
+  },
+  "exceptions": {
+    "review_required": {
+      "message": "Cosa Local: the last setting is not confirmed yet. Try again once the thermostat reports its current state."
+    },
+    "not_confirmed": {
+      "message": "Cosa Local: action unavailable or not confirmed; review the device state before retrying."
+    }
+  }
+}
