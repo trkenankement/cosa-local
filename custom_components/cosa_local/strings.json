@@ -313,7 +313,20 @@
     },
     "bootstrap_file_left": {
       "title": "Delete the Cosa startup file {file}",
-      "description": "The startup file {file} is still in the Home Assistant config folder. It contains the device identity (IDs, MAC address, serial number), and the config folder is included in Home Assistant backups. Cosa Local already keeps its own private copy, so delete {file} from the config folder. After you delete the file, this notice clears within 5 minutes."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Delete the Cosa startup file",
+            "description": "The startup file {file} is still in the Home Assistant config folder. It contains the device identity (IDs, MAC address, serial number), and the config folder is included in Home Assistant backups. Cosa Local already keeps its own private copy, so the file is no longer needed.\n\nSelect **Submit** to delete {file} from the config folder now. To keep a copy for setting the device up again later, download it first (File editor, Samba or SSH). You can also delete it yourself; this notice then clears within 5 minutes."
+          }
+        },
+        "error": {
+          "delete_failed": "The file could not be deleted. Delete it from the config folder yourself (File editor, Samba or SSH); this notice then clears within 5 minutes."
+        },
+        "abort": {
+          "entry_missing": "The Cosa Local entry this notice belongs to no longer exists."
+        }
+      }
     },
     "listen_address_unavailable": {
       "title": "Cosa Local cannot listen on its Home Assistant address",

@@ -42,7 +42,7 @@ Depoda bu dosyayı üreten bir araç yoktur. Başkasının dosyası sizin cihaz�
 2. **Ayarlar → Cihazlar ve hizmetler → Entegrasyon ekle → Cosa Local** yolunu açın ve **Cosa cihazımı bağla (başlangıç dosyası gerekir)** seçeneğini seçin. Önce cihazsız denemek isterseniz **Önce simülasyonla dene (cihaz gerekmez)** seçeneğini kullanın.
 3. Home Assistant'ın yerel IP'sini girin. Cosa'nın IP adresini de girmeniz önerilir: girdiyseniz eşleştirme 10 dakika açık kalır ve yalnız o adres kabul edilir. Girmediyseniz eşleştirme kendiliğinden açılmaz; aşağıdaki **Cihazı Home Assistant'a yönlendir** adımı açar.
 4. DNS ve saat hizmetlerini şimdilik kapalı bırakın.
-5. Kurulum bitince `cosa_bootstrap.json` dosyasını silin. İçeriği Home Assistant'ın özel alanına alınmıştır.
+5. Kurulum bitince `cosa_bootstrap.json` dosyasını silin. İçeriği Home Assistant'ın özel alanına alınmıştır. Dosya yerinde kaldıkça **Ayarlar → Onarımlar**'da "Cosa başlangıç dosyasını silin" bildirimi görünür; bildirimi açıp **Gönder**'i seçerseniz Cosa Local dosyayı sizin yerinize siler. Cihazı ileride yeniden kurmak için bir kopya saklamak isterseniz önce dosyayı indirin.
 
 ## Cihazı yönlendirmek
 

@@ -313,7 +313,20 @@
     },
     "bootstrap_file_left": {
       "title": "Cosa başlangıç dosyasını ({file}) silin",
-      "description": "{file} başlangıç dosyası hâlâ Home Assistant yapılandırma klasöründe duruyor. Dosya cihaz kimliğini (kimlikler, MAC adresi, seri numarası) içerir ve yapılandırma klasörü Home Assistant yedeklerine dahil edilir. Cosa Local kendi özel kopyasını zaten saklıyor; {file} dosyasını yapılandırma klasöründen silin. Dosyayı sildikten sonra bu bildirim en geç 5 dakika içinde kalkar."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Cosa başlangıç dosyasını silin",
+            "description": "{file} başlangıç dosyası hâlâ Home Assistant yapılandırma klasöründe duruyor. Dosya cihaz kimliğini (kimlikler, MAC adresi, seri numarası) içerir ve yapılandırma klasörü Home Assistant yedeklerine dahil edilir. Cosa Local kendi özel kopyasını zaten saklıyor, bu dosyaya artık ihtiyacı yok.\n\n{file} dosyasını yapılandırma klasöründen şimdi silmek için **Gönder**'i seçin. Cihazı ileride yeniden kurmak için bir kopya saklamak isterseniz önce dosyayı indirin (File editor, Samba ya da SSH). Dosyayı kendiniz de silebilirsiniz; bu bildirim en geç 5 dakika içinde kalkar."
+          }
+        },
+        "error": {
+          "delete_failed": "Dosya silinemedi. Dosyayı yapılandırma klasöründen kendiniz silin (File editor, Samba ya da SSH); bu bildirim en geç 5 dakika içinde kalkar."
+        },
+        "abort": {
+          "entry_missing": "Bu bildirimin ait olduğu Cosa Local kaydı artık yok."
+        }
+      }
     },
     "listen_address_unavailable": {
       "title": "Cosa Local, Home Assistant adresinde dinleyemiyor",

@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from custom_components.cosa_local.bootstrap_file import leftover_bootstrap, read_bootstrap
+from custom_components.cosa_local.bootstrap_file import delete_leftover_bootstrap, leftover_bootstrap, read_bootstrap
 from custom_components.cosa_local.protocol_core.bootstrap import MAX_TEMPLATE, TemplateError
 from tests.test_local_auto import E, bootstrap
 
@@ -96,6 +96,34 @@ class LeftoverBootstrapTests(unittest.TestCase):
             (Path(tmp) / 'sub' / 'x.json').write_bytes(b'{}')
             self.assertIsNone(leftover_bootstrap(tmp, ('sub/x.json', '../x.json', '', None, 5, 'secrets.yaml')))
             self.assertEqual(leftover_bootstrap(tmp, (str(Path(tmp) / 'sub' / 'x.json'),)), None)
+
+
+class DeleteLeftoverTests(unittest.TestCase):
+    def test_deletes_files_and_links_but_not_their_targets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / 'config'
+            config.mkdir()
+            names = ('my_cosa.json', 'cosa_bootstrap.json')
+            self.assertEqual(delete_leftover_bootstrap(str(config), names), [])
+            (config / 'my_cosa.json').write_bytes(b'{}')
+            target = Path(tmp) / 'kept.json'
+            target.write_bytes(b'{}')
+            os.symlink(target, config / 'cosa_bootstrap.json')
+            (config / 'other.json').write_bytes(b'{}')
+            self.assertEqual(delete_leftover_bootstrap(str(config), names), ['my_cosa.json', 'cosa_bootstrap.json'])
+            self.assertIsNone(leftover_bootstrap(str(config), names))
+            self.assertTrue(target.exists())  # the link was removed, not what it pointed to
+            self.assertTrue((config / 'other.json').exists())
+
+    def test_leaves_folders_and_outside_names_alone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / 'config'
+            (config / 'cosa_bootstrap.json').mkdir(parents=True)
+            (Path(tmp) / 'outside.json').write_bytes(b'{}')
+            names = ('cosa_bootstrap.json', '../outside.json', str(Path(tmp) / 'outside.json'), None)
+            self.assertEqual(delete_leftover_bootstrap(str(config), names), [])
+            self.assertTrue((config / 'cosa_bootstrap.json').is_dir())
+            self.assertTrue((Path(tmp) / 'outside.json').exists())
 
 
 if __name__ == '__main__':

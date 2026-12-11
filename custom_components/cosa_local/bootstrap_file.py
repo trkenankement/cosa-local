@@ -67,3 +67,35 @@ def leftover_bootstrap(config_dir: str, names) -> str | None:
             continue
         return path.name
     return None
+
+
+def delete_leftover_bootstrap(config_dir: str, names) -> list[str]:
+    """Delete the startup files still directly in the config folder.
+
+    Uses the same names as leftover_bootstrap. Only a regular file or a
+    symlink (the link itself, never its target) is removed, by its name inside
+    the config folder; a folder or any other kind of entry is left alone and
+    keeps the Repairs notice open. Returns the deleted file names.
+    """
+    base = Path(config_dir)
+    deleted = []
+    dfd = os.open(base, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        for name in dict.fromkeys(names):
+            found = leftover_bootstrap(config_dir, (name,))
+            if found is None:
+                continue
+            try:
+                info = os.lstat(found, dir_fd=dfd)
+            except FileNotFoundError:
+                continue
+            if not (stat.S_ISREG(info.st_mode) or stat.S_ISLNK(info.st_mode)):
+                continue
+            try:
+                os.unlink(found, dir_fd=dfd)
+            except FileNotFoundError:
+                continue
+            deleted.append(found)
+    finally:
+        os.close(dfd)
+    return deleted

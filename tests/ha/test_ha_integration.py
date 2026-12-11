@@ -344,6 +344,53 @@ async def test_bootstrap_file_issue_created_and_cleared(hass, monkeypatch):
     assert await bootstrap_issue(hass, entry, SimpleNamespace(auto=None)) is None
 
 
+async def test_bootstrap_file_repair_flow_deletes_the_file(hass):
+    from pathlib import Path
+    from types import SimpleNamespace
+    from homeassistant.components.repairs import repairs_flow_manager
+    from homeassistant.helpers import issue_registry as ir
+    from homeassistant.setup import async_setup_component
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from custom_components.cosa_local import bootstrap_issue
+    hass.config.components.add(DOMAIN)  # loaded, so Repairs uses its repairs platform
+    assert await async_setup_component(hass, 'repairs', {})
+    path = Path(hass.config.path('my_cosa.json'))
+    await hass.async_add_executor_job(path.write_bytes, b'{}')
+    entry = MockConfigEntry(domain=DOMAIN, data={'kind': 'device', 'storage': 'f' * 32, 'format': 3,
+                                                 'bootstrap': 'my_cosa.json'})
+    entry.add_to_hass(hass)
+    entry.runtime_data = SimpleNamespace(auto=object())
+    remove = await bootstrap_issue(hass, entry, entry.runtime_data)
+    issue_id = 'bootstrap_file_' + entry.entry_id
+    registry = ir.async_get(hass)
+    manager = repairs_flow_manager(hass)
+    try:
+        assert registry.async_get_issue(DOMAIN, issue_id).is_fixable
+        result = await manager.async_init(DOMAIN, context={'issue_id': issue_id})
+        assert result['type'] == 'form' and result['step_id'] == 'confirm'
+        assert result['description_placeholders'] == {'file': 'my_cosa.json'}
+        result = await manager.async_configure(result['flow_id'], {})
+        assert result['type'] == 'create_entry'
+        assert not await hass.async_add_executor_job(path.exists)
+        assert registry.async_get_issue(DOMAIN, issue_id) is None
+        # A file put back later raises the notice again.
+        await hass.async_add_executor_job(path.write_bytes, b'{}')
+        await entry.runtime_data.bootstrap_issue_check()
+        assert registry.async_get_issue(DOMAIN, issue_id) is not None
+        # A file that cannot be deleted keeps the form open with an error.
+        await hass.async_add_executor_job(path.unlink)
+        await hass.async_add_executor_job(path.mkdir)
+        result = await manager.async_init(DOMAIN, context={'issue_id': issue_id})
+        result = await manager.async_configure(result['flow_id'], {})
+        assert result['type'] == 'form' and result['errors'] == {'base': 'delete_failed'}
+        manager.async_abort(result['flow_id'])
+        assert registry.async_get_issue(DOMAIN, issue_id) is not None
+    finally:
+        remove()
+        if await hass.async_add_executor_job(path.is_dir):
+            await hass.async_add_executor_job(path.rmdir)
+
+
 async def test_remove_entry_deletes_private_storage(hass):
     from homeassistant.helpers.storage import Store
     from pytest_homeassistant_custom_component.common import MockConfigEntry

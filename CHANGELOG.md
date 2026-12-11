@@ -2,6 +2,10 @@
 
 0.13.6 ve 0.13.13 sürümleri yayımlanmadı.
 
+## Yayımlanmamış
+
+- "Cosa başlangıç dosyasını silin" onarım bildirimi artık dosyayı sizin yerinize silebilir: **Ayarlar → Onarımlar**'da bildirimi açıp **Gönder**'i seçin. Yalnız kurulumda kullanılan dosya adı silinir; klasörlere ve başka dosyalara dokunulmaz. Dosya silinemezse bildirim açık kalır ve nedeni yazılır.
+
 ## 0.13.16
 
 - Home Assistant yeniden başlatıldığında geçersiz bir saat anahtarı veya sınır dışı bir sayısal değer içeren istatistik satırı atlanır. Diğer saatlerin ısıtma geçmişi yüklenmeye devam eder.

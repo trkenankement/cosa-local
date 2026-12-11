@@ -171,7 +171,8 @@ async def bootstrap_issue(hass, entry, runtime):
 
     The file holds the device identity and HA backups include the config
     folder; Cosa Local keeps its own private copy. Checked at setup and every
-    few minutes; the issue clears once the file is gone. Returns the remover
+    few minutes; the issue clears once the file is gone. The issue is fixable:
+    its repair flow deletes the file. Returns the remover
     (None for entries that were not set up from a startup file).
     """
     if getattr(runtime, 'auto', None) is None:
@@ -197,9 +198,14 @@ async def bootstrap_issue(hass, entry, runtime):
         if found is None:
             ir.async_delete_issue(hass, DOMAIN, issue_id)
         else:
-            ir.async_create_issue(hass, DOMAIN, issue_id, is_fixable=False, severity=ir.IssueSeverity.WARNING,
-                                  translation_key='bootstrap_file_left', translation_placeholders={'file': found})
+            # Fixable: the Repairs dialog offers to delete the file (repairs.py).
+            ir.async_create_issue(hass, DOMAIN, issue_id, is_fixable=True, severity=ir.IssueSeverity.WARNING,
+                                  translation_key='bootstrap_file_left', translation_placeholders={'file': found},
+                                  data={'entry_id': entry.entry_id})
 
+    # The repair flow re-runs the check after deleting, so a file put back
+    # later raises the issue again.
+    runtime.bootstrap_issue_check = check
     await check()
     cancel = async_track_time_interval(hass, check, BOOTSTRAP_CHECK)
 
