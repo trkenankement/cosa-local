@@ -20,6 +20,8 @@ import logging
 import struct
 from typing import Callable, Iterable
 
+from .addresses import is_lan_ipv4, lan_ipv4
+
 _LOGGER = logging.getLogger(__name__)
 
 MQTT_HOST = 'kiwi-iot.cosa.com.tr'
@@ -41,7 +43,7 @@ def _client_ok(addr: str, allowed: frozenset[str]) -> bool:
         return False
     if allowed:
         return str(ip) in allowed
-    return ip.version == 4 and ip.is_private
+    return is_lan_ipv4(ip, allow_loopback=True)
 
 
 def _qname(packet: bytes, pos: int) -> tuple[str, int]:
@@ -111,10 +113,7 @@ class LocalServices:
     def __init__(self, host: str, *, dns: bool, clock: bool, clients: Iterable[str] = (),
                  now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
                  dns_port: int = 53, clock_port: int = 80, rate_per_second: int = 50):
-        ip = ipaddress.IPv4Address(host)
-        if not ip.is_private:
-            raise ValueError('private LAN IPv4 required')
-        self.host, self.dns_enabled, self.clock_enabled = str(ip), dns, clock
+        self.host, self.dns_enabled, self.clock_enabled = lan_ipv4(host, allow_loopback=True), dns, clock
         self.clients = frozenset(str(ipaddress.ip_address(c)) for c in clients)
         self.now, self.dns_port, self.clock_port = now, dns_port, clock_port
         self.rate = rate_per_second

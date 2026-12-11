@@ -19,6 +19,8 @@ import re
 import socket
 from time import monotonic
 
+from .addresses import is_lan_ipv4, lan_ipv4
+
 TARGET_PORT = 7001
 LISTEN_PORT = 18266
 GUIDE_CODE = (515, 514, 513, 512)
@@ -116,7 +118,7 @@ def parse_reply(packet: bytes, ssid: bytes, password: bytes) -> EsptouchResult |
     if len(packet) != 11 or packet[0] != (len(ssid) + len(password) + 9) & 0xFF:
         return None
     ip = ipaddress.IPv4Address(packet[7:11])
-    if not ip.is_private:
+    if not is_lan_ipv4(ip, allow_loopback=True):
         return None
     return EsptouchResult(str(ip), ':'.join(f'{b:02x}' for b in packet[1:7]))
 
@@ -150,9 +152,7 @@ async def provision(ssid: str, password: str, bssid: str, local_ip: str, *,
     ``local_ip`` must be this host's private IPv4 on the same LAN as the Wi-Fi
     access point; the device replies to it. Returns None on timeout.
     """
-    addr = ipaddress.IPv4Address(local_ip)
-    if not addr.is_private:
-        raise ValueError('private LAN IPv4 required')
+    lan_ipv4(local_ip, allow_loopback=True)
     if not 5 <= timeout <= 120:
         raise ValueError('timeout must be 5-120 s')
     ssid_b, pwd_b = ssid.encode('utf-8'), password.encode('utf-8')

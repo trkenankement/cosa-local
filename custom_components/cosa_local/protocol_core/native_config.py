@@ -9,10 +9,11 @@ Here ``apiUrl`` points to the Home Assistant host instead. Private IPv4 only.
 from __future__ import annotations
 
 import asyncio
-import ipaddress
 import json
 import re
 from urllib.parse import urlencode
+
+from .addresses import lan_ipv4
 
 ATTEMPTS = 5
 RETRY_DELAY = 1.5
@@ -21,10 +22,7 @@ MAX_RESPONSE = 8192
 
 
 def _private(host: str) -> str:
-    ip = ipaddress.IPv4Address(host)
-    if not ip.is_private or ip.is_link_local:
-        raise ValueError('private LAN IPv4 required')
-    return str(ip)
+    return lan_ipv4(host, allow_loopback=True)
 
 
 def api_url(ha_host: str) -> str:

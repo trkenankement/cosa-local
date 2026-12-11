@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 import errno
-import ipaddress
 import socket
 
+from .protocol_core.addresses import lan_ipv4
 
-_PRIVATE = tuple(ipaddress.IPv4Network(x) for x in ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'))
+
 _SERVICES = (('mqtt', socket.SOCK_STREAM, 8883), ('dns_udp', socket.SOCK_DGRAM, 53),
              ('dns_tcp', socket.SOCK_STREAM, 53), ('clock', socket.SOCK_STREAM, 80))
 _ERRORS = {errno.EADDRINUSE: 'in_use', errno.EACCES: 'denied', errno.EPERM: 'denied',
@@ -16,10 +16,7 @@ _ERRORS = {errno.EADDRINUSE: 'in_use', errno.EACCES: 'denied', errno.EPERM: 'den
 def _private_address(host: str) -> str:
     if not isinstance(host, str):
         raise ValueError('private IPv4 address required')
-    addr = ipaddress.IPv4Address(host)
-    if not any(addr in net for net in _PRIVATE):
-        raise ValueError('private IPv4 address required')
-    return str(addr)
+    return lan_ipv4(host)
 
 
 def check_ports(host: str, device: str | None = None) -> dict[str, str]:

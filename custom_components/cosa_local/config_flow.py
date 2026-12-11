@@ -1,7 +1,6 @@
 """Native HA configuration flow. No raw secrets or protocol messages in UI data."""
 from __future__ import annotations
 
-import ipaddress
 import os
 from pathlib import Path
 import stat
@@ -15,6 +14,7 @@ from homeassistant.helpers import selector
 from . import flow
 from .const import DOMAIN, DEMO, PHYSICAL, DEFAULT_BOOTSTRAP
 from .private import create_entry_directory, entry_directory
+from .protocol_core.addresses import lan_ipv4
 from .protocol_core.pending_file import FilePendingStore
 from .protocol_core.bootstrap import import_bootstrap, TemplateError, MAX_TEMPLATE
 from .network_preflight import check_ports
@@ -36,10 +36,8 @@ def _read_bootstrap(config_dir: str, name: str) -> dict:
 
 
 def _private_ipv4(value: str) -> str:
-    ip = ipaddress.IPv4Address(value.strip())
-    if not ip.is_private or ip.is_loopback or ip.is_link_local:
-        raise ValueError('private LAN IPv4 required')
-    return str(ip)
+    """An address the user typed: RFC 1918 only (see protocol_core.addresses)."""
+    return lan_ipv4(value)
 
 
 async def _busy_ports(hass, host: str, dns: bool, clock: bool) -> dict:

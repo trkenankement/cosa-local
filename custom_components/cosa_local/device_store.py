@@ -19,6 +19,7 @@ import stat
 from typing import Any
 
 from .protocol_core import protocol as p
+from .protocol_core.addresses import is_lan_ipv4
 from .protocol_core.transport import PeerAuth, server_context
 
 FORMAT = 3
@@ -93,7 +94,7 @@ def validate_profile(obj: Any) -> dict[str, Any]:
         host = str(ipaddress.IPv4Address(obj['host']))
     except (KeyError, TypeError, ValueError):
         raise StoreError('invalid device profile') from None
-    if not ipaddress.IPv4Address(host).is_private or type(obj.get('port')) is not int or not 1 <= obj['port'] <= 65535:
+    if not is_lan_ipv4(host, allow_loopback=True) or type(obj.get('port')) is not int or not 1 <= obj['port'] <= 65535:
         raise StoreError('invalid listener address')
     peer = obj.get('peer')
     if peer is not None and (not isinstance(peer, dict) or not isinstance(peer.get('client_id'), str)
