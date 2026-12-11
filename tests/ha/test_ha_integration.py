@@ -322,7 +322,8 @@ async def test_bootstrap_file_issue_created_and_cleared(hass):
         assert issue.translation_key == 'bootstrap_file_left'
         await hass.async_add_executor_job(path.unlink)
         async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=6))
-        await hass.async_block_till_done()
+        # Interval callbacks run as background tasks; the check reads the folder in the executor.
+        await hass.async_block_till_done(wait_background_tasks=True)
         assert registry.async_get_issue(DOMAIN, 'bootstrap_file_' + entry.entry_id) is None
     finally:
         remove()  # also on failure: no lingering 5-minute timer
