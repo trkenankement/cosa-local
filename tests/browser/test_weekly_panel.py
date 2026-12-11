@@ -228,6 +228,9 @@ class DashboardTests(unittest.TestCase):
         expect(self.page.get_by_text('Derece değişirse Manuel → Özel etkinleşir.')).to_be_visible()
         self.page.get_by_role('button',name=re.compile(r'^Hedefi artır, şu an 22,0 °C$')).click()
         expect(self.page.locator('.target')).to_have_text('22,1°')
+        expect(self.page.locator('.dialSteps .sending')).to_have_text('Gönderiliyor…')
+        self.page.wait_for_function('requests.some(r=>r.operation==="manual_target")')
+        expect(self.page.locator('.dialSteps .sending')).to_have_count(0)
         self.assertEqual(self.page.evaluate('profiles.home'),22)
         self.assertEqual(self.page.evaluate('option'), 'custom')
         self.assertEqual(self.page.evaluate('mode'), 'manual')
@@ -235,6 +238,22 @@ class DashboardTests(unittest.TestCase):
         self.page.get_by_label('Havalandırma süresi',exact=True).select_option('45')
         expect(self.page.get_by_label('Havalandırma süresi',exact=True)).to_have_value('45')
 
+    def test_stepper_presses_send_one_write(self):
+        # Local value at once, one debounced write; tabs stay usable meanwhile.
+        inc=self.page.locator('#target-inc')
+        inc.click();inc.click();inc.click()
+        expect(self.page.locator('.target')).to_have_text('22,3°')
+        self.assertEqual(self.page.evaluate('requests.filter(r=>r.operation==="manual_target").length'),0)
+        expect(self.page.get_by_role('tab',name='Program',exact=True)).to_be_enabled()
+        self.page.wait_for_function('requests.some(r=>r.operation==="manual_target")')
+        self.page.wait_for_timeout(1200)
+        writes=self.page.evaluate('requests.filter(r=>r.operation==="manual_target").map(r=>r.value)')
+        self.assertEqual(writes,[22.3])
+    def test_arrow_keys_on_stepper_never_write(self):
+        self.page.locator('#target-inc').focus()
+        for key in ('ArrowUp','ArrowRight','ArrowDown','ArrowLeft'):self.page.keyboard.press(key)
+        self.page.wait_for_timeout(1200)
+        self.assertFalse(self.page.evaluate('requests.some(r=>r.type==="cosa_local/control")'))
     def test_custom_used_in_week_is_read_only_in_dial(self):
         self.page.evaluate('rows[0]="5"+rows[0].slice(1);option="custom"')
         self.press('Cihazdan oku')
