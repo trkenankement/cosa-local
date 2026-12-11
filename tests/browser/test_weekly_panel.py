@@ -2,9 +2,9 @@
 Run separately: python tests/browser/test_weekly_panel.py
 No network and no actual Home Assistant installation are required.
 """
+import os
 from pathlib import Path
 import re
-import shutil
 import unittest
 import pytest
 
@@ -56,7 +56,11 @@ class BrowserTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.p=sync_playwright().start();cls.addClassCleanup(cls.p.stop)
-        cls.browser=cls.p.chromium.launch(executable_path=shutil.which('chromium'),headless=True,args=['--no-sandbox']);cls.addClassCleanup(cls.browser.close)
+        # Playwright's own Chromium (`playwright install chromium`, as in CI) by
+        # default: a system `chromium` on PATH (GitHub runners have one) may not
+        # match this Playwright version. COSA_TEST_CHROMIUM picks another binary.
+        executable=os.environ.get('COSA_TEST_CHROMIUM') or None
+        cls.browser=cls.p.chromium.launch(executable_path=executable,headless=True,args=['--no-sandbox']);cls.addClassCleanup(cls.browser.close)
     def setUp(self):
         self.page=self.browser.new_page(viewport={'width':1280,'height':900});self.addCleanup(self.page.close)
         self.page.set_default_timeout(3000)
