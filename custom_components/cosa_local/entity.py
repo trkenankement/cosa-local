@@ -18,10 +18,13 @@ class CosaEntity(Entity):
             self._attr_name = None
         else:
             self._attr_translation_key = "power_source" if key == "powerSource" else key
+        versions = getattr(self.runtime, 'device_versions', None)
+        firmware, _thermostat, hardware = versions() if versions is not None else (None, None, None)
         self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry.entry_id)},
             name='Cosa Local (Simulation)' if self.runtime.simulation else 'Cosa Local',
             manufacturer='Simulation' if self.runtime.simulation else 'Cosa',
-            model='Synthetic V5' if self.runtime.simulation else 'V5 Heating (local)')
+            model='Synthetic V5' if self.runtime.simulation else 'V5 Heating (local)',
+            sw_version=firmware, hw_version=hardware)
 
     @property
     def snap(self):

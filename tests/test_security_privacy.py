@@ -57,6 +57,43 @@ class SecurityTests(unittest.IsolatedAsyncioTestCase):
         entry=SimpleNamespace(runtime_data=SimpleNamespace(diagnostics=lambda:{'simulation':True,'closed':False,'schedule':'synthetic','ssid':'synthetic','profile':{'home':22},'access_token':'synthetic','startup_approved':True}))
         self.assertEqual(await async_get_config_entry_diagnostics(None,entry),{'simulation':True,'closed':False,'startup_approved':True})
 
+    def test_diagnostic_details_allowlist(self):
+        from custom_components.cosa_local.diagnostics import export_details
+        source={'integration_version':'0.13.14','receiver_firmware':'3.4.0','thermostat_firmware':'3.4.0',
+                'hardware_version':'KKU1_230V','entry_kind':'device','entry_format':3,
+                'dns_queries':12,'dns_unknown_queries':2,'clock_requests':True,'clock_host_requests':-1,
+                'serial':'SERIAL0001','mac':'02:00:00:00:00:01','endpoint':'a'*24,'host':'192.168.1.10'}
+        self.assertEqual(export_details(source),{'integration_version':'0.13.14','receiver_firmware':'3.4.0',
+            'thermostat_firmware':'3.4.0','hardware_version':'KKU1_230V','entry_kind':'device','entry_format':3,
+            'dns_queries':12,'dns_unknown_queries':2})
+        # Shape checks: a device-supplied "version" cannot smuggle identifiers or long text.
+        for bad in ('02:00:00:00:00:01 x','a'*33,'','../x','3.4.0\n','<b>'):
+            with self.subTest(bad=bad):
+                self.assertEqual(export_details({'receiver_firmware':bad}),{})
+        self.assertEqual(export_details({'entry_kind':'legacy','entry_format':'3'}),{})
+
+    async def test_ha_diagnostic_export_details(self):
+        from custom_components.cosa_local.ha_runtime import EntryRuntime
+        backend=SimpleNamespace(controller=SimpleNamespace(diagnostics=lambda:{'initialized':True}),
+                                connection_status=lambda:{'paired':True})
+        auto=SimpleNamespace(template={'versions':{'receiver':'3.4.0','node':'3.4.1','hardware':'KKU1_230V'},
+                                       'identity':{'endpoint':'a'*24}})
+        services=SimpleNamespace(status={'dns_running':True,'dns_unknown_queries':3,'dns_queries':9,
+                                         'clock_requests':0,'clock_host_requests':0},last_names=())
+        runtime=EntryRuntime(backend,'device',auto=auto,services=services)
+        self.assertEqual(runtime.device_versions(),('3.4.0','3.4.1','KKU1_230V'))
+        entry=SimpleNamespace(runtime_data=runtime,data={'kind':'device','storage':'f'*32,'format':3})
+        out=await async_get_config_entry_diagnostics(None,entry)
+        self.assertEqual(out['receiver_firmware'],'3.4.0')
+        self.assertEqual(out['hardware_version'],'KKU1_230V')
+        self.assertEqual((out['entry_kind'],out['entry_format'],out['dns_unknown_queries']),('device',3,3))
+        self.assertTrue(out['paired'] and out['initialized'] and out['dns_running'])
+        self.assertNotIn('f'*32,repr(out))
+        self.assertNotIn('a'*24,repr(out))
+        # Demo runtime: no template, no versions.
+        demo=EntryRuntime(backend,'simulation')
+        self.assertEqual(demo.device_versions(),(None,None,None))
+
     def test_random_wire_parsers_fail_bounded(self):
         rng=random.Random(71031)
         # Structured truncations and randomized bytes; only synthetic inputs.

@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, timezone
 import logging
+import re
 from time import monotonic
 
 from .const import DEMO, PHYSICAL, PAIRING_SECONDS
@@ -17,6 +18,7 @@ from .protocol_core import esptouch, native_config
 
 
 _LOGGER = logging.getLogger(__name__)
+_VERSION = re.compile(r'[0-9A-Za-z][0-9A-Za-z._+-]{0,31}')
 
 
 class EntryRuntime:
@@ -66,6 +68,23 @@ class EntryRuntime:
             services['clock_served'] = self.services.status['clock_host_requests'] > 0
         return {**self.controller.diagnostics(), **connection, **services,
                 'simulation': self.simulation, 'closed': self.closed}
+
+    def device_versions(self):
+        """(receiver firmware, thermostat firmware, hardware) from the startup
+        template; each a short version string or None."""
+        versions = (self.auto.template.get('versions') if self.auto is not None else None) or {}
+        def clean(value):
+            return value if isinstance(value, str) and _VERSION.fullmatch(value) else None
+        return clean(versions.get('receiver')), clean(versions.get('node')), clean(versions.get('hardware'))
+
+    def diagnostic_details(self):
+        """Non-identifying details for the diagnostic export (versions, counters)."""
+        receiver, node, hardware = self.device_versions()
+        details = {'receiver_firmware': receiver, 'thermostat_firmware': node, 'hardware_version': hardware}
+        if self.services is not None:
+            for key in ('dns_queries', 'dns_unknown_queries', 'clock_requests', 'clock_host_requests'):
+                details[key] = self.services.status.get(key)
+        return details
 
     def _tz_offset(self, now):
         """UTC offset in s of the device's configured time zone at ``now``.
