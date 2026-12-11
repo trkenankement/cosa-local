@@ -30,7 +30,7 @@ Depoda bu dosyayı üreten bir araç yoktur. Başkasının dosyası sizin cihaz�
 ## Entegrasyonu eklemek
 
 1. `cosa_bootstrap.json` dosyasını Home Assistant yapılandırma klasörüne koyun.
-2. **Entegrasyon ekle → Cosa Local → device** seçin.
+2. **Ayarlar → Cihazlar ve hizmetler → Entegrasyon ekle → Cosa Local** yolunu açın ve **Cosa cihazımı bağla (başlangıç dosyası gerekir)** seçeneğini seçin. Önce cihazsız denemek isterseniz **Önce simülasyonla dene (cihaz gerekmez)** seçeneğini kullanın.
 3. Home Assistant'ın yerel IP'sini girin. Cihazın IP'sini biliyorsanız onu da yazın, yalnız o adres kabul edilir.
 4. DNS ve saat hizmetlerini şimdilik kapalı bırakın.
 5. Kurulum bitince `cosa_bootstrap.json` dosyasını silin. İçeriği Home Assistant'ın özel alanına alınmıştır.
@@ -68,7 +68,7 @@ Eşleşme özeti ve TLS anahtarı `.storage/cosa_local/` altındadır ve HA yede
 
 | Belirti | Bakılacak yer | Çözüm |
 | --- | --- | --- |
-| Entegrasyon "yeniden denenecek" durumunda kalıyor | Günlükte 8883 bağlama hatası | 8883'ü başka bir MQTT aracısı (ör. Mosquitto eklentisinin SSL dinleyicisi) tutuyor; onu kapatın ya da başka porta alın. Kurulumdaki **Ağ denetimi** seçeneği portları önceden sınar. |
+| Entegrasyon "yeniden denenecek" durumunda kalıyor | Günlükte 8883 bağlama hatası | 8883'ü başka bir MQTT aracısı (ör. Mosquitto eklentisinin SSL dinleyicisi) tutuyor; onu kapatın ya da başka porta alın. Kurulumdaki **Ağ ön kontrolü yap (kayıt oluşturmaz)** seçeneği portları önceden sınar. |
 | Cihaz bağlanmıyor | Tanılamada `paired`, `pairing_open` | Cihazın IP'si değiştiyse **Cihazı yönlendir** adımını tekrarlayın. Ünite ve HA aynı ağda olmalı. |
 | Saat HA'dan gelmiyor | Tanılamada `clock_served`, `clock_error`, `dns_error` | `clock_error: true` ise 80 portu dolu; `clock_served: false` ise cihaz adı HA'ya çözmüyor (DNS kaydını denetleyin). |
 | Onarımlar'da "Cosa yerel servisi başlatılamadı" | Bildirimdeki port (DNS 53 / HTTP 80) | Portu başka bir program tutuyor (80'de çoğu zaman HA'nın kendi web arayüzü, 53'te AdGuard/Pi-hole). Portu boşaltın ya da Yapılandır → Yerel servisler'den o servisi kapatın; yeniden yüklemede bildirim kalkar. MQTT bu sırada çalışır. |

@@ -3,9 +3,11 @@
     "step": {
       "user": {
         "title": "Cosa Local",
-        "description": "device: connect your Cosa to Home Assistant over the local network only (no cloud). simulation: synthetic test device. network_check: test HA ports without creating an entry.",
-        "data": {
-          "kind": "Installation type"
+        "description": "Connects your Cosa thermostat to Home Assistant without the cloud, only on your home network.",
+        "menu_options": {
+          "device": "Connect my Cosa device (needs a start file)",
+          "simulation": "Try with simulation first (no device needed)",
+          "network_check": "Run a network pre-check (creates no entry)"
         }
       },
       "device": {

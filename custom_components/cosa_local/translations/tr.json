@@ -3,9 +3,11 @@
     "step": {
       "user": {
         "title": "Cosa Local",
-        "description": "device: Cosa'yı yalnızca yerel ağ üzerinden Home Assistant'a bağla (bulut yok). simulation: sentetik test cihazı. network_check: kayıt oluşturmadan HA portlarını dene.",
-        "data": {
-          "kind": "Kurulum türü"
+        "description": "Cosa termostatınızı bulut olmadan, yalnızca ev ağınızda Home Assistant'a bağlar.",
+        "menu_options": {
+          "device": "Cosa cihazımı bağla (başlangıç dosyası gerekir)",
+          "simulation": "Önce simülasyonla dene (cihaz gerekmez)",
+          "network_check": "Ağ ön kontrolü yap (kayıt oluşturmaz)"
         }
       },
       "device": {

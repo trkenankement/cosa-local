@@ -74,19 +74,13 @@ class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
     async def async_step_user(self, user_input=None):
-        errors = {}
-        if user_input is not None:
-            kind = user_input['kind']
-            if kind == 'network_check':
-                return await self.async_step_network_check()
-            if kind == DEMO:
-                await self.async_set_unique_id(DEMO)
-                self._abort_if_unique_id_configured()
-                return await self._create(DEMO)
-            if kind == PHYSICAL:
-                return await self.async_step_device()
-            errors['base'] = 'invalid_config'
-        return self.async_show_form(step_id='user', data_schema=vol.Schema({vol.Required('kind', default=PHYSICAL): vol.In([PHYSICAL, DEMO, 'network_check'])}), errors=errors)
+        """First step: a menu with translated labels instead of raw kind codes."""
+        return self.async_show_menu(step_id='user', menu_options=[PHYSICAL, DEMO, 'network_check'])
+
+    async def async_step_simulation(self, user_input=None):
+        await self.async_set_unique_id(DEMO)
+        self._abort_if_unique_id_configured()
+        return await self._create(DEMO)
 
     async def async_step_network_check(self, user_input=None):
         errors = {}
