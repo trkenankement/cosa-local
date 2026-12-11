@@ -82,7 +82,9 @@ class SecurityTests(unittest.IsolatedAsyncioTestCase):
                                          'clock_requests':0,'clock_host_requests':0},last_names=())
         runtime=EntryRuntime(backend,'device',auto=auto,services=services)
         self.assertEqual(runtime.device_versions(),('3.4.0','3.4.1','KKU1_230V'))
-        entry=SimpleNamespace(runtime_data=runtime,data={'kind':'device','storage':'f'*32,'format':3})
+        # HA's ConfigEntry.data is a read-only MappingProxyType, not a dict.
+        from types import MappingProxyType
+        entry=SimpleNamespace(runtime_data=runtime,data=MappingProxyType({'kind':'device','storage':'f'*32,'format':3}))
         out=await async_get_config_entry_diagnostics(None,entry)
         self.assertEqual(out['receiver_firmware'],'3.4.0')
         self.assertEqual(out['hardware_version'],'KKU1_230V')

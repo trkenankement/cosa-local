@@ -1,4 +1,5 @@
 """Privacy boundary for HA's diagnostic export; fixed allow-list projection only."""
+from collections.abc import Mapping
 import re
 
 # Deliberately separate from the internal runtime diagnostics contract. Future
@@ -60,7 +61,7 @@ async def async_get_config_entry_diagnostics(hass, entry):
     result = export_diagnostics(runtime.diagnostics())
     details = {}
     data = getattr(entry, 'data', None)
-    if isinstance(data, dict):
+    if isinstance(data, Mapping):  # HA's ConfigEntry.data is a read-only mapping, not a dict
         details['entry_kind'] = data.get('kind')
         details['entry_format'] = data.get('format')
     collect = getattr(runtime, 'diagnostic_details', None)
