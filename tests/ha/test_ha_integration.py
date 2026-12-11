@@ -59,12 +59,13 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
     monkeypatch.setattr(cf, '_private_ipv4', lambda v: '127.0.0.1' if v == '127.0.0.1' else ValueError and (_ for _ in ()).throw(ValueError()))
 
     result = await hass.config_entries.flow.async_init(DOMAIN, context={'source': config_entries.SOURCE_USER})
-    assert result['type'] is FlowResultType.FORM
-    result = await hass.config_entries.flow.async_configure(result['flow_id'], {'kind': 'device'})
+    assert result['type'] is FlowResultType.MENU
+    assert result['menu_options'] == ['device', 'simulation', 'network_check']
+    result = await hass.config_entries.flow.async_configure(result['flow_id'], {'next_step_id': 'device'})
     assert result['step_id'] == 'device'
     bad = await hass.config_entries.flow.async_configure(result['flow_id'], {
         'bootstrap': 'missing.json', 'host': '127.0.0.1', 'device_ip': '', 'dns': False, 'clock': False})
-    assert bad['errors'] == {'bootstrap': 'invalid_bootstrap'}
+    assert bad['errors'] == {'bootstrap': 'bootstrap_missing'}
     result = await hass.config_entries.flow.async_configure(result['flow_id'], {
         'bootstrap': 'cosa_bootstrap.json', 'host': '127.0.0.1', 'device_ip': '', 'dns': False, 'clock': False})
     assert result['type'] is FlowResultType.CREATE_ENTRY, result
@@ -269,13 +270,13 @@ async def test_device_form_rejects_busy_service_port(hass, monkeypatch):
     busy = {'mqtt': 'available', 'dns_udp': 'available', 'dns_tcp': 'in_use', 'clock': 'in_use'}
     monkeypatch.setattr(cf, 'check_ports', lambda host, device=None: dict(busy))
     result = await hass.config_entries.flow.async_init(DOMAIN, context={'source': config_entries.SOURCE_USER})
-    result = await hass.config_entries.flow.async_configure(result['flow_id'], {'kind': 'device'})
+    result = await hass.config_entries.flow.async_configure(result['flow_id'], {'next_step_id': 'device'})
     form = {'bootstrap': 'missing.json', 'host': '192.168.1.2', 'device_ip': '', 'dns': True, 'clock': True}
     result = await hass.config_entries.flow.async_configure(result['flow_id'], form)
     assert result['errors'] == {'dns': 'port_busy', 'clock': 'port_busy'}
     # Helpers off: no port test, the flow goes on to the (missing) startup file.
     result = await hass.config_entries.flow.async_configure(result['flow_id'], {**form, 'dns': False, 'clock': False})
-    assert result['errors'] == {'bootstrap': 'invalid_bootstrap'}
+    assert result['errors'] == {'bootstrap': 'bootstrap_missing'}
 
 
 async def test_service_port_issue_created_and_removed(hass):

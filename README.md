@@ -2,13 +2,15 @@
 
 Cosa akıllı termostatı Home Assistant'a bağlayan, üreticinin bulutuna ihtiyaç duymayan özel entegrasyon.
 
+> [!WARNING]
+> **Şu an yalnız deneyimli kullanıcılar içindir.** Kurulum, cihazınıza özel bir [başlangıç dosyası](docs/kurulum.md#başlangıç-dosyası) (`cosa_bootstrap.json`) ister ve depoda bu dosyayı üreten bir araç yoktur. Bu dosya olmadan entegrasyonu yalnızca [simülasyon](docs/kurulum.md#cihazsız-denemek-simülasyon) modunda deneyebilirsiniz.
+>
+> Proje deneyseldir ve tek bir cihazda denendi (Cosa v5, `KKU1_230V`, yazılım 3.4.0, Home Assistant 2026.12.0).
+
 [![HACS](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz)
 [![Lisans: MIT](https://img.shields.io/badge/Lisans-MIT-green.svg)](LICENSE)
 
 Kombi kontrol ünitesi normalde `kiwi-iot.cosa.com.tr` adresine bağlanır. Cosa Local bu sunucunun yerini Home Assistant'ın içinde alır. Cihaza sunucu adresi olarak Home Assistant'ın yerel IP'sini verirsiniz, sonrası ev ağınızda kalır.
-
-> [!WARNING]
-> Proje deneyseldir ve tek bir cihazda denendi (Cosa v5, `KKU1_230V`, yazılım 3.4.0, Home Assistant 2026.12.0). Kurulum şu an cihazınıza ait bir [başlangıç dosyası](docs/kurulum.md#başlangıç-dosyası) istiyor ve depoda bu dosyayı üreten bir araç yok. Dosyanız yoksa entegrasyonu yalnızca simülasyon modunda deneyebilirsiniz.
 
 <p align="center">
   <img src="docs/img/panel-genel.png" width="380" alt="Cosa Local paneli, genel görünüm (simülasyon verisi)">
@@ -35,6 +37,13 @@ flowchart LR
 
 Home Assistant kombiyi doğrudan sürmez. Hedefi ve modu cihaza bildirir, ısıtma kararını ve güvenliği yine kontrol ünitesiyle kombi yürütür.
 
+> [!NOTE]
+> **Ne değişir, ne değişmez**
+> - Resmi Cosa uygulaması cihazı çevrimdışı gösterir. Uzaktan erişim yalnız Home Assistant üzerinden olur.
+> - Cihaza firmware yüklenmez; yalnız bağlandığı sunucu adresi Home Assistant olur.
+> - Isıtma güvenliği kontrol ünitesinde ve kombide kalır.
+> - Geri dönüşlüdür: cihazı resmi uygulamayla yeniden kurarsınız ([adımlar](docs/kurulum.md#resmi-uygulamaya-dönmek)).
+
 ## Gerekenler
 
 - Isıtma modunda çalışan bir Cosa v5 kombi kontrol ünitesi ve termostatı
@@ -47,7 +56,7 @@ Home Assistant kombiyi doğrudan sürmez. Hedefi ve modu cihaza bildirir, ısıt
 
 1. HACS'te sağ üstteki menüden **Özel depolar**'ı açın, `https://github.com/trkenankement/cosa-local` adresini "Entegrasyon" türüyle ekleyin.
 2. **Cosa Local**'i indirin ve Home Assistant'ı yeniden başlatın.
-3. **Ayarlar → Cihazlar ve hizmetler → Entegrasyon ekle → Cosa Local** yolunu izleyin.
+3. **Ayarlar → Cihazlar ve hizmetler → Entegrasyon ekle → Cosa Local** yolunu izleyin ve **Cosa cihazımı bağla (başlangıç dosyası gerekir)** seçeneğini seçin. Önce cihazsız denemek isterseniz **Önce simülasyonla dene (cihaz gerekmez)** seçeneğini kullanın ([simülasyon](docs/kurulum.md#cihazsız-denemek-simülasyon)).
 
 Cihazı Home Assistant'a yönlendirme adımları [kurulum rehberinde](docs/kurulum.md).
 
@@ -60,8 +69,10 @@ Cihazı Home Assistant'a yönlendirmek tek başına yetmez. Modemden cihazın in
 | Yöntem | Ne gerekir | Sınırı |
 | --- | --- | --- |
 | Termostatın saati | Hiçbir şey | Ünite ve termostat aynı anda saatini kaybederse geri gelmez |
-| Saati Home Assistant'tan vermek | DNS yönlendirmesi ve boş 80 portu | Güncel sürümde gerçek cihazla henüz doğrulanmadı |
+| Saati Home Assistant'tan vermek | DNS yönlendirmesi ve boş 80 portu (Home Assistant OS arayüzü varsayılan olarak 8123'tedir) | Güncel sürümde gerçek cihazla henüz doğrulanmadı |
 | Programı Home Assistant'ın yürütmesi | Tek bir seçenek | Home Assistant kapalıyken program ilerlemez |
+
+Çoğu kullanıcı için **termostatın saati** yeterlidir. Saat sorunu yaşarsanız **Yapılandır** menüsündeki **Haftalık programı HA yürütsün (HA saati)** seçeneğini kullanın.
 
 Ayrıntılar [tamamen yerel kullanım](docs/tamamen-yerel.md) sayfasında.
 
@@ -76,6 +87,7 @@ Cosa kontrol ünitesi röleyle bağlıysa su sıcaklığını değiştiremez. O 
 - [Kurulum ve güncelleme](docs/kurulum.md)
 - [Tamamen yerel kullanım ve saat](docs/tamamen-yerel.md)
 - [Petek suyu sıcaklığı: formüller ve kaynaklar](docs/petek-suyu-sicakligi.md)
+- [Verim ve tasarruf tahmini](docs/verim-ve-tasarruf.md)
 - [Cihaz protokolü](docs/protokol.md)
 - [Sürüm notları](CHANGELOG.md)
 
@@ -87,7 +99,7 @@ Cosa kontrol ünitesi röleyle bağlıysa su sıcaklığını değiştiremez. O 
 - Farklı donanım ve yazılım sürümleri
 - OpenTherm ile bağlı Cosa'larda su sıcaklığı alanlarının denenmesi
 
-Farklı bir cihazınız varsa deneyiminizi [issue](https://github.com/trkenankement/cosa-local/issues) olarak yazın. Paylaşmadan önce seri numarası, MAC adresi, kimlik ve Wi-Fi bilgilerini silin.
+Farklı bir cihazınız varsa deneyiminizi [issue](https://github.com/trkenankement/cosa-local/issues) olarak yazın. Hata bildirirken tanılama dosyasını ekleyin; nasıl indirileceği [Hata bildirmek](docs/kurulum.md#hata-bildirmek) bölümünde. Paylaşmadan önce seri numarası, MAC adresi, kimlik ve Wi-Fi bilgilerini silin.
 
 ## Geliştirme
 

@@ -61,6 +61,26 @@ class ProgramTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(program_view(self.runtime)['reason'],'pending')
         with self.assertRaises(Unavailable):await self.apply()
         self.assertEqual(self.sent,[])
+    async def test_lock_reason_names_the_cause(self):
+        # Legacy 'reason' stays as before; 'lock_reason' says why for the panel.
+        view=program_view(self.runtime)
+        self.assertIsNone(view['reason']);self.assertIsNone(view['lock_reason'])
+        cases=(('ventilation',{'mode':'ventilation'}),('mode',{'mode':'station'}),('mode',{'mode':'auto'}))
+        for lock,attrs in cases:
+            with self.subTest(lock=lock,**attrs):
+                for k,v in attrs.items():setattr(self.peer,k,v)
+                self.peer._seed();view=program_view(self.runtime)
+                self.assertEqual(view['reason'],'manual_required');self.assertEqual(view['lock_reason'],lock);self.assertFalse(view['editable'])
+        self.peer.mode='ventilation';self.peer.rollback={'mode':'manual','option':'home'};self.peer.rollback_at='2026-01-01T12:15:00Z';self.peer._seed()
+        self.assertEqual(program_view(self.runtime)['lock_reason'],'ventilation')
+    async def test_lock_reason_open_window(self):
+        self.peer._emit({'endpoint':self.peer.identity.endpoint,'openWindowState':True})
+        view=program_view(self.runtime)
+        self.assertEqual(view['reason'],'manual_required');self.assertEqual(view['lock_reason'],'window')
+    async def test_lock_reason_pending(self):
+        self.c.pending=True
+        view=program_view(self.runtime)
+        self.assertEqual(view['reason'],'pending');self.assertEqual(view['lock_reason'],'pending')
     async def test_schedule_mode_not_changed(self):
         # Program editing is independent of the active mode and never switches it.
         self.peer.mode='schedule';self.peer._seed()

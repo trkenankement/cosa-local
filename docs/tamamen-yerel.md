@@ -25,6 +25,8 @@ Sınamak için kontrol ünitesinin elektriğini kesip verin. Birkaç dakika içi
 
 Haftalık program, gece modu ve süreli modlar cihazın kendi saatiyle çalışır. Elle (manuel) modda sıcaklık kontrolü saate bağlı değildir.
 
+**Çoğu kullanıcı için:** 1. yol (termostatın saati) yeterlidir; saat sorunu yaşarsanız 3. yolu (programı Home Assistant yürütsün) seçin.
+
 ### 1. Termostatın saati
 
 Hiçbir ayar gerektirmez. İnternet kapalıyken yapılan bir denemede ünite açılışta saatsiz kaldı, termostatla eşleşince yaklaşık 3,5 dakika içinde saati geri aldı. Fark 26 saniyeydi. Saatin termostattan geldiği güçlü bir tahmin, kanıtlanmış değil.
@@ -36,7 +38,7 @@ Zayıf yanı: termostatın pili değişir ve aynı sırada ünitenin elektriği 
 Cihazın `time.nuvia.com.tr` adını Home Assistant'ın IP'sine çözmesi gerekir.
 
 1. Modeminizde ya da yerel DNS sunucunuzda (AdGuard Home, Pi-hole, OpenWrt) `time.nuvia.com.tr` için Home Assistant IP'sine kayıt ekleyin. Entegrasyonun kendi DNS hizmeti yalnız Cosa'nın iki adını yanıtlar ve başka hiçbir sorguyu iletmez, bu yüzden bütün ağın DNS'i olarak kullanılmaz.
-2. **Cosa Local → Yapılandır → Yerel DNS / saat hizmetleri** altında saat hizmetini açın. 80 portu boş olmalı. Home Assistant arayüzü 80'de çalışıyorsa önce 8123'e taşıyın; bu yer imlerini, mobil uygulamadaki sunucu adresini ve varsa ters vekil (reverse proxy) ayarını değiştirir, hepsini yeni porta göre güncelleyin. 80'i boşaltamıyorsanız saati termostattan almak (1. yol) ya da programı HA'ya yürütmek (3. yol) daha güvenlidir. Port doluyken saat hizmeti açılırsa entegrasyon çalışmaya devam eder ama tanılamada `clock_error: true` görünür.
+2. **Cosa Local → Yapılandır → Yerel DNS / saat servisleri** altında saat servisini açın. 80 portu boş olmalı. Home Assistant OS'ta arayüz varsayılan olarak 8123 portundadır; 80'i çoğu zaman bir eklenti ya da elle yapılmış bir ayar kullanır. Home Assistant arayüzü 80'de çalışıyorsa önce 8123'e taşıyın; bu yer imlerini, mobil uygulamadaki sunucu adresini ve varsa ters vekil (reverse proxy) ayarını değiştirir, hepsini yeni porta göre güncelleyin. 80'i boşaltamıyorsanız saati termostattan almak (1. yol) ya da programı HA'ya yürütmek (3. yol) daha güvenlidir. Port doluyken saat hizmeti açılırsa entegrasyon çalışmaya devam eder ama tanılamada `clock_error: true` görünür.
 3. Üniteyi yeniden başlatın. **Cihaz saat kaynağı** sensörü `nuvia` gösteriyorsa saat Home Assistant'tan gelmiştir.
 
 Modeminiz yerel DNS kaydı desteklemiyorsa her şey HA içinde kalacak şekilde **AdGuard Home** eklentisi kullanılabilir:
@@ -52,10 +54,10 @@ Bu yol gerçek cihazla henüz doğrulanmadı. Denerseniz sonucu bir issue olarak
 
 ### 3. Programı Home Assistant yürütsün
 
-**Cosa Local → Yapılandır → HA denetimli kontrol** altında iki seçenek vardır:
+**Cosa Local → Yapılandır → HA denetimli kontrol (manuel koruması / program)** altında iki seçenek vardır:
 
 - **Manuelde tutma koruması:** cihazı manuelde tutar. Elektrik kesintisinden sonra kendiliğinden başka moda geçerse eski profili geri uygular.
-- **HA programı:** haftalık programı Home Assistant'ın saatiyle değerlendirir ve 15 dakikalık dilimin profilini manuel olarak uygular. Yazma başarısız olursa yeniden dener. İki geçiş arasında elle yaptığınız değişikliğe dokunmaz.
+- **Haftalık programı HA yürütsün (HA saati):** haftalık programı Home Assistant'ın saatiyle değerlendirir ve 15 dakikalık dilimin profilini manuel olarak uygular. Yazma başarısız olursa yeniden dener. İki geçiş arasında elle yaptığınız değişikliğe dokunmaz.
 
 Bu durumda cihazın saati zamanlamada kullanılmaz. Karşılığında program Home Assistant çalışırken ilerler. Cihazın kendi gece modunun manuel modda da devreye girip girmediği henüz bilinmiyor, ilk gece izleyin.
 

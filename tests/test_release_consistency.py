@@ -55,6 +55,8 @@ class ReleaseTests(unittest.TestCase):
     def test_manifest_version_is_top_changelog_entry(self):
         version = json.loads((COMPONENT / 'manifest.json').read_text('utf-8'))['version']
         headings = re.findall(r'^## +(\S+)', (ROOT / 'CHANGELOG.md').read_text('utf-8'), re.M)
+        # A section for changes not yet released may sit above the latest version.
+        headings = [h for h in headings if h not in ('Yayımlanmamış', 'Unreleased')]
         self.assertTrue(headings, 'CHANGELOG.md has no "## <version>" entry')
         self.assertEqual(headings[0], version)
 

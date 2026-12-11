@@ -22,7 +22,7 @@ window.fakeHass={language:'tr',config:{time_zone:'Europe/Istanbul'},user:{id:'fi
     const status={initialized:true,connected:online,live_ready:online,pending_write:pending};
     if(!online)return {available:false,simulation:true,editable:false,status};
     const normal=!pending&&['manual','schedule'].includes(mode);
-    return {available:true,simulation:true,editable:window.editable&&['manual','schedule'].includes(mode)&&!pending,reason:pending?'pending':window.editable&&['manual','schedule'].includes(mode)?null:'manual_required',revision:rev,rows:[...rows],profiles:{...profiles},mode:window.mode,status,control:{temperature:23.8,humidity:54.4,rssi:-63,powerSource:'battery',target:profiles[option],option,heating:false,child_lock:false,detection,window_detected:false,duration,ventilation:mode==='ventilation',rollback_at:mode==='ventilation'?'2026-01-01T12:15:00Z':null,capabilities:{normal,manual_target:normal&&!(mode==='schedule'&&option==='custom')&&!rows.some(row=>row.includes('5')),ventilation_on:normal&&detection,ventilation_off:!pending&&mode==='ventilation'}}};}
+    return {available:true,simulation:true,editable:window.editable&&['manual','schedule'].includes(mode)&&!pending,reason:pending?'pending':window.editable&&['manual','schedule'].includes(mode)?null:'manual_required',lock_reason:pending?'pending':['manual','schedule'].includes(mode)?null:mode==='ventilation'?'ventilation':'mode',revision:rev,rows:[...rows],profiles:{...profiles},mode:window.mode,status,control:{temperature:23.8,humidity:54.4,rssi:-63,powerSource:'battery',target:profiles[option],option,heating:false,child_lock:false,detection,window_detected:false,duration,ventilation:mode==='ventilation',rollback_at:mode==='ventilation'?'2026-01-01T12:15:00Z':null,capabilities:{normal,manual_target:normal&&!(mode==='schedule'&&option==='custom')&&!rows.some(row=>row.includes('5')),ventilation_on:normal&&detection,ventilation_off:!pending&&mode==='ventilation'}}};}
   if(msg.type==='cosa_local/statistics')return window.stats?structuredClone(window.stats):{available:false,simulation:true};
   if(msg.type==='cosa_local/program/draft'){
     if(msg.revision!==rev)throw Error('stale');const changes=[];
@@ -113,7 +113,7 @@ class BrowserTests(unittest.TestCase):
         self.page.get_by_role('tab', name='Cihaz', exact=True).click()
         self.page.get_by_role('button', name='Cihazdan oku', exact=True).click()
         card=self.page.locator('.flowAdvice')
-        expect(card.get_by_role('heading', name='Petek suyu', exact=True)).to_be_visible()
+        expect(card.get_by_role('heading', name='Petek suyu sıcaklığı', exact=True)).to_be_visible()
         expect(card.get_by_text('46,5 °C', exact=True)).to_be_visible()
         expect(card.get_by_role('button')).to_have_count(0)
 
@@ -190,6 +190,7 @@ class BrowserTests(unittest.TestCase):
         self.page.set_viewport_size({'width':390,'height':844})
         self.assertTrue(self.page.evaluate('document.documentElement.scrollWidth<=innerWidth'))
         self.open_editor();expect(self.page.get_by_label('Başlangıç',exact=True)).to_be_visible()
+        expect(self.page.locator('.touchHint')).to_be_visible()
 
 class DashboardTests(unittest.TestCase):
     program_default=False
@@ -209,8 +210,8 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(self.page.get_by_role('tab').all_text_contents(),['Genel','Program','İstatistik','Cihaz'])
         self.assertEqual(self.page.locator('.modeRow span').all_text_contents(),['Haftalık program','Manuel'])
     def test_schedule_then_manual(self):
-        self.mode('Haftalık program').click();expect(self.page.get_by_text('Haftalık program etkin',exact=True)).to_be_visible()
-        self.page.get_by_role('button',name='Uyku 19,0 °C').click();expect(self.page.get_by_text('Haftalık program etkin değil',exact=True)).to_be_visible()
+        self.mode('Haftalık program').click();expect(self.mode('Haftalık program')).to_have_attribute('aria-checked','true')
+        self.page.get_by_role('button',name='Uyku 19,0 °C').click();expect(self.mode('Manuel')).to_have_attribute('aria-checked','true')
         self.assertEqual(self.page.evaluate('option'), 'sleep')
     def test_ventilation_cycle(self):
         self.press('Havalandırmayı aç');expect(self.page.get_by_role('button',name='Havalandırmayı kapat')).to_be_visible();expect(self.mode('Haftalık program')).to_be_disabled()
@@ -222,15 +223,18 @@ class DashboardTests(unittest.TestCase):
         self.press('Havalandırmayı aç')
         expect(self.page.get_by_role('button', name='Havalandırmayı kapat')).to_be_enabled()
         self.press('Havalandırmayı kapat')
-        expect(self.page.get_by_text('Haftalık program etkin',exact=True)).to_be_visible()
+        expect(self.mode('Haftalık program')).to_have_attribute('aria-checked','true')
         self.assertEqual(self.page.evaluate('({ rows: [...rows], profiles: {...profiles} })'), original)
         self.assertEqual(self.page.evaluate("requests.filter(x=>x.type==='cosa_local/control').map(x=>x.operation)"), ['schedule','ventilation_on','ventilation_off'])
 
     def test_temperature_and_duration(self):
         self.mode('Haftalık program').click()
-        expect(self.page.get_by_text('Derece değişirse Manuel → Özel etkinleşir.')).to_be_visible()
+        expect(self.page.get_by_text('Sıcaklığı değiştirirseniz termostat Manuel moda geçer ve Özel profili kullanır.')).to_be_visible()
         self.page.get_by_role('button',name=re.compile(r'^Hedefi artır, şu an 22,0 °C$')).click()
         expect(self.page.locator('.target')).to_have_text('22,1°')
+        expect(self.page.locator('.dialSteps .sending')).to_have_text('Gönderiliyor…')
+        self.page.wait_for_function('requests.some(r=>r.operation==="manual_target")')
+        expect(self.page.locator('.dialSteps .sending')).to_have_count(0)
         self.assertEqual(self.page.evaluate('profiles.home'),22)
         self.assertEqual(self.page.evaluate('option'), 'custom')
         self.assertEqual(self.page.evaluate('mode'), 'manual')
@@ -238,6 +242,22 @@ class DashboardTests(unittest.TestCase):
         self.page.get_by_label('Havalandırma süresi',exact=True).select_option('45')
         expect(self.page.get_by_label('Havalandırma süresi',exact=True)).to_have_value('45')
 
+    def test_stepper_presses_send_one_write(self):
+        # Local value at once, one debounced write; tabs stay usable meanwhile.
+        inc=self.page.locator('#target-inc')
+        inc.click();inc.click();inc.click()
+        expect(self.page.locator('.target')).to_have_text('22,3°')
+        self.assertEqual(self.page.evaluate('requests.filter(r=>r.operation==="manual_target").length'),0)
+        expect(self.page.get_by_role('tab',name='Program',exact=True)).to_be_enabled()
+        self.page.wait_for_function('requests.some(r=>r.operation==="manual_target")')
+        self.page.wait_for_timeout(1200)
+        writes=self.page.evaluate('requests.filter(r=>r.operation==="manual_target").map(r=>r.value)')
+        self.assertEqual(writes,[22.3])
+    def test_arrow_keys_on_stepper_never_write(self):
+        self.page.locator('#target-inc').focus()
+        for key in ('ArrowUp','ArrowRight','ArrowDown','ArrowLeft'):self.page.keyboard.press(key)
+        self.page.wait_for_timeout(1200)
+        self.assertFalse(self.page.evaluate('requests.some(r=>r.type==="cosa_local/control")'))
     def test_custom_used_in_week_is_read_only_in_dial(self):
         self.page.evaluate('rows[0]="5"+rows[0].slice(1);option="custom"')
         self.press('Cihazdan oku')
@@ -250,7 +270,7 @@ class DashboardTests(unittest.TestCase):
         value=status.locator('.deviceRow',has_text='Çocuk kilidi').locator('.deviceValue')
         expect(value.locator('.lockValue span').first).to_have_text('Kilitli değil');expect(value.locator('.lockHint')).to_have_text('Termostatta P04 menüsünden')
         expect(value.locator('button,select,[role=switch]')).to_have_count(0);self.assertEqual(self.page.get_by_role('button',name='Çocuk kilidi').count(),0)
-        expect(status.locator('.deviceRow',has_text='Güç kaynağı').locator('.deviceValue')).to_have_text('Pil')
+        expect(status.locator('.deviceRow',has_text='Güç kaynağı').locator('.deviceValue')).to_have_text('Pille çalışıyor')
         expect(status.locator('.deviceRow',has_text='Bağlantı').locator('.deviceValue')).to_have_text('Bağlı')
     def test_copy_day(self):
         self.page.evaluate('rows[0]="5"+rows[0].slice(1)');self.tab('Program');self.press('Cihazdan oku')
@@ -305,7 +325,7 @@ class DashboardTests(unittest.TestCase):
         self.tab('İstatistik')
         expect(self.page.locator('#stats-efficiency').get_by_text('en az 24 saatlik',exact=False)).to_be_visible()
     def test_protection_switch(self):
-        self.tab('Cihaz');switch=self.page.get_by_role('switch',name='Pencere koruması');expect(switch).to_have_attribute('aria-checked','true');switch.click();expect(switch).to_have_attribute('aria-checked','false');self.assertFalse(self.page.evaluate('detection'));switch.click();expect(switch).to_have_attribute('aria-checked','true')
+        self.tab('Cihaz');switch=self.page.get_by_role('switch',name='Açık pencere algılama');expect(switch).to_have_attribute('aria-checked','true');switch.click();expect(switch).to_have_attribute('aria-checked','false');self.assertFalse(self.page.evaluate('detection'));switch.click();expect(switch).to_have_attribute('aria-checked','true')
     def test_manual_mode_row_and_reference_colors(self):
         self.mode('Haftalık program').click();expect(self.page.locator('.modeRow').first).to_have_attribute('aria-checked','true');self.mode('Manuel').click();expect(self.page.locator('.modeRow').nth(1)).to_have_attribute('aria-checked','true');self.assertEqual(self.page.evaluate('mode'),'manual')
         self.assertEqual(self.page.locator('.sleep').first.evaluate('(el)=>getComputedStyle(el).getPropertyValue("--fill").trim()'),'#91a4d3')
@@ -323,7 +343,7 @@ class DashboardTests(unittest.TestCase):
         expect(self.page.locator('#mode-schedule')).to_be_focused()  # focus survives the redraw
         self.page.keyboard.press('Space')  # already selected: nothing more is written
         self.assertEqual(self.page.evaluate('requests.filter(r=>r.type==="cosa_local/control").length'),1)
-        card=self.page.locator('.modeCard');expect(card.locator('.modeNote',has_text='Manuel profil · seçince haftalık program durur')).to_have_count(1)
+        card=self.page.locator('.modeCard');expect(card.locator('.modeNote',has_text='Manuel profil · seçerseniz haftalık program durur')).to_have_count(1)
         expect(self.page.get_by_role('status')).to_have_text('Cihaz değişikliği doğruladı.');expect(self.page.get_by_role('alert')).to_have_text('')
     def with_boiler(self):
         self.page.evaluate("""() => {window.services=[];window.boilerMode='follow';const original=fakeHass.callWS;
@@ -335,7 +355,7 @@ class DashboardTests(unittest.TestCase):
         self.press('Cihazdan oku');self.tab('Cihaz')
     def test_boiler_mode_needs_explicit_activation(self):
         self.with_boiler();card=self.page.locator('.flowAdvice')
-        group=card.get_by_role('group',name='Petek suyu ayarı',exact=True)
+        group=card.get_by_role('group',name='Petek suyu sıcaklığı ayarı',exact=True)
         follow=group.get_by_role('button',name='Öneriyi izle',exact=True);fixed=group.get_by_role('button',name='Sabit tut',exact=True)
         expect(follow).to_have_attribute('aria-pressed','true');expect(fixed).to_have_attribute('aria-pressed','false')
         follow.focus()
@@ -362,7 +382,7 @@ class DashboardTests(unittest.TestCase):
         expect(banner).to_have_count(1)
         expect(banner.locator('.bannerTitle')).to_have_text('Son ayar doğrulanmadı')
         expect(self.page.locator('#lockReason')).to_have_text('Termostatın onayı bekleniyor. Bu sürede ayarlar kilitli.')
-        switch=self.page.get_by_role('switch',name='Pencere koruması')
+        switch=self.page.get_by_role('switch',name='Açık pencere algılama')
         expect(switch).to_be_disabled();expect(switch).to_have_attribute('aria-describedby','lockReason')
         expect(self.page.get_by_label('Havalandırma süresi',exact=True)).to_have_attribute('aria-describedby','lockReason')
     def test_device_no_banner_when_normal(self):
@@ -370,8 +390,8 @@ class DashboardTests(unittest.TestCase):
         expect(self.page.get_by_role('heading',name='Termostat ayarları',exact=True)).to_be_visible()
         expect(self.page.locator('.deviceBanner')).to_have_count(0)
         expect(self.page.locator('#lockReason')).to_have_count(0)
-        expect(self.page.get_by_role('switch',name='Pencere koruması')).to_be_enabled()
-        expect(self.page.get_by_role('switch',name='Pencere koruması')).not_to_have_attribute('aria-describedby','lockReason')
+        expect(self.page.get_by_role('switch',name='Açık pencere algılama')).to_be_enabled()
+        expect(self.page.get_by_role('switch',name='Açık pencere algılama')).not_to_have_attribute('aria-describedby','lockReason')
     def test_device_offline_banner_hides_settings(self):
         self.page.evaluate('online=false');self.press('Cihazdan oku');self.tab('Cihaz')
         expect(self.page.locator('.deviceBanner .bannerTitle')).to_have_text('Termostata ulaşılamıyor')
@@ -403,7 +423,8 @@ class DashboardTests(unittest.TestCase):
         expect(panel).to_have_attribute('aria-labelledby','tab-general')
         expect(self.page.get_by_role('tab',name='Genel',exact=True)).to_have_attribute('aria-controls','tabpanel')
         expect(self.page.locator('.dialSteps .small')).to_have_text('Adım 0,1 °C')
-        expect(self.page.get_by_label('Kadran adımı',exact=True)).to_be_visible()
+        expect(self.page.get_by_label('Kadran adımı',exact=True)).to_have_count(0)  # panel setting lives on the device tab
+        self.tab('Cihaz');expect(self.page.get_by_label('Kadran adımı',exact=True)).to_be_visible()
     def test_non_admin_clears_device(self):
         self.page.evaluate('document.querySelector("cosa-local-panel").hass={...fakeHass,user:{id:"other",is_admin:false}}');expect(self.page.get_by_text('Bu panel yalnızca HA yöneticileri için kullanılabilir.')).to_be_visible();expect(self.page.locator('.roomGrid')).to_have_count(0);expect(self.page.get_by_role('tab')).to_have_count(0)
 

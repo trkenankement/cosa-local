@@ -1,0 +1,82 @@
+name: Hata bildirimi
+description: Cosa Local'de bir şey beklendiği gibi çalışmıyorsa
+title: "[Hata]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Bildiriminiz için teşekkürler. Tanılama dosyasını ve günlüğü nasıl alacağınız [Hata bildirmek](https://github.com/trkenankement/cosa-local/blob/main/docs/kurulum.md#hata-bildirmek) bölümünde.
+        Paylaşmadan önce seri numarası, MAC adresi, kimlik ve Wi-Fi bilgilerini silin.
+  - type: input
+    id: device_model
+    attributes:
+      label: Cihaz modeli
+      description: Kontrol ünitesi ve termostatın modeli
+      placeholder: "Örn. Cosa v5 kontrol ünitesi + termostat"
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Cihaz firmware sürümü
+      description: Home Assistant'taki cihaz sayfasında görünür. Bilmiyorsanız boş bırakın.
+  - type: input
+    id: ha_version
+    attributes:
+      label: Home Assistant sürümü
+      description: "Ayarlar → Hakkında"
+      placeholder: "Örn. 2025.12.1"
+    validations:
+      required: true
+  - type: input
+    id: integration_version
+    attributes:
+      label: Cosa Local sürümü
+      description: HACS'te ya da entegrasyon sayfasında görünür.
+      placeholder: "Örn. 0.13.14"
+    validations:
+      required: true
+  - type: dropdown
+    id: setup
+    attributes:
+      label: Kurulum türü
+      options:
+        - Gerçek cihaz
+        - Simülasyon
+    validations:
+      required: true
+  - type: textarea
+    id: what_happened
+    attributes:
+      label: Ne oldu?
+      description: Ne yaptınız, ne bekliyordunuz, ne oldu?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Nasıl tekrarlanır?
+      placeholder: |
+        1. ...
+        2. ...
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Tanılama dosyası
+      description: "Ayarlar → Cihazlar ve hizmetler → Cosa Local → ⋮ → Tanılamaları indir. İndirdiğiniz dosyayı bu kutuya sürükleyip bırakın."
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Günlük (log)
+      description: Hata ayıklama günlüğünü açıp sorunu tekrarladıktan sonra ilgili satırları yapıştırın.
+      render: shell
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Gizlilik
+      options:
+        - label: Paylaştığım dosya ve metinlerden seri numarası, MAC adresi, kimlik, şifre ve Wi-Fi bilgilerini sildim.
+          required: true

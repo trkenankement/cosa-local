@@ -1,5 +1,10 @@
 # Verim ve tasarruf tahmini
 
+> **Kısaca**
+> - Panelin **İstatistik** sekmesindeki **Verim ve tasarruf (tahmini)** kartı dört tahmin gösterir: petek suyunu öneriye göre ayarlamanın kazancı, odayı 1 °C düşürmenin kazancı, haftalık programın kazancı ve aç/kapa kaybı.
+> - Hepsi bu evin ölçümlerinden ve kaynaklı formüllerden hesaplanır; sayaçtan okunmuş gaz değildir.
+> - Tahmin için en az 24 saatlik dış sıcaklık kaydı gerekir.
+
 Panelin **İstatistik** sekmesindeki "Verim ve tasarruf (tahmini)" kartı dört sayı gösterir. Hepsi fizik modeli ile bu evin kendi ölçümlerinden hesaplanır; **sayaçtan okunmuş gaz değildir**. Kod: `custom_components/cosa_local/efficiency.py`.
 
 Kullanılan ölçümler (seçilen dönem, saatlik): oda sıcaklığı, hedef, kombinin ısı talebi süresi, termostat çevrimleri ve **dış sıcaklık**. Dış sıcaklık 0.13.14 ile kaydedilmeye başladı; tahmin en az 24 saatlik dış sıcaklık kaydı ister.

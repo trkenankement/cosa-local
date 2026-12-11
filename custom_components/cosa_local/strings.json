@@ -3,28 +3,30 @@
     "step": {
       "user": {
         "title": "Cosa Local",
-        "description": "device: connect your Cosa to Home Assistant over the local network only (no cloud). simulation: synthetic test device. network_check: test HA ports without creating an entry.",
-        "data": {
-          "kind": "Installation type"
+        "description": "Connects your Cosa thermostat to Home Assistant without the cloud, only on your home network.",
+        "menu_options": {
+          "device": "Connect my Cosa device (needs a start file)",
+          "simulation": "Try with simulation first (no device needed)",
+          "network_check": "Run a network pre-check (creates no entry)"
         }
       },
       "device": {
         "title": "Local Cosa device",
-        "description": "1) Copy your private Cosa startup file (format cosa-local-v11-bootstrap-v1) into the HA config folder. 2) Confirm the HA LAN address the device will connect to (MQTT/TLS 8883). Optional: local DNS (53) and clock (80) services; enable only if your router sends the Cosa's DNS queries to HA. A TLS certificate is generated inside HA. The device is paired automatically on its first login during the next 10 minutes.",
+        "description": "**You need:** the `cosa_bootstrap.json` start file made for your device, in the HA configuration folder. If you do not have it, close this dialog, start the setup again and choose **Try with simulation first**; the file format is described in the setup guide (docs/kurulum.md).\n\n- Confirm the local Home Assistant IP address the device connects to (MQTT/TLS, port 8883). The TLS certificate is generated inside HA.\n- Enable the local DNS (53) and clock (80) services only if your router forwards Cosa's DNS queries to HA.\n- Entering the Cosa IP address is recommended. If you enter it, pairing stays open for 10 minutes. If you do not, you can open pairing in the next step with **Point the device to Home Assistant** in the **Configure** menu.",
         "data": {
-          "bootstrap": "Startup file name in the HA config folder",
+          "bootstrap": "Start file name (in the HA configuration folder)",
           "host": "HA LAN IPv4 address",
-          "device_ip": "Cosa IPv4 (optional, restricts DNS/clock to this device)",
+          "device_ip": "Cosa IPv4 address (recommended; limits pairing and DNS/clock to this device)",
           "dns": "Local DNS service (port 53)",
           "clock": "Local clock service (port 80)"
         }
       },
       "network_check": {
-        "title": "Local port preflight",
-        "description": "Temporary bind probes in HA Core only. Optional Cosa IP: one TCP/80 connection is opened and closed without data.",
+        "title": "Network pre-check",
+        "description": "Briefly tests whether Home Assistant can open the needed ports on this address; creates no entry. If you enter the Cosa IP address, one TCP/80 connection is opened and closed without sending data to the device.",
         "data": {
           "host": "HA LAN IPv4 address",
-          "device": "Cosa local IPv4 (optional)"
+          "device": "Cosa IPv4 address (optional)"
         }
       },
       "reconfigure": {
@@ -33,22 +35,30 @@
         "data": {
           "host": "HA LAN IPv4 address"
         }
+      },
+      "network_result": {
+        "title": "Network pre-check result",
+        "description": "- MQTT (8883/TCP): {mqtt}\n- DNS (53/UDP): {dns_udp}\n- DNS (53/TCP): {dns_tcp}\n- Clock (80/TCP): {clock}\n- Cosa device (80/TCP): {device_http}\n\nThe MQTT port must be free. The DNS and clock ports only need to be free if you will enable those local services. The Cosa opens port 80 only in Wi-Fi setup mode.",
+        "menu_options": {
+          "user": "Continue setup",
+          "network_check": "Run the check again"
+        }
       }
     },
     "error": {
       "invalid_config": "Invalid configuration.",
       "invalid_address": "Enter a private LAN IPv4 address.",
-      "invalid_bootstrap": "Startup file not found in the HA config folder or not a valid Cosa startup file.",
       "acknowledge_required": "Explicit confirmation required.",
       "action_unavailable": "Action unavailable; check connection and current state.",
       "port_busy": "Port already in use on this HA address (for example by HA's own web server, AdGuard or Pi-hole). Turn this service off or free the port first.",
-      "address_not_on_host": "This address does not belong to this Home Assistant host. Enter an IPv4 address of this machine."
+      "address_not_on_host": "This address does not belong to this Home Assistant host. Enter an IPv4 address of this machine.",
+      "bootstrap_missing": "`{file}` was not found in the HA configuration folder.",
+      "bootstrap_invalid": "The file was found but is not a valid Cosa start file."
     },
     "abort": {
       "already_configured": "This device is already configured.",
       "storage_error": "Private entry storage could not be created.",
       "entry_unavailable": "Integration is not loaded.",
-      "network_check_complete": "MQTT 8883/TCP: {mqtt}; DNS 53/UDP: {dns_udp}; DNS 53/TCP: {dns_tcp}; clock 80/TCP: {clock}. available=free; in_use=occupied; denied=permission; address_unavailable=address absent. Cosa TCP/80: {device_http} (tcp_open/refused/unreachable/timeout/not_tested). The Cosa opens port 80 only in Wi-Fi setup mode.",
       "already_in_progress": "Setup for this device is already in progress.",
       "reconfigure_successful": "Home Assistant address changed. Cosa Local reloaded with a new TLS certificate.",
       "reconfigure_unsupported": "Only a local Cosa device entry set up from a startup file has a Home Assistant address to change.",
@@ -59,7 +69,7 @@
     "step": {
       "init": {
         "title": "Cosa Local",
-        "description": "Connection: {connection} (live = controllable, connected = logged in, pairing = waiting for first login, waiting = no device).",
+        "description": "Connection: {connection}.",
         "menu_options": {
           "native": "Point the device to Home Assistant (Wi-Fi setup)",
           "pair": "Re-pair device login",
@@ -180,13 +190,13 @@
       "power_source": {
         "name": "Power source",
         "state": {
-          "battery": "Battery",
-          "adapter": "Adapter",
-          "plugged": "Plugged in",
-          "unplugged": "Unplugged",
-          "mains": "Mains",
-          "charging": "Charging",
-          "discharging": "On battery"
+          "battery": "Running on battery",
+          "adapter": "Adapter connected",
+          "plugged": "Adapter connected",
+          "unplugged": "Adapter not connected",
+          "mains": "Adapter connected",
+          "charging": "Adapter connected",
+          "discharging": "Running on battery"
         }
       },
       "mode": {
@@ -214,7 +224,7 @@
         "name": "Child lock"
       },
       "window_detected": {
-        "name": "Window detected"
+        "name": "Open window detected"
       },
       "ventilation_active": {
         "name": "Ventilation active"
@@ -231,16 +241,16 @@
     },
     "number": {
       "profile_home": {
-        "name": "Home temperature"
+        "name": "Home preset temperature"
       },
       "profile_sleep": {
-        "name": "Sleep temperature"
+        "name": "Sleep preset temperature"
       },
       "profile_away": {
-        "name": "Away temperature"
+        "name": "Away preset temperature"
       },
       "profile_custom": {
-        "name": "Custom temperature"
+        "name": "Custom preset temperature"
       },
       "boiler_flow_setpoint": {
         "name": "Boiler set flow temperature"
@@ -251,7 +261,7 @@
         "name": "Ventilation duration (min)"
       },
       "boiler_mode": {
-        "name": "Boiler water setting",
+        "name": "Boiler flow temperature setting",
         "state": {
           "follow": "Follow recommendation",
           "fixed": "Keep fixed"
@@ -260,7 +270,7 @@
     },
     "switch": {
       "window_detection": {
-        "name": "Automatic window detection"
+        "name": "Open window detection"
       }
     },
     "button": {
