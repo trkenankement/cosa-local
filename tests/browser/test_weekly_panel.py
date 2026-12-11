@@ -187,6 +187,7 @@ class BrowserTests(unittest.TestCase):
         self.page.set_viewport_size({'width':390,'height':844})
         self.assertTrue(self.page.evaluate('document.documentElement.scrollWidth<=innerWidth'))
         self.open_editor();expect(self.page.get_by_label('Başlangıç',exact=True)).to_be_visible()
+        expect(self.page.locator('.touchHint')).to_be_visible()
 
 class DashboardTests(unittest.TestCase):
     program_default=False
