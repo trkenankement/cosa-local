@@ -119,6 +119,13 @@
           "flow_modulation_entity": "Kombi modülasyon yüzdesi (isteğe bağlı)",
           "flow_output_entity": "Kombiye otomatik yazılacak su sıcaklığı varlığı (OpenTherm vb., isteğe bağlı)"
         }
+      },
+      "pair_unbound": {
+        "title": "Cihaz IP'si olmadan yeniden eşleştir",
+        "description": "Yerel DNS / saat servislerinde Cosa IPv4 adresi girilmemiş. 10 dakikalık süre açıkken bu endpoint kimliğiyle giriş yapan ilk cihaz, ağınızdaki hangi adresten gelirse gelsin güvenilir kabul edilir. Yalnızca kendi Cosa'nızı kabul etmek için önce oradan IPv4 adresini girin. Devam ederseniz kayıtlı cihaz giriş özeti unutulur ve 10 dakika içindeki bir sonraki giriş kabul edilir.",
+        "data": {
+          "confirm": "Yeniden eşleştir ve giriş yapan ilk cihaza güven"
+        }
       }
     },
     "progress": {
@@ -281,6 +288,10 @@
     "service_port_busy": {
       "title": "Cosa yerel servisi başlatılamadı: {ports}",
       "description": "{ports} üzerindeki yerel yardımcı, HA adresinde portunu açamadı; portu başka bir program kullanıyor (80'de HA'nın kendi web sunucusu, 53'te AdGuard ya da Pi-hole). MQTT çalışmaya devam eder, ama Cosa cihazı bu yardımcıyı kullanamaz. Portu boşaltın ya da Cosa Local seçeneklerinde (Yerel servisler) bu servisi kapatın; sorun bir sonraki yeniden yüklemede kendiliğinden kalkar."
+    },
+    "bootstrap_file_left": {
+      "title": "Cosa başlangıç dosyasını ({file}) silin",
+      "description": "{file} başlangıç dosyası hâlâ Home Assistant yapılandırma klasöründe duruyor. Dosya cihaz kimliğini (kimlikler, MAC adresi, seri numarası) içerir ve yapılandırma klasörü Home Assistant yedeklerine dahil edilir. Cosa Local kendi özel kopyasını zaten saklıyor; {file} dosyasını yapılandırma klasöründen silin. Bu bildirim birkaç dakika içinde kendiliğinden kalkar."
     }
   },
   "selector": {

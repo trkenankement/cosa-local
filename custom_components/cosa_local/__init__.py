@@ -51,6 +51,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         from . import clock_health
         clock_tick, runtime.clock_issue_remove = clock_health.attach(hass, entry, runtime)
         runtime.service_issue_remove = service_issue(hass, entry, runtime)
+        runtime.bootstrap_issue_remove = await bootstrap_issue(hass, entry, runtime)
 
         @callback
         def update_entities(now):
@@ -118,7 +119,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 def _remove_issues(runtime):
-    for name in ('clock_issue_remove', 'service_issue_remove'):
+    for name in ('clock_issue_remove', 'service_issue_remove', 'bootstrap_issue_remove'):
         remove = getattr(runtime, name, None)
         if remove is not None:
             remove()
@@ -144,6 +145,50 @@ def service_issue(hass, entry, runtime):
     ir.async_create_issue(hass, DOMAIN, issue_id, is_fixable=False, severity=ir.IssueSeverity.WARNING,
                           translation_key='service_port_busy', translation_placeholders={'ports': ports})
     return lambda: ir.async_delete_issue(hass, DOMAIN, issue_id)
+
+
+BOOTSTRAP_CHECK = timedelta(minutes=5)
+
+
+async def bootstrap_issue(hass, entry, runtime):
+    """Repairs issue while an imported startup file is still in the config folder.
+
+    The file holds the device identity and HA backups include the config
+    folder; Cosa Local keeps its own private copy. Checked at setup and every
+    few minutes; the issue clears once the file is gone. Returns the remover
+    (None for entries that were not set up from a startup file).
+    """
+    if getattr(runtime, 'auto', None) is None:
+        return None
+    from homeassistant.helpers import issue_registry as ir
+    from homeassistant.helpers.event import async_track_time_interval
+    from .bootstrap_file import leftover_bootstrap
+    from .const import DEFAULT_BOOTSTRAP
+    issue_id = 'bootstrap_file_' + entry.entry_id
+    names = (entry.data.get('bootstrap'), DEFAULT_BOOTSTRAP)
+    shown = {'file': ...}  # never equal to a result: the first check always acts
+
+    async def check(_now=None):
+        try:
+            found = await hass.async_add_executor_job(leftover_bootstrap, hass.config.config_dir, names)
+        except OSError:
+            return
+        if found == shown['file']:
+            return
+        shown['file'] = found
+        if found is None:
+            ir.async_delete_issue(hass, DOMAIN, issue_id)
+        else:
+            ir.async_create_issue(hass, DOMAIN, issue_id, is_fixable=False, severity=ir.IssueSeverity.WARNING,
+                                  translation_key='bootstrap_file_left', translation_placeholders={'file': found})
+
+    await check()
+    cancel = async_track_time_interval(hass, check, BOOTSTRAP_CHECK)
+
+    def remove():
+        cancel()
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+    return remove
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

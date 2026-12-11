@@ -119,6 +119,13 @@
           "flow_modulation_entity": "Boiler modulation % (optional)",
           "flow_output_entity": "Boiler setpoint to write (optional)"
         }
+      },
+      "pair_unbound": {
+        "title": "Re-pair without a device IP",
+        "description": "No Cosa IPv4 is set under Local DNS / clock services. While the 10-minute window is open, the first device that logs in with this endpoint id is trusted, from any address on your network. To accept only your Cosa, set its IPv4 there first. Otherwise: forget the stored device login digest and accept the next login within 10 minutes.",
+        "data": {
+          "confirm": "Re-pair and trust the first device that logs in"
+        }
       }
     },
     "progress": {
@@ -281,6 +288,10 @@
     "service_port_busy": {
       "title": "Cosa local service could not start: {ports}",
       "description": "The local helper on {ports} could not open its port on the HA address; another program is using it (HA's own web server on port 80, AdGuard or Pi-hole on 53). MQTT keeps working, but the Cosa unit cannot use this helper. Free the port, or turn the service off in the Cosa Local options (Local services); the issue clears on the next reload."
+    },
+    "bootstrap_file_left": {
+      "title": "Delete the Cosa startup file {file}",
+      "description": "The startup file {file} is still in the Home Assistant config folder. It contains the device identity (IDs, MAC address, serial number), and the config folder is included in Home Assistant backups. Cosa Local already keeps its own private copy, so delete {file} from the config folder. This notice clears by itself within a few minutes."
     }
   },
   "selector": {

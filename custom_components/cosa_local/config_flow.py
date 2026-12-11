@@ -1,6 +1,8 @@
 """Native HA configuration flow. No raw secrets or protocol messages in UI data."""
 from __future__ import annotations
 
+from pathlib import Path
+
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.core import callback
@@ -101,7 +103,8 @@ class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 else:
                     await self.async_set_unique_id(template['identity']['endpoint'])
                     self._abort_if_unique_id_configured()
-                    return await self._create_device(template, host, user_input['dns'], user_input['clock'], clients)
+                    return await self._create_device(template, host, user_input['dns'], user_input['clock'], clients,
+                                                     Path(user_input['bootstrap']).name)
         defaults = user_input or {}
         schema = vol.Schema({
             vol.Required('bootstrap', default=defaults.get('bootstrap', DEFAULT_BOOTSTRAP)): str,
@@ -112,7 +115,7 @@ class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         })
         return self.async_show_form(step_id='device', data_schema=schema, errors=errors)
 
-    async def _create_device(self, template, host, dns, clock, clients):
+    async def _create_device(self, template, host, dns, clock, clients, bootstrap=DEFAULT_BOOTSTRAP):
         from .device_store import DeviceStore
         try:
             token = await self.hass.async_add_executor_job(create_entry_directory, self.hass.config.config_dir)
@@ -123,7 +126,9 @@ class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             await store.save_pending(False)
         except (OSError, ValueError, RuntimeError, ImportError):
             return self.async_abort(reason='storage_error')
-        return self.async_create_entry(title='Cosa Local', data={'kind': PHYSICAL, 'storage': token, 'format': 3})
+        # The startup file's name only, to remind the owner to delete it (Repairs).
+        return self.async_create_entry(title='Cosa Local', data={'kind': PHYSICAL, 'storage': token, 'format': 3,
+                                                                 'bootstrap': bootstrap})
 
     async def _create(self, kind, profile=None):
         # Only this new-entry flow creates a new private marker. Setup/reload
@@ -176,13 +181,19 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
         runtime = self._loaded_runtime()
         if runtime is None:
             return self.async_abort(reason='entry_unavailable')
+        # Without a device IP the window trusts the first device that logs in:
+        # the same step, shown with that warning.
+        step_id = 'pair' if getattr(runtime, 'pairing_ip', None) else 'pair_unbound'
         if user_input is not None:
             if user_input.get('confirm') is True:
                 runtime.open_pairing()
                 return self.async_abort(reason='pairing_open')
-            return self.async_show_form(step_id='pair', data_schema=vol.Schema({vol.Required('confirm', default=False): bool}),
+            return self.async_show_form(step_id=step_id, data_schema=vol.Schema({vol.Required('confirm', default=False): bool}),
                                         errors={'base': 'acknowledge_required'})
-        return self.async_show_form(step_id='pair', data_schema=vol.Schema({vol.Required('confirm', default=False): bool}))
+        return self.async_show_form(step_id=step_id, data_schema=vol.Schema({vol.Required('confirm', default=False): bool}))
+
+    async def async_step_pair_unbound(self, user_input=None):
+        return await self.async_step_pair(user_input)
 
     def _loaded_runtime(self):
         """Runtime of a still loaded entry; None if it unloaded during the flow."""

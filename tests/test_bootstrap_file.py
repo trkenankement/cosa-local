@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from custom_components.cosa_local.bootstrap_file import read_bootstrap
+from custom_components.cosa_local.bootstrap_file import leftover_bootstrap, read_bootstrap
 from custom_components.cosa_local.protocol_core.bootstrap import MAX_TEMPLATE, TemplateError
 from tests.test_local_auto import E, bootstrap
 
@@ -73,6 +73,29 @@ class ReadBootstrapTests(unittest.TestCase):
         for name in ('empty.json', 'bad.json'):
             with self.subTest(name=name), self.assertRaises(TemplateError):
                 self.read(name)
+
+
+class LeftoverBootstrapTests(unittest.TestCase):
+    def test_found_until_deleted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp)
+            names = ('my_cosa.json', 'cosa_bootstrap.json')
+            self.assertIsNone(leftover_bootstrap(tmp, names))
+            (config / 'cosa_bootstrap.json').write_bytes(b'{}')
+            self.assertEqual(leftover_bootstrap(tmp, names), 'cosa_bootstrap.json')
+            (config / 'my_cosa.json').write_bytes(b'{}')
+            self.assertEqual(leftover_bootstrap(tmp, names), 'my_cosa.json')
+            (config / 'my_cosa.json').unlink()
+            (config / 'cosa_bootstrap.json').unlink()
+            os.symlink('/nonexistent', config / 'cosa_bootstrap.json')  # a dangling link still counts
+            self.assertEqual(leftover_bootstrap(tmp, names), 'cosa_bootstrap.json')
+
+    def test_ignores_names_outside_the_config_folder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / 'sub').mkdir()
+            (Path(tmp) / 'sub' / 'x.json').write_bytes(b'{}')
+            self.assertIsNone(leftover_bootstrap(tmp, ('sub/x.json', '../x.json', '', None, 5, 'secrets.yaml')))
+            self.assertEqual(leftover_bootstrap(tmp, (str(Path(tmp) / 'sub' / 'x.json'),)), None)
 
 
 if __name__ == '__main__':

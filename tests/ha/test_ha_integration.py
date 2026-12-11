@@ -78,6 +78,17 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
     # Options menu for an automatic entry.
     menu = await hass.config_entries.options.async_init(entry.entry_id)
     assert menu['type'] is FlowResultType.MENU and set(menu['menu_options']) == {'native', 'pair', 'services', 'control', 'flow'}
+    # No device IP: the pairing step carries the "first device is trusted" warning.
+    pair = await hass.config_entries.options.async_configure(menu['flow_id'], {'next_step_id': 'pair'})
+    assert pair['step_id'] == 'pair_unbound'
+    refused = await hass.config_entries.options.async_configure(pair['flow_id'], {'confirm': False})
+    assert refused['step_id'] == 'pair_unbound' and refused['errors'] == {'base': 'acknowledge_required'}
+    # The imported startup file is still in /config: Repairs asks the owner to delete it.
+    from homeassistant.helpers import issue_registry as ir
+    assert result['data']['bootstrap'] == 'cosa_bootstrap.json'
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, 'bootstrap_file_' + entry.entry_id)
+    assert issue is not None and issue.translation_placeholders == {'file': 'cosa_bootstrap.json'}
+    menu = await hass.config_entries.options.async_init(entry.entry_id)
     form = await hass.config_entries.options.async_configure(menu['flow_id'], {'next_step_id': 'native'})
     assert form['step_id'] == 'native'
     bad = await hass.config_entries.options.async_configure(form['flow_id'], {'ssid': 'x', 'password': 'y', 'bssid': 'zz', 'confirm': True})
@@ -283,6 +294,33 @@ async def test_service_port_issue_created_and_removed(hass):
     runtime.services.status['clock_error'] = False
     assert service_issue(hass, entry, runtime) is None
     assert service_issue(hass, entry, SimpleNamespace(services=None)) is None
+
+
+async def test_bootstrap_file_issue_created_and_cleared(hass):
+    from datetime import timedelta
+    from pathlib import Path
+    from types import SimpleNamespace
+    from homeassistant.helpers import issue_registry as ir
+    from homeassistant.util import dt as dt_util
+    from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
+    from custom_components.cosa_local import bootstrap_issue
+    path = Path(hass.config.path('my_cosa.json'))
+    await hass.async_add_executor_job(path.write_bytes, b'{}')
+    entry = MockConfigEntry(domain=DOMAIN, data={'kind': 'device', 'storage': 'f' * 32, 'format': 3,
+                                                 'bootstrap': 'my_cosa.json'})
+    try:
+        remove = await bootstrap_issue(hass, entry, SimpleNamespace(auto=object()))
+        registry = ir.async_get(hass)
+        issue = registry.async_get_issue(DOMAIN, 'bootstrap_file_' + entry.entry_id)
+        assert issue is not None and issue.translation_placeholders == {'file': 'my_cosa.json'}
+        assert issue.translation_key == 'bootstrap_file_left'
+    finally:
+        await hass.async_add_executor_job(lambda: path.unlink(missing_ok=True))
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=6))
+    await hass.async_block_till_done()
+    assert registry.async_get_issue(DOMAIN, 'bootstrap_file_' + entry.entry_id) is None
+    remove()
+    assert await bootstrap_issue(hass, entry, SimpleNamespace(auto=None)) is None
 
 
 async def test_remove_entry_deletes_private_storage(hass):

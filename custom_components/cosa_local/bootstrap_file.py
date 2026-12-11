@@ -45,3 +45,25 @@ def read_bootstrap(config_dir: str, name: str) -> dict:
     with os.fdopen(fd, 'rb') as file:
         raw = file.read(MAX_TEMPLATE + 1)
     return import_bootstrap(raw)
+
+
+def leftover_bootstrap(config_dir: str, names) -> str | None:
+    """File name of a startup file still directly in the config folder, or None.
+
+    Checked with lstat: a symlink named like the file also counts. Names with
+    a folder part other than the config folder itself are ignored.
+    """
+    base = Path(config_dir)
+    for name in dict.fromkeys(names):
+        if not isinstance(name, str) or not name:
+            continue
+        candidate = Path(name)
+        path = candidate if candidate.is_absolute() else base / candidate
+        if path.parent != base or not path.name.endswith('.json'):
+            continue
+        try:
+            os.lstat(path)
+        except FileNotFoundError:
+            continue
+        return path.name
+    return None
