@@ -314,18 +314,18 @@ async def test_bootstrap_file_issue_created_and_cleared(hass):
     await hass.async_add_executor_job(path.write_bytes, b'{}')
     entry = MockConfigEntry(domain=DOMAIN, data={'kind': 'device', 'storage': 'f' * 32, 'format': 3,
                                                  'bootstrap': 'my_cosa.json'})
+    remove = await bootstrap_issue(hass, entry, SimpleNamespace(auto=object()))
     try:
-        remove = await bootstrap_issue(hass, entry, SimpleNamespace(auto=object()))
         registry = ir.async_get(hass)
         issue = registry.async_get_issue(DOMAIN, 'bootstrap_file_' + entry.entry_id)
         assert issue is not None and issue.translation_placeholders == {'file': 'my_cosa.json'}
         assert issue.translation_key == 'bootstrap_file_left'
+        await hass.async_add_executor_job(path.unlink)
+        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=6))
+        await hass.async_block_till_done()
+        assert registry.async_get_issue(DOMAIN, 'bootstrap_file_' + entry.entry_id) is None
     finally:
-        await hass.async_add_executor_job(lambda: path.unlink(missing_ok=True))
-    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=6))
-    await hass.async_block_till_done()
-    assert registry.async_get_issue(DOMAIN, 'bootstrap_file_' + entry.entry_id) is None
-    remove()
+        remove()  # also on failure: no lingering 5-minute timer
     assert await bootstrap_issue(hass, entry, SimpleNamespace(auto=None)) is None
 
 
