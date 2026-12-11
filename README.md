@@ -2,13 +2,15 @@
 
 Cosa akıllı termostatı Home Assistant'a bağlayan, üreticinin bulutuna ihtiyaç duymayan özel entegrasyon.
 
+> [!WARNING]
+> **Şu an yalnız deneyimli kullanıcılar içindir.** Kurulum, cihazınıza özel bir [başlangıç dosyası](docs/kurulum.md#başlangıç-dosyası) (`cosa_bootstrap.json`) ister ve depoda bu dosyayı üreten bir araç yoktur. Bu dosya olmadan entegrasyonu yalnızca [simülasyon](docs/kurulum.md#cihazsız-denemek-simülasyon) modunda deneyebilirsiniz.
+>
+> Proje deneyseldir ve tek bir cihazda denendi (Cosa v5, `KKU1_230V`, yazılım 3.4.0, Home Assistant 2026.12.0).
+
 [![HACS](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz)
 [![Lisans: MIT](https://img.shields.io/badge/Lisans-MIT-green.svg)](LICENSE)
 
 Kombi kontrol ünitesi normalde `kiwi-iot.cosa.com.tr` adresine bağlanır. Cosa Local bu sunucunun yerini Home Assistant'ın içinde alır. Cihaza sunucu adresi olarak Home Assistant'ın yerel IP'sini verirsiniz, sonrası ev ağınızda kalır.
-
-> [!WARNING]
-> Proje deneyseldir ve tek bir cihazda denendi (Cosa v5, `KKU1_230V`, yazılım 3.4.0, Home Assistant 2026.12.0). Kurulum şu an cihazınıza ait bir [başlangıç dosyası](docs/kurulum.md#başlangıç-dosyası) istiyor ve depoda bu dosyayı üreten bir araç yok. Dosyanız yoksa entegrasyonu yalnızca simülasyon modunda deneyebilirsiniz.
 
 <p align="center">
   <img src="docs/img/panel-genel.png" width="380" alt="Cosa Local paneli, genel görünüm (simülasyon verisi)">

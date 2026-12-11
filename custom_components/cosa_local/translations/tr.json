@@ -12,9 +12,9 @@
       },
       "device": {
         "title": "Yerel Cosa cihazı",
-        "description": "1) Özel Cosa başlangıç dosyanızı (cosa-local-v11-bootstrap-v1 biçimi) HA config klasörüne kopyalayın. 2) Cihazın bağlanacağı HA yerel IP adresini onaylayın (MQTT/TLS 8883). İsteğe bağlı: yerel DNS (53) ve saat (80) servisleri; yalnızca router'ınız Cosa'nın DNS sorgularını HA'ya yönlendiriyorsa açın. TLS sertifikası HA içinde üretilir. Cihaz önümüzdeki 10 dakika içindeki ilk girişinde otomatik eşleştirilir.",
+        "description": "**Gerekenler:** cihazınıza özel `cosa_bootstrap.json` dosyası, HA yapılandırma klasöründe. Bu dosyanız yoksa bu pencereyi kapatın, kurulumu yeniden başlatıp **Önce simülasyonla dene** seçeneğini kullanın; dosyanın biçimi kurulum rehberinin (docs/kurulum.md) “Başlangıç dosyası” bölümünde anlatılır.\n\n- Cihazın bağlanacağı Home Assistant yerel IP adresini onaylayın (MQTT/TLS, port 8883). TLS sertifikası HA içinde üretilir.\n- Yerel DNS (53) ve saat (80) servislerini yalnızca router'ınız Cosa'nın DNS sorgularını HA'ya yönlendiriyorsa açın.\n- Cihaz önümüzdeki 10 dakika içindeki ilk girişinde otomatik eşleştirilir.",
         "data": {
-          "bootstrap": "HA config klasöründeki başlangıç dosyasının adı",
+          "bootstrap": "Başlangıç dosyasının adı (HA yapılandırma klasöründe)",
           "host": "HA yerel IPv4 adresi",
           "device_ip": "Cosa IPv4 (isteğe bağlı, DNS/saati bu cihazla sınırlar)",
           "dns": "Yerel DNS servisi (port 53)",
@@ -33,7 +33,8 @@
     "error": {
       "invalid_config": "Geçersiz yapılandırma.",
       "invalid_address": "Özel (yerel) bir IPv4 adresi girin.",
-      "invalid_bootstrap": "Başlangıç dosyası HA config klasöründe bulunamadı veya geçerli bir Cosa başlangıç dosyası değil.",
+      "bootstrap_missing": "`{file}` dosyası HA yapılandırma klasöründe bulunamadı.",
+      "bootstrap_invalid": "Dosya bulundu ama geçerli bir Cosa başlangıç dosyası değil.",
       "acknowledge_required": "Açık onay gerekli.",
       "action_unavailable": "İşlem yapılamıyor; bağlantıyı ve güncel durumu kontrol edin.",
       "port_busy": "Bu port HA adresinde zaten kullanılıyor (ör. HA'nın kendi web sunucusu, AdGuard ya da Pi-hole). Bu servisi kapatın ya da önce portu boşaltın."

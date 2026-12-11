@@ -35,6 +35,15 @@ def _read_bootstrap(config_dir: str, name: str) -> dict:
     return import_bootstrap(raw)
 
 
+def _bootstrap_error(err: Exception) -> str:
+    """Form error key for a start file that could not be imported.
+
+    Only a missing file gets its own message; anything else (wrong place,
+    not a regular file, invalid content) means the file is not usable.
+    """
+    return 'bootstrap_missing' if isinstance(err, FileNotFoundError) else 'bootstrap_invalid'
+
+
 def _private_ipv4(value: str) -> str:
     ip = ipaddress.IPv4Address(value.strip())
     if not ip.is_private or ip.is_loopback or ip.is_link_local:
@@ -110,8 +119,8 @@ class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             if not errors:
                 try:
                     template = await self.hass.async_add_executor_job(_read_bootstrap, self.hass.config.config_dir, user_input['bootstrap'])
-                except (OSError, TemplateError, ValueError):
-                    errors['bootstrap'] = 'invalid_bootstrap'
+                except (OSError, TemplateError, ValueError) as err:
+                    errors['bootstrap'] = _bootstrap_error(err)
                 else:
                     await self.async_set_unique_id(template['identity']['endpoint'])
                     self._abort_if_unique_id_configured()
@@ -124,7 +133,9 @@ class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             vol.Required('dns', default=defaults.get('dns', False)): bool,
             vol.Required('clock', default=defaults.get('clock', False)): bool,
         })
-        return self.async_show_form(step_id='device', data_schema=schema, errors=errors)
+        name = str(defaults.get('bootstrap') or DEFAULT_BOOTSTRAP)
+        return self.async_show_form(step_id='device', data_schema=schema, errors=errors,
+                                    description_placeholders={'file': name[:120]})
 
     async def _create_device(self, template, host, dns, clock, clients):
         from .device_store import DeviceStore

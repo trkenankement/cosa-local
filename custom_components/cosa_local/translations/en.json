@@ -12,9 +12,9 @@
       },
       "device": {
         "title": "Local Cosa device",
-        "description": "1) Copy your private Cosa startup file (format cosa-local-v11-bootstrap-v1) into the HA config folder. 2) Confirm the HA LAN address the device will connect to (MQTT/TLS 8883). Optional: local DNS (53) and clock (80) services; enable only if your router sends the Cosa's DNS queries to HA. A TLS certificate is generated inside HA. The device is paired automatically on its first login during the next 10 minutes.",
+        "description": "**You need:** the `cosa_bootstrap.json` start file made for your device, in the HA configuration folder. If you do not have it, close this dialog, start the setup again and choose **Try with simulation first**; the file format is described in the setup guide (docs/kurulum.md).\n\n- Confirm the local Home Assistant IP address the device connects to (MQTT/TLS, port 8883). The TLS certificate is generated inside HA.\n- Enable the local DNS (53) and clock (80) services only if your router forwards Cosa's DNS queries to HA.\n- The device is paired automatically on its first login within the next 10 minutes.",
         "data": {
-          "bootstrap": "Startup file name in the HA config folder",
+          "bootstrap": "Start file name (in the HA configuration folder)",
           "host": "HA LAN IPv4 address",
           "device_ip": "Cosa IPv4 (optional, restricts DNS/clock to this device)",
           "dns": "Local DNS service (port 53)",
@@ -33,7 +33,8 @@
     "error": {
       "invalid_config": "Invalid configuration.",
       "invalid_address": "Enter a private LAN IPv4 address.",
-      "invalid_bootstrap": "Startup file not found in the HA config folder or not a valid Cosa startup file.",
+      "bootstrap_missing": "`{file}` was not found in the HA configuration folder.",
+      "bootstrap_invalid": "The file was found but is not a valid Cosa start file.",
       "acknowledge_required": "Explicit confirmation required.",
       "action_unavailable": "Action unavailable; check connection and current state.",
       "port_busy": "Port already in use on this HA address (for example by HA's own web server, AdGuard or Pi-hole). Turn this service off or free the port first."
