@@ -26,6 +26,13 @@
           "host": "HA yerel IPv4 adresi",
           "device": "Cosa yerel IPv4 (isteğe bağlı)"
         }
+      },
+      "reconfigure": {
+        "title": "Home Assistant adresini değiştir",
+        "description": "Home Assistant'ın yerel ağdaki yeni IPv4 adresini girin; örneğin yedeği başka bir makineye geri yükledikten ya da DHCP adresi değiştikten sonra. Cosa Local bu adres için yeni bir TLS sertifikası üretir ve yeniden yüklenir. Eşleşme korunur. Ardından Yapılandır → Cihazı Home Assistant'a yönlendir adımıyla cihazı yeni adrese yönlendirin.",
+        "data": {
+          "host": "HA yerel ağ IPv4 adresi"
+        }
       }
     },
     "error": {
@@ -34,14 +41,18 @@
       "invalid_bootstrap": "Başlangıç dosyası HA config klasöründe bulunamadı veya geçerli bir Cosa başlangıç dosyası değil.",
       "acknowledge_required": "Açık onay gerekli.",
       "action_unavailable": "İşlem yapılamıyor; bağlantıyı ve güncel durumu kontrol edin.",
-      "port_busy": "Bu port HA adresinde zaten kullanılıyor (ör. HA'nın kendi web sunucusu, AdGuard ya da Pi-hole). Bu servisi kapatın ya da önce portu boşaltın."
+      "port_busy": "Bu port HA adresinde zaten kullanılıyor (ör. HA'nın kendi web sunucusu, AdGuard ya da Pi-hole). Bu servisi kapatın ya da önce portu boşaltın.",
+      "address_not_on_host": "Bu adres bu Home Assistant makinesine ait değil. Bu makinenin bir IPv4 adresini girin."
     },
     "abort": {
       "already_configured": "Bu cihaz zaten kurulu.",
       "storage_error": "Özel kayıt alanı oluşturulamadı.",
       "entry_unavailable": "Entegrasyon yüklü değil.",
       "network_check_complete": "MQTT 8883/TCP: {mqtt}; DNS 53/UDP: {dns_udp}; DNS 53/TCP: {dns_tcp}; saat 80/TCP: {clock}. available=boş; in_use=kullanımda; denied=izin yok; address_unavailable=adres yok. Cosa TCP/80: {device_http} (tcp_open/refused/unreachable/timeout/not_tested). Cosa 80 portunu yalnızca Wi-Fi kurulum modunda açar.",
-      "already_in_progress": "Bu cihazın kurulumu zaten sürüyor."
+      "already_in_progress": "Bu cihazın kurulumu zaten sürüyor.",
+      "reconfigure_successful": "Home Assistant adresi değişti. Cosa Local yeni bir TLS sertifikasıyla yeniden yüklendi.",
+      "reconfigure_unsupported": "Yalnızca başlangıç dosyasıyla kurulan yerel Cosa cihazı kaydının değiştirilecek bir Home Assistant adresi vardır.",
+      "reconfigure_failed": "Cosa Local özel kayıt alanını okuyamadı ya da güncelleyemedi. HA depolamasını ve günlükleri kontrol edip yeniden deneyin."
     }
   },
   "options": {
@@ -292,6 +303,10 @@
     "bootstrap_file_left": {
       "title": "Cosa başlangıç dosyasını ({file}) silin",
       "description": "{file} başlangıç dosyası hâlâ Home Assistant yapılandırma klasöründe duruyor. Dosya cihaz kimliğini (kimlikler, MAC adresi, seri numarası) içerir ve yapılandırma klasörü Home Assistant yedeklerine dahil edilir. Cosa Local kendi özel kopyasını zaten saklıyor; {file} dosyasını yapılandırma klasöründen silin. Bu bildirim birkaç dakika içinde kendiliğinden kalkar."
+    },
+    "listen_address_unavailable": {
+      "title": "Cosa Local, Home Assistant adresinde dinleyemiyor",
+      "description": "Cosa Local için kayıtlı IPv4 adresi artık bu Home Assistant makinesine ait değil; örneğin yedek başka bir makineye geri yüklendiğinde ya da DHCP adresi değiştiğinde. Yerel MQTT sunucusu başlayamıyor. Ayarlar → Cihazlar ve hizmetler → Cosa Local sayfasında ⋮ menüsünden Yeniden yapılandır'ı seçin ve güncel adresi girin. Entegrasyon başlayınca bu bildirim kendiliğinden kalkar."
     }
   },
   "selector": {

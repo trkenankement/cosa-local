@@ -44,6 +44,21 @@ async def _busy_ports(hass, host: str, dns: bool, clock: bool) -> dict:
     return errors
 
 
+async def _new_host_errors(hass, host: str, services: dict) -> dict:
+    """Form errors for a new HA address: it must belong to this host, and
+    the enabled DNS/clock helpers need their ports free there."""
+    try:
+        status = await hass.async_add_executor_job(check_ports, host)
+    except (ValueError, OSError):
+        return {}
+    if 'address_unavailable' in status.values():
+        return {'host': 'address_not_on_host'}
+    if (services.get('dns') and (status.get('dns_udp') != 'available' or status.get('dns_tcp') != 'available')
+            or services.get('clock') and status.get('clock') != 'available'):
+        return {'host': 'port_busy'}
+    return {}
+
+
 async def _source_ip(hass) -> str:
     try:
         from homeassistant.components.network import async_get_source_ip
@@ -114,6 +129,37 @@ class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             vol.Required('clock', default=defaults.get('clock', False)): bool,
         })
         return self.async_show_form(step_id='device', data_schema=schema, errors=errors)
+
+    async def async_step_reconfigure(self, user_input=None):
+        """Change the HA LAN address (new TLS certificate, profile host) and reload."""
+        entry = self._get_reconfigure_entry()
+        if entry.data.get('kind') != PHYSICAL or entry.data.get('format') != 3:
+            return self.async_abort(reason='reconfigure_unsupported')
+        from .device_store import DeviceStore
+        try:
+            path = await self.hass.async_add_executor_job(entry_directory, self.hass.config.config_dir, entry.data['storage'])
+            store = DeviceStore(path)
+            profile = await self.hass.async_add_executor_job(store.load)
+        except (OSError, ValueError, KeyError):
+            return self.async_abort(reason='reconfigure_failed')
+        errors = {}
+        if user_input is not None:
+            try:
+                host = _private_ipv4(user_input['host'])
+            except ValueError:
+                errors['host'] = 'invalid_address'
+            else:
+                if host != profile['host']:
+                    errors.update(await _new_host_errors(self.hass, host, profile['services']))
+            if not errors:
+                try:
+                    await self.hass.async_add_executor_job(store.change_host, host)
+                except (OSError, ValueError):
+                    return self.async_abort(reason='reconfigure_failed')
+                return self.async_update_reload_and_abort(entry, reason='reconfigure_successful')
+        default = (user_input or {}).get('host') or profile['host']
+        return self.async_show_form(step_id='reconfigure', errors=errors,
+                                    data_schema=vol.Schema({vol.Required('host', default=default): str}))
 
     async def _create_device(self, template, host, dns, clock, clients, bootstrap=DEFAULT_BOOTSTRAP):
         from .device_store import DeviceStore

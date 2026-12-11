@@ -339,3 +339,61 @@ async def test_remove_entry_deletes_private_storage(hass):
     assert await Store(hass, 1, f'cosa_local_flow.{entry.entry_id}').async_load() is None
     await async_remove_entry(hass, entry)  # second call: nothing left, no error
 
+
+
+async def test_reconfigure_changes_listen_address(hass, monkeypatch):
+    from unittest.mock import AsyncMock
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    import custom_components.cosa_local as integration
+    import custom_components.cosa_local.config_flow as cf
+    from custom_components.cosa_local.device_store import DeviceStore
+    from custom_components.cosa_local.private import create_entry_directory, entry_directory
+    from custom_components.cosa_local.protocol_core.bootstrap import import_bootstrap
+    config = hass.config.config_dir
+    token = await hass.async_add_executor_job(create_entry_directory, config)
+    path = await hass.async_add_executor_job(entry_directory, config, token)
+    store = DeviceStore(path)
+    await hass.async_add_executor_job(lambda: store.create(import_bootstrap(bootstrap()), '192.168.1.10'))
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=E, data={'kind': 'device', 'storage': token, 'format': 3})
+    entry.add_to_hass(hass)
+    # The reload after the change must not bind sockets in this test.
+    monkeypatch.setattr(integration, 'async_setup_entry', AsyncMock(return_value=True))
+    monkeypatch.setattr(integration, 'async_unload_entry', AsyncMock(return_value=True))
+    ports = {'mqtt': 'address_unavailable', 'dns_udp': 'available', 'dns_tcp': 'available', 'clock': 'available'}
+    monkeypatch.setattr(cf, 'check_ports', lambda host, device=None: dict(ports))
+
+    result = await entry.start_reconfigure_flow(hass)
+    assert result['type'] is FlowResultType.FORM and result['step_id'] == 'reconfigure'
+    result = await hass.config_entries.flow.async_configure(result['flow_id'], {'host': '198.18.0.1'})
+    assert result['errors'] == {'host': 'invalid_address'}
+    result = await hass.config_entries.flow.async_configure(result['flow_id'], {'host': '192.168.1.20'})
+    assert result['errors'] == {'host': 'address_not_on_host'}
+    ports['mqtt'] = 'available'
+    result = await hass.config_entries.flow.async_configure(result['flow_id'], {'host': '192.168.1.20'})
+    assert result['type'] is FlowResultType.ABORT and result['reason'] == 'reconfigure_successful'
+    await hass.async_block_till_done()
+    profile = await hass.async_add_executor_job(store.load)
+    assert profile['host'] == '192.168.1.20'
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_reconfigure_refuses_other_entries(hass):
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    entry = MockConfigEntry(domain=DOMAIN, data={'kind': 'simulation', 'storage': 'f' * 32})
+    entry.add_to_hass(hass)
+    result = await entry.start_reconfigure_flow(hass)
+    assert result['type'] is FlowResultType.ABORT and result['reason'] == 'reconfigure_unsupported'
+
+
+async def test_listen_address_issue(hass):
+    from homeassistant.helpers import issue_registry as ir
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from custom_components.cosa_local import listen_address_issue
+    entry = MockConfigEntry(domain=DOMAIN, data={})
+    registry = ir.async_get(hass)
+    listen_address_issue(hass, entry, True)
+    issue = registry.async_get_issue(DOMAIN, 'listen_address_' + entry.entry_id)
+    assert issue is not None and issue.translation_key == 'listen_address_unavailable'
+    listen_address_issue(hass, entry, False)
+    assert registry.async_get_issue(DOMAIN, 'listen_address_' + entry.entry_id) is None

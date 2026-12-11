@@ -62,7 +62,7 @@ HACS'ten güncelleyip Home Assistant'ı yeniden başlatın. Entegrasyon girişin
 
 ## Yedekleme ve geri yükleme
 
-Eşleşme özeti ve TLS anahtarı `.storage/cosa_local/` altındadır ve HA yedeğine girer. Yedeği **şifreli** alın (HA'nın varsayılanı) ve şifresiz kopyaları paylaşmayın. Yedeği IP adresi farklı bir makineye geri yüklerseniz cihaz eski adrese bağlanmaya çalışır: **Yapılandır → Cihazı yönlendir** adımını yeni IP ile tekrarlayın.
+Eşleşme özeti ve TLS anahtarı `.storage/cosa_local/` altındadır ve HA yedeğine girer. Yedeği **şifreli** alın (HA'nın varsayılanı) ve şifresiz kopyaları paylaşmayın. Yedeği IP adresi farklı bir makineye geri yüklerseniz (ya da HA'nın IP adresi değişirse) Cosa Local eski adreste dinleyemez ve Onarımlar'da bir bildirim çıkar. **Ayarlar → Cihazlar ve hizmetler → Cosa Local → ⋮ → Yeniden yapılandır** adımında HA'nın yeni IP adresini girin: TLS sertifikası yeni adresle yeniden üretilir, eşleşme korunur ve entegrasyon yeniden yüklenir. Cihaz hâlâ eski adrese bağlanmaya çalışır: ardından **Yapılandır → Cihazı yönlendir** adımını tekrarlayın.
 
 ## Sorun giderme
 

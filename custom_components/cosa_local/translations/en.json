@@ -26,6 +26,13 @@
           "host": "HA LAN IPv4 address",
           "device": "Cosa local IPv4 (optional)"
         }
+      },
+      "reconfigure": {
+        "title": "Change the Home Assistant address",
+        "description": "Enter the IPv4 address Home Assistant now has on your LAN, for example after restoring a backup on another machine or after a DHCP change. Cosa Local creates a new TLS certificate for this address and reloads. The pairing is kept. Then point the device to the new address with Configure → Point the device to Home Assistant.",
+        "data": {
+          "host": "HA LAN IPv4 address"
+        }
       }
     },
     "error": {
@@ -34,14 +41,18 @@
       "invalid_bootstrap": "Startup file not found in the HA config folder or not a valid Cosa startup file.",
       "acknowledge_required": "Explicit confirmation required.",
       "action_unavailable": "Action unavailable; check connection and current state.",
-      "port_busy": "Port already in use on this HA address (for example by HA's own web server, AdGuard or Pi-hole). Turn this service off or free the port first."
+      "port_busy": "Port already in use on this HA address (for example by HA's own web server, AdGuard or Pi-hole). Turn this service off or free the port first.",
+      "address_not_on_host": "This address does not belong to this Home Assistant host. Enter an IPv4 address of this machine."
     },
     "abort": {
       "already_configured": "This device is already configured.",
       "storage_error": "Private entry storage could not be created.",
       "entry_unavailable": "Integration is not loaded.",
       "network_check_complete": "MQTT 8883/TCP: {mqtt}; DNS 53/UDP: {dns_udp}; DNS 53/TCP: {dns_tcp}; clock 80/TCP: {clock}. available=free; in_use=occupied; denied=permission; address_unavailable=address absent. Cosa TCP/80: {device_http} (tcp_open/refused/unreachable/timeout/not_tested). The Cosa opens port 80 only in Wi-Fi setup mode.",
-      "already_in_progress": "Setup for this device is already in progress."
+      "already_in_progress": "Setup for this device is already in progress.",
+      "reconfigure_successful": "Home Assistant address changed. Cosa Local reloaded with a new TLS certificate.",
+      "reconfigure_unsupported": "Only a local Cosa device entry set up from a startup file has a Home Assistant address to change.",
+      "reconfigure_failed": "Cosa Local could not read or update its private storage. Check the HA storage and logs, then try again."
     }
   },
   "options": {
@@ -292,6 +303,10 @@
     "bootstrap_file_left": {
       "title": "Delete the Cosa startup file {file}",
       "description": "The startup file {file} is still in the Home Assistant config folder. It contains the device identity (IDs, MAC address, serial number), and the config folder is included in Home Assistant backups. Cosa Local already keeps its own private copy, so delete {file} from the config folder. This notice clears by itself within a few minutes."
+    },
+    "listen_address_unavailable": {
+      "title": "Cosa Local cannot listen on its Home Assistant address",
+      "description": "The IPv4 address stored for Cosa Local is no longer assigned to this Home Assistant host, for example after restoring a backup on another machine or after a DHCP change. The local MQTT server cannot start. Open Settings → Devices & services → Cosa Local, choose Reconfigure in the ⋮ menu and enter the current address. This issue clears once the integration starts."
     }
   },
   "selector": {

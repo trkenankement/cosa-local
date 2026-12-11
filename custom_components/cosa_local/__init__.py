@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+import errno
 from typing import TYPE_CHECKING
 
 from .const import DOMAIN, PLATFORMS
@@ -36,8 +37,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     try:
         runtime = await create_runtime(hass.config.config_dir, entry.data, hass.async_add_executor_job)
-    except (OSError, ValueError, TypeError, KeyError, RuntimeError):
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError) as err:
+        # The stored HA address is no longer on this host (backup restored on
+        # another machine, DHCP change): point the owner to Reconfigure.
+        listen_address_issue(hass, entry, isinstance(err, OSError) and err.errno == errno.EADDRNOTAVAIL)
         raise ConfigEntryNotReady('Cosa Local configuration or local listener unavailable; check private configuration') from None
+    listen_address_issue(hass, entry, False)
     entry.runtime_data = runtime
     runtime.create_task = lambda coro, name: entry.async_create_task(hass, coro, name)
     from . import statistics_ha
@@ -123,6 +128,17 @@ def _remove_issues(runtime):
         remove = getattr(runtime, name, None)
         if remove is not None:
             remove()
+
+
+def listen_address_issue(hass, entry, unavailable):
+    """Repairs issue while the stored HA listen address is not on this host."""
+    from homeassistant.helpers import issue_registry as ir
+    issue_id = 'listen_address_' + entry.entry_id
+    if not unavailable:
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+        return
+    ir.async_create_issue(hass, DOMAIN, issue_id, is_fixable=False, severity=ir.IssueSeverity.ERROR,
+                          translation_key='listen_address_unavailable')
 
 
 def service_issue(hass, entry, runtime):
@@ -221,6 +237,9 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
             await Store(hass, 1, f'{key}.{entry.entry_id}', private=True).async_remove()
         except Exception:
             log.warning('Cosa Local: %s storage not removed', key)
+    from homeassistant.helpers import issue_registry as ir
+    for issue in ('listen_address_', 'bootstrap_file_'):
+        ir.async_delete_issue(hass, DOMAIN, issue + entry.entry_id)
     token = entry.data.get('storage')
     if token:
         from .private import remove_entry_directory

@@ -100,6 +100,23 @@ class DeviceStore:
         write_private(self.directory, 'device.json', _json(profile))
         return profile
 
+    def change_host(self, host: str) -> dict:
+        """New HA listen address: a new TLS certificate for it, then the profile.
+
+        The certificate's subject alternative name carries the HA address, so
+        it is regenerated together with the stored host. The device and the
+        pairing stay as they are; the caller reloads the entry.
+        """
+        from .certs import generate
+        profile = self.load()
+        profile['host'] = host
+        validate_profile(profile)  # refuse before anything is written
+        cert, key = generate(host)
+        write_private(self.directory, 'server.key', key)
+        write_private(self.directory, 'server.pem', cert)
+        self.save(profile)
+        return profile
+
     def load(self) -> dict:
         raw = read_private(self.directory, 'device.json')
         if raw is None:
