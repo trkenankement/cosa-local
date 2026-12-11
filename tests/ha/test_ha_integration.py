@@ -8,11 +8,13 @@ import socket
 import ssl
 
 import pytest
-from homeassistant import config_entries
-from homeassistant.data_entry_flow import FlowResultType
 
-from cosa_local_protocol import mqtt_wire as w
-from tests.test_local_auto import E, R, N, NODE_REQ, PROFILES, PROGRAM, ID, bootstrap
+pytest.importorskip('homeassistant', reason='needs homeassistant and pytest-homeassistant-custom-component (CI "ha" job)')
+from homeassistant import config_entries  # noqa: E402
+from homeassistant.data_entry_flow import FlowResultType  # noqa: E402
+
+from custom_components.cosa_local.protocol_core import mqtt_wire as w  # noqa: E402
+from tests.test_local_auto import E, R, N, NODE_REQ, PROFILES, PROGRAM, ID, bootstrap  # noqa: E402
 
 DOMAIN = 'cosa_local'
 

@@ -6,8 +6,8 @@ from types import SimpleNamespace
 import unittest
 
 from custom_components.cosa_local.diagnostics import export_diagnostics, async_get_config_entry_diagnostics
-from cosa_local_protocol import mqtt_wire as wire
-from cosa_local_protocol.transport import _PacketBudget, LocalMQTT, StartupPlan
+from custom_components.cosa_local.protocol_core import mqtt_wire as wire
+from custom_components.cosa_local.protocol_core.transport import _PacketBudget, LocalMQTT, StartupPlan
 from tests.test_tls_transport import plan, ID, encode
 
 

@@ -1,4 +1,7 @@
-"""Make this repository's custom_components win over the plugin's testing_config."""
+"""Make this repository's custom_components win over the plugin's testing_config.
+
+The test modules here skip (pytest.importorskip) when homeassistant is missing.
+"""
 import sys
 from pathlib import Path
 

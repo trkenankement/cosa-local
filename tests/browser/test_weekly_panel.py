@@ -6,7 +6,10 @@ from pathlib import Path
 import re
 import shutil
 import unittest
-from playwright.sync_api import sync_playwright, expect
+import pytest
+
+pytest.importorskip('playwright', reason='needs playwright and Chromium (CI "browser" job)')
+from playwright.sync_api import sync_playwright, expect  # noqa: E402
 
 MODULE=Path(__file__).resolve().parents[2]/'custom_components/cosa_local/frontend/weekly-panel.js'
 FIXTURE='''

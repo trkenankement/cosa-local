@@ -10,10 +10,10 @@ import subprocess
 import tempfile
 import unittest
 
-from cosa_local_protocol import mqtt_wire as w, protocol as p
-from cosa_local_protocol.pending_file import FilePendingStore
-from cosa_local_protocol.runtime import Unavailable, UncertainWrite
-from cosa_local_protocol.transport import LocalMQTT, PeerAuth, StartupPlan, server_context
+from custom_components.cosa_local.protocol_core import mqtt_wire as w, protocol as p
+from custom_components.cosa_local.protocol_core.pending_file import FilePendingStore
+from custom_components.cosa_local.protocol_core.runtime import Unavailable, UncertainWrite
+from custom_components.cosa_local.protocol_core.transport import LocalMQTT, PeerAuth, StartupPlan, server_context
 
 ID=p.DeviceIdentity('a'*24,'b'*24,'c'*24)
 SUBS=(ID.control_topic,'/remote/'+ID.endpoint,'/device/'+ID.receiver,'/subscription/'+ID.receiver)

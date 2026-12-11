@@ -4,8 +4,8 @@ from datetime import datetime, timezone
 import json
 import unittest
 
-from cosa_local_protocol import protocol as p
-from cosa_local_protocol.runtime import Controller, Unavailable, UncertainWrite
+from custom_components.cosa_local.protocol_core import protocol as p
+from custom_components.cosa_local.protocol_core.runtime import Controller, Unavailable, UncertainWrite
 
 ID = p.DeviceIdentity('a'*24, 'b'*24, 'c'*24)
 PROGRAM = ','.join(['2'*96]*7)

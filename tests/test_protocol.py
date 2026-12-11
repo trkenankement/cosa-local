@@ -3,7 +3,7 @@ from datetime import datetime, timezone, timedelta
 import json
 import unittest
 
-from cosa_local_protocol import protocol as p
+from custom_components.cosa_local.protocol_core import protocol as p
 
 ID = p.DeviceIdentity("a"*24, "b"*24, "c"*24)
 NOW = datetime(2026, 12, 5, 22, 9, 9, 794000, tzinfo=timezone.utc)

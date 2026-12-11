@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
-from cosa_local_protocol.pending_file import FilePendingStore
+from custom_components.cosa_local.protocol_core.pending_file import FilePendingStore
 
 
 class FileTests(unittest.IsolatedAsyncioTestCase):

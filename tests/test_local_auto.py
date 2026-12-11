@@ -15,12 +15,12 @@ import tempfile
 import unittest
 from urllib.parse import parse_qs, urlsplit
 
-from cosa_local_protocol import esptouch, native_config, local_services as ls, mqtt_wire as w
-from cosa_local_protocol import protocol as p
-from cosa_local_protocol.bootstrap import AutoStartup, DeviceState, TemplateError, import_bootstrap
-from cosa_local_protocol.pending_file import FilePendingStore
-from cosa_local_protocol.runtime import Unavailable
-from cosa_local_protocol.transport import LocalMQTT, PeerAuth
+from custom_components.cosa_local.protocol_core import esptouch, native_config, local_services as ls, mqtt_wire as w
+from custom_components.cosa_local.protocol_core import protocol as p
+from custom_components.cosa_local.protocol_core.bootstrap import AutoStartup, DeviceState, TemplateError, import_bootstrap
+from custom_components.cosa_local.protocol_core.pending_file import FilePendingStore
+from custom_components.cosa_local.protocol_core.runtime import Unavailable
+from custom_components.cosa_local.protocol_core.transport import LocalMQTT, PeerAuth
 
 E, R, N = 'a' * 24, 'b' * 24, 'c' * 24
 ID = p.DeviceIdentity(E, R, N)
@@ -300,7 +300,7 @@ class TemplateTests(unittest.TestCase):
         # The device re-reports the same clock value in routine telemetry; the
         # reception anchor must move only when the value changes, otherwise the
         # measured offset drifts ~1 s per second within a session.
-        import cosa_local_protocol.bootstrap as b
+        from custom_components.cosa_local.protocol_core import bootstrap as b
         clock = [1000.0]
         orig = b._time.time
         b._time.time = lambda: clock[0]

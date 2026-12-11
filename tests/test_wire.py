@@ -1,7 +1,7 @@
 import asyncio
 import json
 import unittest
-from cosa_local_protocol import mqtt_wire as w
+from custom_components.cosa_local.protocol_core import mqtt_wire as w
 
 
 class WireTests(unittest.IsolatedAsyncioTestCase):
