@@ -68,13 +68,20 @@ class EntryRuntime:
                 'simulation': self.simulation, 'closed': self.closed}
 
     def _tz_offset(self, now):
+        """UTC offset in s of the device's configured time zone at ``now``.
+
+        None when the template has no usable zone: the device clock offset is
+        then unknown rather than guessed against UTC.
+        """
         try:
             from zoneinfo import ZoneInfo
             zone = (self.auto.template.get('config', {}).get('endpoint', {}) or {}).get('timeZone')
+            if not isinstance(zone, str) or not zone:
+                return None
             # Convert the instant, not the UTC wall time (DST-correct).
-            return now.astimezone(ZoneInfo(zone)).utcoffset().total_seconds() if isinstance(zone, str) else 0
-        except Exception:  # unknown zone: report raw difference
-            return 0
+            return now.astimezone(ZoneInfo(zone)).utcoffset().total_seconds()
+        except Exception:  # unknown or invalid zone name
+            return None
 
     def device_clock(self):
         """(time source reported by the device, offset to HA clock in s or None)."""
@@ -91,10 +98,11 @@ class EntryRuntime:
             now = (datetime.fromtimestamp(received, timezone.utc) if type(received) is float
                    else datetime.now(timezone.utc))
             epoch = value / 1000 if value > 1e11 else value
-            if 1.6e9 < epoch < 4.1e9:
+            zone_offset = self._tz_offset(now)
+            if 1.6e9 < epoch < 4.1e9 and zone_offset is not None:
                 # The device reports local wall-clock seconds in its configured
                 # time zone (observed: Europe/Istanbul, +3 h), not UTC epoch.
-                offset = round(epoch - now.timestamp() - self._tz_offset(now))
+                offset = round(epoch - now.timestamp() - zone_offset)
         return source, offset
 
     def state_changed(self):

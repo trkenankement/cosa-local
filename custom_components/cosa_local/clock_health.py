@@ -18,7 +18,8 @@ class ClockHealth:
         self._missing_since: float | None = None
 
     def problem(self, source: str | None, offset: int | None) -> str | None:
-        """``missing`` / ``drift`` / None. Unknown state never raises an issue."""
+        """``missing`` / ``drift`` / None. Unknown state never raises an issue:
+        an unknown offset (None, e.g. no usable device time zone) is no drift."""
         now = self.clock()
         if source == 'na':
             if self._missing_since is None:

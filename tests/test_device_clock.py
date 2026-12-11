@@ -8,9 +8,10 @@ from zoneinfo import ZoneInfo
 from custom_components.cosa_local.ha_runtime import EntryRuntime
 
 
-def stub(extra):
+def stub(extra, zone='Europe/Istanbul'):
+    endpoint = {} if zone is None else {'timeZone': zone}
     s = SimpleNamespace(auto=SimpleNamespace(state=SimpleNamespace(extra=extra),
-                        template={'config': {'endpoint': {'timeZone': 'Europe/Istanbul'}}}))
+                        template={'config': {'endpoint': endpoint}}))
     s._tz_offset = lambda now: EntryRuntime._tz_offset(s, now)
     return s
 
@@ -26,6 +27,15 @@ class DeviceClockTests(unittest.TestCase):
 
     def test_missing_clock(self):
         self.assertEqual(EntryRuntime.device_clock(stub({'hasTime': 'na', 'time': 210})), ('na', None))
+
+    def test_unknown_zone_gives_unknown_offset(self):
+        received = time.time() - 60
+        wall = received + 3 * 3600 + 25
+        for zone in (None, '', 'Mars/Olympus', '../etc/passwd', 42):
+            with self.subTest(zone=zone):
+                s = stub({'hasTime': 'boot', 'time': int(wall), 'time_received': received}, zone)
+                self.assertIsNone(EntryRuntime._tz_offset(s, datetime.now(timezone.utc)))
+                self.assertEqual(EntryRuntime.device_clock(s), ('boot', None))
 
 
 class ClockHealthTests(unittest.TestCase):
@@ -44,6 +54,12 @@ class ClockHealthTests(unittest.TestCase):
         self.assertIsNone(h.problem('boot', 300))
         self.assertEqual(h.problem('boot', -301), 'drift')
         self.assertIsNone(h.problem(None, 9999))
+
+    def test_unknown_offset_is_not_drift(self):
+        from custom_components.cosa_local.clock_health import ClockHealth
+        h = ClockHealth(clock=lambda: 0.0)
+        for source in ('boot', 'nuvia'):
+            self.assertIsNone(h.problem(source, None))
 
 
 if __name__ == "__main__":
