@@ -182,14 +182,16 @@ async def bootstrap_issue(hass, entry, runtime):
     from .const import DEFAULT_BOOTSTRAP
     issue_id = 'bootstrap_file_' + entry.entry_id
     names = (entry.data.get('bootstrap'), DEFAULT_BOOTSTRAP)
-    shown = {'file': ...}  # never equal to a result: the first check always acts
+    shown = {'file': ..., 'removed': False}  # never equal to a result: the first check always acts
 
     async def check(_now=None):
         try:
             found = await hass.async_add_executor_job(leftover_bootstrap, hass.config.config_dir, names)
         except OSError:
             return
-        if found == shown['file']:
+        # A check still reading the folder when the entry unloaded must not
+        # re-create the issue the remover just deleted.
+        if shown['removed'] or found == shown['file']:
             return
         shown['file'] = found
         if found is None:
@@ -202,6 +204,7 @@ async def bootstrap_issue(hass, entry, runtime):
     cancel = async_track_time_interval(hass, check, BOOTSTRAP_CHECK)
 
     def remove():
+        shown['removed'] = True
         cancel()
         ir.async_delete_issue(hass, DOMAIN, issue_id)
     return remove

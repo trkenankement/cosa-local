@@ -302,7 +302,7 @@ async def test_service_port_issue_created_and_removed(hass):
     assert service_issue(hass, entry, SimpleNamespace(services=None)) is None
 
 
-async def test_bootstrap_file_issue_created_and_cleared(hass):
+async def test_bootstrap_file_issue_created_and_cleared(hass, monkeypatch):
     from datetime import timedelta
     from pathlib import Path
     from types import SimpleNamespace
@@ -327,6 +327,20 @@ async def test_bootstrap_file_issue_created_and_cleared(hass):
         assert registry.async_get_issue(DOMAIN, 'bootstrap_file_' + entry.entry_id) is None
     finally:
         remove()  # also on failure: no lingering 5-minute timer
+    # A check still reading the folder when the entry unloads does not bring the issue back.
+    await hass.async_add_executor_job(path.write_bytes, b'{}')
+    remove = await bootstrap_issue(hass, entry, SimpleNamespace(auto=object()))
+    assert registry.async_get_issue(DOMAIN, 'bootstrap_file_' + entry.entry_id) is not None
+    await hass.async_add_executor_job(path.unlink)
+    read = hass.loop.create_future()  # the folder read, finished by hand below
+    executor = hass.async_add_executor_job
+    monkeypatch.setattr(hass, 'async_add_executor_job',
+                        lambda target, *args: read if target.__name__ == 'leftover_bootstrap' else executor(target, *args))
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=12))
+    remove()
+    read.set_result('cosa_bootstrap.json')  # another leftover appeared meanwhile
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert registry.async_get_issue(DOMAIN, 'bootstrap_file_' + entry.entry_id) is None
     assert await bootstrap_issue(hass, entry, SimpleNamespace(auto=None)) is None
 
 
