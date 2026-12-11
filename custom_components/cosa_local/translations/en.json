@@ -12,11 +12,11 @@
       },
       "device": {
         "title": "Local Cosa device",
-        "description": "**You need:** the `cosa_bootstrap.json` start file made for your device, in the HA configuration folder. If you do not have it, close this dialog, start the setup again and choose **Try with simulation first**; the file format is described in the setup guide (docs/kurulum.md).\n\n- Confirm the local Home Assistant IP address the device connects to (MQTT/TLS, port 8883). The TLS certificate is generated inside HA.\n- Enable the local DNS (53) and clock (80) services only if your router forwards Cosa's DNS queries to HA.\n- The device is paired automatically on its first login within the next 10 minutes.",
+        "description": "**You need:** the `cosa_bootstrap.json` start file made for your device, in the HA configuration folder. If you do not have it, close this dialog, start the setup again and choose **Try with simulation first**; the file format is described in the setup guide (docs/kurulum.md).\n\n- Confirm the local Home Assistant IP address the device connects to (MQTT/TLS, port 8883). The TLS certificate is generated inside HA.\n- Enable the local DNS (53) and clock (80) services only if your router forwards Cosa's DNS queries to HA.\n- Entering the Cosa IP address is recommended. If you enter it, pairing stays open for 10 minutes. If you do not, you can open pairing in the next step with **Point the device to Home Assistant** in the **Configure** menu.",
         "data": {
           "bootstrap": "Start file name (in the HA configuration folder)",
           "host": "HA LAN IPv4 address",
-          "device_ip": "Cosa IPv4 (optional, restricts DNS/clock to this device)",
+          "device_ip": "Cosa IPv4 address (recommended; limits pairing and DNS/clock to this device)",
           "dns": "Local DNS service (port 53)",
           "clock": "Local clock service (port 80)"
         }

@@ -12,11 +12,11 @@
       },
       "device": {
         "title": "Yerel Cosa cihazı",
-        "description": "**Gerekenler:** cihazınıza özel `cosa_bootstrap.json` dosyası, HA yapılandırma klasöründe. Bu dosyanız yoksa bu pencereyi kapatın, kurulumu yeniden başlatıp **Önce simülasyonla dene** seçeneğini kullanın; dosyanın biçimi kurulum rehberinin (docs/kurulum.md) “Başlangıç dosyası” bölümünde anlatılır.\n\n- Cihazın bağlanacağı Home Assistant yerel IP adresini onaylayın (MQTT/TLS, port 8883). TLS sertifikası HA içinde üretilir.\n- Yerel DNS (53) ve saat (80) servislerini yalnızca router'ınız Cosa'nın DNS sorgularını HA'ya yönlendiriyorsa açın.\n- Cihaz önümüzdeki 10 dakika içindeki ilk girişinde otomatik eşleştirilir.",
+        "description": "**Gerekenler:** cihazınıza özel `cosa_bootstrap.json` dosyası, HA yapılandırma klasöründe. Bu dosyanız yoksa bu pencereyi kapatın, kurulumu yeniden başlatıp **Önce simülasyonla dene** seçeneğini kullanın; dosyanın biçimi kurulum rehberinin (docs/kurulum.md) “Başlangıç dosyası” bölümünde anlatılır.\n\n- Cihazın bağlanacağı Home Assistant yerel IP adresini onaylayın (MQTT/TLS, port 8883). TLS sertifikası HA içinde üretilir.\n- Yerel DNS (53) ve saat (80) servislerini yalnızca router'ınız Cosa'nın DNS sorgularını HA'ya yönlendiriyorsa açın.\n- Cosa IP adresini girmeniz önerilir. Cosa IP adresini girdiyseniz eşleştirme 10 dakika açık kalır. Girmediyseniz eşleştirmeyi sonraki adımda, **Yapılandır** menüsündeki **Cihazı Home Assistant'a yönlendir** ile açabilirsiniz.",
         "data": {
           "bootstrap": "Başlangıç dosyasının adı (HA yapılandırma klasöründe)",
           "host": "HA yerel IPv4 adresi",
-          "device_ip": "Cosa IPv4 (isteğe bağlı, DNS/saati bu cihazla sınırlar)",
+          "device_ip": "Cosa IPv4 adresi (önerilir; eşleştirmeyi ve DNS/saati bu cihazla sınırlar)",
           "dns": "Yerel DNS servisi (port 53)",
           "clock": "Yerel saat servisi (port 80)"
         }
