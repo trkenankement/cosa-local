@@ -23,7 +23,8 @@ def auto_enable_custom_integrations(enable_custom_integrations):
 @pytest.fixture
 async def simulation(hass):
     result = await hass.config_entries.flow.async_init(DOMAIN, context={'source': config_entries.SOURCE_USER})
-    result = await hass.config_entries.flow.async_configure(result['flow_id'], {'kind': 'simulation'})
+    assert result['type'] is FlowResultType.MENU
+    result = await hass.config_entries.flow.async_configure(result['flow_id'], {'next_step_id': 'simulation'})
     assert result['type'] is FlowResultType.CREATE_ENTRY, result
     await hass.async_block_till_done()
     entry = hass.config_entries.async_entries(DOMAIN)[0]
