@@ -19,6 +19,7 @@ from cosa_local_protocol import esptouch, native_config, local_services as ls, m
 from cosa_local_protocol import protocol as p
 from cosa_local_protocol.bootstrap import AutoStartup, DeviceState, TemplateError, import_bootstrap
 from cosa_local_protocol.pending_file import FilePendingStore
+from cosa_local_protocol.runtime import Unavailable
 from cosa_local_protocol.transport import LocalMQTT, PeerAuth
 
 E, R, N = 'a' * 24, 'b' * 24, 'c' * 24
@@ -406,13 +407,23 @@ class AutoTransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertGreater(self.saves, 0)
         snap = self.t.controller.snapshot()
         self.assertIsNotNone(snap)
-        # Uncertain write is not retried, and does not block later commands.
+        # An uncertain write is not retried. Since 0.13.11 it also blocks new
+        # writes until the receiver reports fresh state after it.
         task = asyncio.create_task(self.t.controller.execute('temperature', profile='home', value=22.3))
         topic, raw = await self.recv(r)
         self.assertEqual(json.loads(raw)['updates']['homeTemperature'], 22.3)
         with self.assertRaises(Exception):
             await task
         self.assertTrue(self.t.controller.pending)
+        with self.assertRaises(Unavailable):
+            await self.t.controller.execute('manual', profile='sleep')
+        self.assertTrue(self.t.controller.pending)
+        # Fresh receiver state (the write did not apply), then a ping round trip
+        # so the server has processed it before the retry.
+        pub(ID.telemetry_topic, {'action': 'telemetries', 'telemetries': {'endpoint': E, 'mode': 'manual', 'option': 'home',
+            'operationMode': 'heating', 'targetTemperature': 22.0}})
+        wr.write(w.packet(0xC0)); await wr.drain()
+        self.assertEqual(await asyncio.wait_for(w.read_packet(r), 2), (0xD0, b''))
         task = asyncio.create_task(self.t.controller.execute('manual', profile='sleep'))
         topic, raw = await self.recv(r)
         self.assertEqual(json.loads(raw)['updates']['option'], 'sleep')
