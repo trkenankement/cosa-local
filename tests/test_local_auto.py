@@ -432,6 +432,22 @@ class AutoTransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await task).result, 'confirmed')
         self.assertFalse(self.t.controller.pending)
 
+    async def test_unpaired_without_window_refuses_until_opened(self):
+        # No device IP at setup: the entry loads unpaired, pairing closed until the admin opens it.
+        await self.t.close()
+        self.t = LocalMQTT(ID, None, self.ds.tls_context(), self.pending, auto=self.auto, pairing_until=None,
+                           on_paired=self.paired.append, packet_timeout=3, connect_timeout=2,
+                           command_timeout=.5, startup_timeout=2)
+        self.port = await self.t.start('127.0.0.1', 0)
+        self.assertFalse(self.t.pairing)
+        self.assertEqual((await self.connect())[2], (0x20, b'\x00\x05'))
+        self.assertEqual(self.paired, [])
+        self.t.open_pairing(60)
+        self.assertEqual((await self.connect())[2], (0x20, b'\x00\x00'))
+        self.assertEqual(len(self.paired), 1)
+        with self.assertRaises(ValueError):
+            LocalMQTT(ID, None, self.ds.tls_context(), self.pending)
+
     async def test_status_read_does_not_restore_expired_repair(self):
         from time import monotonic
         old = PeerAuth('dev', credentials_sha256=PeerAuth.digest_credentials(E, b'secret'))

@@ -84,6 +84,11 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
     assert pair['step_id'] == 'pair_unbound'
     refused = await hass.config_entries.options.async_configure(pair['flow_id'], {'confirm': False})
     assert refused['step_id'] == 'pair_unbound' and refused['errors'] == {'base': 'acknowledge_required'}
+    # Without a device IP the window does not open by itself (docs/kurulum.md): open it here.
+    assert entry.runtime_data.diagnostics()['pairing_open'] is False
+    opened = await hass.config_entries.options.async_configure(pair['flow_id'], {'confirm': True})
+    assert opened['type'] is FlowResultType.ABORT and opened['reason'] == 'pairing_open'
+    assert entry.runtime_data.diagnostics()['pairing_open'] is True
     # The imported startup file is still in /config: Repairs asks the owner to delete it.
     from homeassistant.helpers import issue_registry as ir
     assert result['data']['bootstrap'] == 'cosa_bootstrap.json'

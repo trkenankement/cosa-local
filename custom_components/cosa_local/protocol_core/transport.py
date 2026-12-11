@@ -215,7 +215,9 @@ class LocalMQTT:
         if (context.protocol != ssl.PROTOCOL_TLS_SERVER or context.minimum_version < ssl.TLSVersion.TLSv1_2
             or (auth is not None and auth.certificate_sha256 is not None and context.verify_mode!=ssl.CERT_REQUIRED)):
             raise ValueError('secure TLS server context required')
-        if auth is None and (auto is None or pairing_until is None):
+        # Automatic mode may start unpaired with the pairing window closed (no
+        # device IP set): every login is refused until open_pairing().
+        if auth is None and auto is None:
             raise ValueError('peer authentication required')
         if auto is not None and auto.identity != identity:
             raise ValueError('startup identity mismatch')

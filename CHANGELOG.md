@@ -33,6 +33,7 @@
 
 - **Yeniden yapılandır** adımı eklendi: HA'nın IP adresi değişirse yeni adresi girersiniz, TLS sertifikası yeni adresle üretilir ve eşleşme korunur. Eski adreste dinlenemezse Onarımlar'da bildirim çıkar.
 - Eşleştirme Cosa IP adresi olmadan açılırsa, pencere içinde bağlanan ilk cihaza güvenileceği yazılır. Başlangıç dosyası içe aktarıldıktan sonra yapılandırma klasöründe kalırsa Onarımlar'da silme hatırlatması çıkar.
+- Cosa IP adresi girilmeden eklenen cihaz kaydı artık yüklenir (önceden "yeniden denenecek" durumunda kalıyordu); eşleştirme penceresi kapalı başlar ve **Yapılandır** adımından açılır.
 - Cihazın saat dilimi bilinmiyorsa artık yanlış "saat kayması" bildirimi oluşmaz.
 - IP adresi denetimi tek yerde toplandı; yalnız ev ağı adresleri (RFC 1918) kabul edilir.
 - Tanılama dosyasına sürüm ve donanım/yazılım sürümü eklendi; kimlik, IP ya da seri numarası eklenmedi.
