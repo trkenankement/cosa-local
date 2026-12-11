@@ -72,7 +72,7 @@ Cihazı Home Assistant'a yönlendirmek tek başına yetmez. Modemden cihazın in
 | Saati Home Assistant'tan vermek | DNS yönlendirmesi ve boş 80 portu (Home Assistant OS arayüzü varsayılan olarak 8123'tedir) | Güncel sürümde gerçek cihazla henüz doğrulanmadı |
 | Programı Home Assistant'ın yürütmesi | Tek bir seçenek | Home Assistant kapalıyken program ilerlemez |
 
-Çoğu kullanıcı için **termostatın saati** yeterlidir. Saat sorunu yaşarsanız **Yapılandır** menüsündeki **Haftalık programı HA yürütsün (HA saati)** seçeneğini kullanın.
+Çoğu kullanıcı için **termostatın saati** yeterlidir. Saat sorunu yaşarsanız **Yapılandır → HA denetimli kontrol (manuel koruması / program)** içindeki **Haftalık programı HA yürütsün (HA saati)** seçeneğini açın.
 
 Ayrıntılar [tamamen yerel kullanım](docs/tamamen-yerel.md) sayfasında.
 

@@ -12,7 +12,7 @@
       },
       "device": {
         "title": "Local Cosa device",
-        "description": "**You need:** the `cosa_bootstrap.json` start file made for your device, in the HA configuration folder. If you do not have it, close this dialog, start the setup again and choose **Try with simulation first**; the file format is described in the setup guide (docs/kurulum.md).\n\n- Confirm the local Home Assistant IP address the device connects to (MQTT/TLS, port 8883). The TLS certificate is generated inside HA.\n- Enable the local DNS (53) and clock (80) services only if your router forwards Cosa's DNS queries to HA.\n- Entering the Cosa IP address is recommended. If you enter it, pairing stays open for 10 minutes. If you do not, you can open pairing in the next step with **Point the device to Home Assistant** in the **Configure** menu.",
+        "description": "**You need:** the `cosa_bootstrap.json` start file made for your device, in the HA configuration folder. If you do not have it, close this dialog, start the setup again and choose **Try with simulation first**; the file format is described in the setup guide (docs/kurulum.md).\n\n- Confirm the local Home Assistant IP address the device connects to (MQTT/TLS, port 8883). The TLS certificate is generated inside HA.\n- Enable the local DNS (53) and clock (80) services only if your router forwards Cosa's DNS queries to HA.\n- Entering the Cosa IP address is recommended. If you enter it, pairing stays open for 10 minutes. If you do not, you can open pairing after setup with **Point the device to Home Assistant** in the **Configure** menu.",
         "data": {
           "bootstrap": "Start file name (in the HA configuration folder)",
           "host": "HA LAN IPv4 address",
@@ -40,7 +40,7 @@
         "title": "Network pre-check result",
         "description": "- MQTT (8883/TCP): {mqtt}\n- DNS (53/UDP): {dns_udp}\n- DNS (53/TCP): {dns_tcp}\n- Clock (80/TCP): {clock}\n- Cosa device (80/TCP): {device_http}\n\nThe MQTT port must be free. The DNS and clock ports only need to be free if you will enable those local services. The Cosa opens port 80 only in Wi-Fi setup mode.",
         "menu_options": {
-          "user": "Continue setup",
+          "user": "Back to setup options",
           "network_check": "Run the check again"
         }
       }
@@ -53,7 +53,8 @@
       "port_busy": "Port already in use on this HA address (for example by HA's own web server, AdGuard or Pi-hole). Turn this service off or free the port first.",
       "address_not_on_host": "This address does not belong to this Home Assistant host. Enter an IPv4 address of this machine.",
       "bootstrap_missing": "`{file}` was not found in the HA configuration folder.",
-      "bootstrap_invalid": "The file was found but is not a valid Cosa start file."
+      "bootstrap_invalid": "The file was found but is not a valid Cosa start file.",
+      "address_check_failed": "This address could not be checked. Check the address and Home Assistant's network settings, then try again."
     },
     "abort": {
       "already_configured": "This device is already configured.",
@@ -312,7 +313,7 @@
     },
     "bootstrap_file_left": {
       "title": "Delete the Cosa startup file {file}",
-      "description": "The startup file {file} is still in the Home Assistant config folder. It contains the device identity (IDs, MAC address, serial number), and the config folder is included in Home Assistant backups. Cosa Local already keeps its own private copy, so delete {file} from the config folder. This notice clears by itself within a few minutes."
+      "description": "The startup file {file} is still in the Home Assistant config folder. It contains the device identity (IDs, MAC address, serial number), and the config folder is included in Home Assistant backups. Cosa Local already keeps its own private copy, so delete {file} from the config folder. After you delete the file, this notice clears within 5 minutes."
     },
     "listen_address_unavailable": {
       "title": "Cosa Local cannot listen on its Home Assistant address",

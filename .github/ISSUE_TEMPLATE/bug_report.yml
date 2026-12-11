@@ -64,7 +64,7 @@ body:
     id: diagnostics
     attributes:
       label: Tanılama dosyası
-      description: "Ayarlar → Cihazlar ve hizmetler → Cosa Local → ⋮ → Tanılamaları indir. İndirdiğiniz dosyayı bu kutuya sürükleyip bırakın."
+      description: "Ayarlar → Cihazlar ve hizmetler → Cosa Local → ⋮ → Tanılamayı indir. İndirdiğiniz dosyayı bu kutuya sürükleyip bırakın."
     validations:
       required: true
   - type: textarea

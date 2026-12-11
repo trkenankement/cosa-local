@@ -12,7 +12,7 @@
       },
       "device": {
         "title": "Yerel Cosa cihazı",
-        "description": "**Gerekenler:** cihazınıza özel `cosa_bootstrap.json` dosyası, HA yapılandırma klasöründe. Bu dosyanız yoksa bu pencereyi kapatın, kurulumu yeniden başlatıp **Önce simülasyonla dene** seçeneğini kullanın; dosyanın biçimi kurulum rehberinin (docs/kurulum.md) “Başlangıç dosyası” bölümünde anlatılır.\n\n- Cihazın bağlanacağı Home Assistant yerel IP adresini onaylayın (MQTT/TLS, port 8883). TLS sertifikası HA içinde üretilir.\n- Yerel DNS (53) ve saat (80) servislerini yalnızca router'ınız Cosa'nın DNS sorgularını HA'ya yönlendiriyorsa açın.\n- Cosa IP adresini girmeniz önerilir. Cosa IP adresini girdiyseniz eşleştirme 10 dakika açık kalır. Girmediyseniz eşleştirmeyi sonraki adımda, **Yapılandır** menüsündeki **Cihazı Home Assistant'a yönlendir** ile açabilirsiniz.",
+        "description": "**Gerekenler:** cihazınıza özel `cosa_bootstrap.json` dosyası, HA yapılandırma klasöründe. Bu dosyanız yoksa bu pencereyi kapatın, kurulumu yeniden başlatıp **Önce simülasyonla dene** seçeneğini kullanın; dosyanın biçimi kurulum rehberinin (docs/kurulum.md) “Başlangıç dosyası” bölümünde anlatılır.\n\n- Cihazın bağlanacağı Home Assistant yerel IP adresini onaylayın (MQTT/TLS, port 8883). TLS sertifikası HA içinde üretilir.\n- Yerel DNS (53) ve saat (80) servislerini yalnızca router'ınız Cosa'nın DNS sorgularını HA'ya yönlendiriyorsa açın.\n- Cosa IP adresini girmeniz önerilir. Cosa IP adresini girdiyseniz eşleştirme 10 dakika açık kalır. Girmediyseniz eşleştirmeyi kurulumdan sonra **Yapılandır** menüsündeki **Cihazı Home Assistant'a yönlendir** ile açabilirsiniz.",
         "data": {
           "bootstrap": "Başlangıç dosyasının adı (HA yapılandırma klasöründe)",
           "host": "HA yerel IPv4 adresi",
@@ -40,7 +40,7 @@
         "title": "Ağ ön kontrolü sonucu",
         "description": "- MQTT (8883/TCP): {mqtt}\n- DNS (53/UDP): {dns_udp}\n- DNS (53/TCP): {dns_tcp}\n- Saat (80/TCP): {clock}\n- Cosa cihazı (80/TCP): {device_http}\n\nMQTT portu boş olmalıdır. DNS ve saat portlarının boş olması yalnızca bu yerel servisleri açacaksanız gerekir. Cosa 80 portunu yalnızca Wi-Fi kurulum modundayken açar.",
         "menu_options": {
-          "user": "Kuruluma devam et",
+          "user": "Kurulum seçeneklerine dön",
           "network_check": "Kontrolü tekrarla"
         }
       }
@@ -53,7 +53,8 @@
       "port_busy": "Bu port HA adresinde zaten kullanılıyor (ör. HA'nın kendi web sunucusu, AdGuard ya da Pi-hole). Bu servisi kapatın ya da önce portu boşaltın.",
       "address_not_on_host": "Bu adres bu Home Assistant makinesine ait değil. Bu makinenin bir IPv4 adresini girin.",
       "bootstrap_missing": "`{file}` dosyası HA yapılandırma klasöründe bulunamadı.",
-      "bootstrap_invalid": "Dosya bulundu ama geçerli bir Cosa başlangıç dosyası değil."
+      "bootstrap_invalid": "Dosya bulundu ama geçerli bir Cosa başlangıç dosyası değil.",
+      "address_check_failed": "Bu adres denetlenemedi. Adresi ve Home Assistant ağ ayarlarını kontrol edip yeniden deneyin."
     },
     "abort": {
       "already_configured": "Bu cihaz zaten kurulu.",
@@ -312,7 +313,7 @@
     },
     "bootstrap_file_left": {
       "title": "Cosa başlangıç dosyasını ({file}) silin",
-      "description": "{file} başlangıç dosyası hâlâ Home Assistant yapılandırma klasöründe duruyor. Dosya cihaz kimliğini (kimlikler, MAC adresi, seri numarası) içerir ve yapılandırma klasörü Home Assistant yedeklerine dahil edilir. Cosa Local kendi özel kopyasını zaten saklıyor; {file} dosyasını yapılandırma klasöründen silin. Bu bildirim birkaç dakika içinde kendiliğinden kalkar."
+      "description": "{file} başlangıç dosyası hâlâ Home Assistant yapılandırma klasöründe duruyor. Dosya cihaz kimliğini (kimlikler, MAC adresi, seri numarası) içerir ve yapılandırma klasörü Home Assistant yedeklerine dahil edilir. Cosa Local kendi özel kopyasını zaten saklıyor; {file} dosyasını yapılandırma klasöründen silin. Dosyayı sildikten sonra bu bildirim en geç 5 dakika içinde kalkar."
     },
     "listen_address_unavailable": {
       "title": "Cosa Local, Home Assistant adresinde dinleyemiyor",

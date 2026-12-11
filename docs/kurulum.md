@@ -78,7 +78,7 @@ Eşleşme özeti ve TLS anahtarı `.storage/cosa_local/` altındadır ve HA yede
 | Belirti | Bakılacak yer | Çözüm |
 | --- | --- | --- |
 | Entegrasyon "yeniden denenecek" durumunda kalıyor | Günlükte 8883 bağlama hatası | 8883'ü başka bir MQTT aracısı (ör. Mosquitto eklentisinin SSL dinleyicisi) tutuyor; onu kapatın ya da başka porta alın. Kurulumdaki **Ağ ön kontrolü yap (kayıt oluşturmaz)** seçeneği portları önceden sınar. |
-| Cihaz bağlanmıyor | Tanılamada `paired`, `pairing_open` | Cihazın IP'si değiştiyse **Cihazı Home Assistant'a yönlendir (Wi-Fi kurulumu)** adımını tekrarlayın. Ünite ve HA aynı ağda olmalı. |
+| Cihaz bağlanmıyor | Tanılamada `paired`, `pairing_open` | Cihazın IP'si değiştiyse önce **Yapılandır → Yerel DNS / saat servisleri** içinde Cosa IP adresini güncelleyin, sonra **Cihazı Home Assistant'a yönlendir (Wi-Fi kurulumu)** adımını tekrarlayın. Ünite ve HA aynı ağda olmalı. |
 | Saat HA'dan gelmiyor | Tanılamada `clock_served`, `clock_error`, `dns_error` | `clock_error: true` ise 80 portu dolu; `clock_served: false` ise cihaz adı HA'ya çözmüyor (DNS kaydını denetleyin). |
 | Onarımlar'da "Cosa yerel servisi başlatılamadı" | Bildirimdeki port (DNS 53 / HTTP 80) | Portu başka bir program tutuyor (80'de çoğu zaman HA'nın kendi web arayüzü, 53'te AdGuard/Pi-hole). Portu boşaltın ya da **Yapılandır → Yerel DNS / saat servisleri** altında o servisi kapatın; yeniden yüklemede bildirim kalkar. MQTT bu sırada çalışır. |
 | Petek suyu sıcaklığı kartı görünmüyor | Dış sıcaklık varlığı | Tek bir hava durumu varlığı olmalı ya da **Yapılandır → Petek suyu sıcaklığı** altında **Dış sıcaklık kaynağı** seçilmeli. Veri 3 saatten (sensörde 12 saatten) eskiyse kart son hesabı "bayat" notuyla gösterir. |
@@ -88,7 +88,7 @@ Eşleşme özeti ve TLS anahtarı `.storage/cosa_local/` altındadır ve HA yede
 
 ## Hata bildirmek
 
-1. Tanılama dosyasını indirin: **Ayarlar → Cihazlar ve hizmetler → Cosa Local → ⋮ → Tanılamaları indir**. Cosa Local'in bu dosyaya eklediği bölüm yalnız evet/hayır alanları içerir; cihaz kimliği, IP adresi ya da seri numarası yoktur. Home Assistant dosyaya kendi sürüm bilgilerini de ekler.
+1. Tanılama dosyasını indirin: **Ayarlar → Cihazlar ve hizmetler → Cosa Local → ⋮ → Tanılamayı indir**. Cosa Local'in bu dosyaya eklediği bölüm yalnız evet/hayır alanları içerir; cihaz kimliği, IP adresi ya da seri numarası yoktur. Home Assistant dosyaya kendi sürüm bilgilerini de ekler.
 2. Gerekirse ayrıntılı günlüğü açın. `configuration.yaml` dosyasına ekleyip Home Assistant'ı yeniden başlatın:
 
    ```yaml

@@ -86,7 +86,7 @@ async def _new_host_errors(hass, host: str, services: dict) -> dict:
     try:
         status = await hass.async_add_executor_job(check_ports, host)
     except (ValueError, OSError):
-        return {}
+        return {'host': 'address_check_failed'}
     if 'address_unavailable' in status.values():
         return {'host': 'address_not_on_host'}
     if (services.get('dns') and (status.get('dns_udp') != 'available' or status.get('dns_tcp') != 'available')
@@ -125,7 +125,7 @@ class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                                         for key in ('mqtt', 'dns_udp', 'dns_tcp', 'clock', 'device_http')}
                 return await self.async_step_network_result()
             except (ValueError, KeyError, TypeError):
-                errors['base'] = 'invalid_config'
+                errors['base'] = 'invalid_address'
         return self.async_show_form(step_id='network_check',
             data_schema=vol.Schema({vol.Required('host', default=await _source_ip(self.hass)): str, vol.Optional('device'): str}), errors=errors)
 
@@ -190,11 +190,13 @@ class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             else:
                 if host != profile['host']:
                     errors.update(await _new_host_errors(self.hass, host, profile['services']))
-            if not errors:
+            if not errors and host != profile['host']:
+                # Only a new address needs a new TLS certificate.
                 try:
                     await self.hass.async_add_executor_job(store.change_host, host)
                 except (OSError, ValueError):
                     return self.async_abort(reason='reconfigure_failed')
+            if not errors:
                 return self.async_update_reload_and_abort(entry, reason='reconfigure_successful')
         default = (user_input or {}).get('host') or profile['host']
         return self.async_show_form(step_id='reconfigure', errors=errors,

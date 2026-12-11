@@ -15,5 +15,5 @@
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/trkenankement/cosa-local/issues",
   "requirements": [],
-  "version": "0.13.14"
+  "version": "0.13.15"
 }

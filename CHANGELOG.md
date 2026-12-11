@@ -2,7 +2,7 @@
 
 0.13.6 ve 0.13.13 sürümleri yayımlanmadı.
 
-## Yayımlanmamış
+## 0.13.15
 
 ### Kurulum
 
@@ -35,7 +35,8 @@
 - Eşleştirme Cosa IP adresi olmadan açılırsa, pencere içinde bağlanan ilk cihaza güvenileceği yazılır. Başlangıç dosyası içe aktarıldıktan sonra yapılandırma klasöründe kalırsa Onarımlar'da silme hatırlatması çıkar.
 - Cosa IP adresi girilmeden eklenen cihaz kaydı artık yüklenir (önceden "yeniden denenecek" durumunda kalıyordu); eşleştirme penceresi kapalı başlar ve **Yapılandır** adımından açılır.
 - Cihazın saat dilimi bilinmiyorsa artık yanlış "saat kayması" bildirimi oluşmaz.
-- IP adresi denetimi tek yerde toplandı; yalnız ev ağı adresleri (RFC 1918) kabul edilir.
+- IP adresi denetimi tek yerde toplandı; yalnız ev ağı adresleri (RFC 1918: 10.x, 172.16–31.x, 192.168.x) kabul edilir. Home Assistant'ı bu aralık dışındaki bir özel adreste (ör. 198.18.x) çalıştıran nadir kurulumlar yüklenmez; HA'ya ev ağı aralığında bir adres verip entegrasyonu yeniden ekleyin.
+- **Yeniden yapılandır** adres değişmediyse TLS sertifikasını yeniden üretmez; adres denetlenemezse kabul etmek yerine hata gösterir.
 - Tanılama dosyasına sürüm ve donanım/yazılım sürümü eklendi; kimlik, IP ya da seri numarası eklenmedi.
 - Kaldırmada istatistikler önce kaydedilir. Panelde beklenmeyen bir girdi artık bilinmeyen hata yerine anlaşılır bir hata döner.
 - Testler ve GitHub üzerinde otomatik denetimler (birim testleri, HA testleri, hassfest, HACS) eklendi.
