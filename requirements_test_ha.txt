@@ -1,0 +1,7 @@
+# Home Assistant Core tests (tests/ha). Needs Python 3.14.
+# pytest-homeassistant-custom-component pins homeassistant==2026.10.4,
+# pytest==9.0.3 and pytest-asyncio==1.4.0.
+pytest-homeassistant-custom-component==0.13.375
+# The integration depends on the frontend and panel_custom components;
+# 20260930.5 is the frontend release current when HA 2026.10.4 shipped.
+home-assistant-frontend==20260930.5

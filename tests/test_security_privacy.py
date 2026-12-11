@@ -1,6 +1,5 @@
 """Adversarial, local-only tests. Never connect to a real device or remote host."""
 import asyncio
-import json
 import random
 from types import SimpleNamespace
 import unittest

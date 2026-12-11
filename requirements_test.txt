@@ -1,0 +1,5 @@
+# Unit tests (no Home Assistant). Exact pins; update deliberately.
+pytest==9.1.1
+pytest-asyncio==1.4.0
+cryptography==50.0.1
+ruff==0.16.9
