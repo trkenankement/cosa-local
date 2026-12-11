@@ -22,11 +22,19 @@
         }
       },
       "network_check": {
-        "title": "Yerel port ön kontrolü",
-        "description": "Yalnızca HA Core içinde geçici bind denemesi. İsteğe bağlı Cosa IP: veri göndermeden tek bir TCP/80 bağlantısı açılıp kapatılır.",
+        "title": "Ağ ön kontrolü",
+        "description": "Home Assistant'ın bu adreste gereken portları açıp açamadığını kısa bir denemeyle kontrol eder; kayıt oluşturmaz. Cosa IP adresini girerseniz cihaza veri gönderilmeden tek bir TCP/80 bağlantısı açılıp kapatılır.",
         "data": {
           "host": "HA yerel IPv4 adresi",
-          "device": "Cosa yerel IPv4 (isteğe bağlı)"
+          "device": "Cosa IPv4 adresi (isteğe bağlı)"
+        }
+      },
+      "network_result": {
+        "title": "Ağ ön kontrolü sonucu",
+        "description": "- MQTT (8883/TCP): {mqtt}\n- DNS (53/UDP): {dns_udp}\n- DNS (53/TCP): {dns_tcp}\n- Saat (80/TCP): {clock}\n- Cosa cihazı (80/TCP): {device_http}\n\nMQTT portu boş olmalıdır. DNS ve saat portlarının boş olması yalnızca bu yerel servisleri açacaksanız gerekir. Cosa 80 portunu yalnızca Wi-Fi kurulum modundayken açar.",
+        "menu_options": {
+          "user": "Kuruluma devam et",
+          "network_check": "Kontrolü tekrarla"
         }
       }
     },
@@ -43,7 +51,6 @@
       "already_configured": "Bu cihaz zaten kurulu.",
       "storage_error": "Özel kayıt alanı oluşturulamadı.",
       "entry_unavailable": "Entegrasyon yüklü değil.",
-      "network_check_complete": "MQTT 8883/TCP: {mqtt}; DNS 53/UDP: {dns_udp}; DNS 53/TCP: {dns_tcp}; saat 80/TCP: {clock}. available=boş; in_use=kullanımda; denied=izin yok; address_unavailable=adres yok. Cosa TCP/80: {device_http} (tcp_open/refused/unreachable/timeout/not_tested). Cosa 80 portunu yalnızca Wi-Fi kurulum modunda açar.",
       "already_in_progress": "Bu cihazın kurulumu zaten sürüyor."
     }
   },
@@ -51,7 +58,7 @@
     "step": {
       "init": {
         "title": "Cosa Local",
-        "description": "Bağlantı: {connection} (live = kontrol edilebilir, connected = giriş yaptı, pairing = ilk giriş bekleniyor, waiting = cihaz yok).",
+        "description": "Bağlantı: {connection}.",
         "menu_options": {
           "native": "Cihazı Home Assistant'a yönlendir (Wi-Fi kurulumu)",
           "pair": "Cihaz girişini yeniden eşleştir",
@@ -67,12 +74,12 @@
           "ssid": "Wi-Fi adı (2,4 GHz)",
           "password": "Wi-Fi şifresi",
           "bssid": "Router 2,4 GHz BSSID (aa:bb:cc:dd:ee:ff)",
-          "confirm": "Cihaz kurulum modunda yanıp sönüyor; sunucu adresini HA olarak değiştir"
+          "confirm": "Cihaz kurulum modunda yanıp sönüyor; sunucu adresi HA olarak değiştirilsin"
         }
       },
       "pair": {
         "title": "Yeniden eşleştir",
-        "description": "Kayıtlı cihaz giriş özetini unut ve bu cihazın (aynı endpoint kimliği) 10 dakika içindeki bir sonraki girişini kabul et.",
+        "description": "Kayıtlı cihaz giriş özeti unutulur ve bu cihazın (aynı endpoint kimliği) 10 dakika içindeki bir sonraki girişi kabul edilir.",
         "data": {
           "confirm": "Yeniden eşleştir"
         }
@@ -104,23 +111,23 @@
       },
       "flow": {
         "title": "Petek suyu sıcaklığı",
-        "description": "Isıtma eğrisine göre petek suyu sıcaklığı hesaplanır. Çıkış varlığı seçilmezse yalnızca öneri gösterilir, kombiye hiçbir şey yazılmaz.",
+        "description": "Isıtma eğrisine göre petek suyu sıcaklığı (kalorifer suyu, kombiden peteklere giden suyun sıcaklığı) hesaplanır. Çıkış varlığı seçilmezse yalnızca öneri gösterilir, kombiye hiçbir şey yazılmaz.",
         "data": {
           "flow_method": "Isıtma eğrisi",
           "flow_emitter": "Isıtıcı tipi",
           "flow_design_outdoor": "Tasarım dış sıcaklığı (°C)",
-          "flow_design_flow": "Tasarım koşulunda petek (gidiş) suyu (°C)",
-          "flow_design_return": "Tasarım koşulunda dönüş suyu (°C)",
+          "flow_design_flow": "Tasarım koşulunda petek suyu sıcaklığı (gidiş, °C)",
+          "flow_design_return": "Tasarım koşulunda dönüş suyu sıcaklığı (°C)",
           "flow_slope": "Eğim (Viessmann, doğrusal, SAT)",
           "flow_level": "Eğri kaydırma (K)",
-          "flow_min_flow": "En düşük petek suyu (°C) – röleli kombide 38 önerilir",
-          "flow_max_flow": "En yüksek petek suyu (°C)",
+          "flow_min_flow": "En düşük petek suyu sıcaklığı (°C) – röleli kombide 38 önerilir",
+          "flow_max_flow": "En yüksek petek suyu sıcaklığı (°C)",
           "flow_room_gain": "Oda düzeltmesi (her 1 °C fark için K)",
           "flow_gains": "İç ısı kazancı: güneş, insan, cihaz (K)",
           "flow_learn": "Oda konforu ve ısı talebine göre eğriyi kendisi ayarlasın",
           "outdoor_entity": "Dış sıcaklık kaynağı",
           "flow_modulation_entity": "Kombi modülasyon yüzdesi (isteğe bağlı)",
-          "flow_output_entity": "Kombiye otomatik yazılacak su sıcaklığı varlığı (OpenTherm vb., isteğe bağlı)"
+          "flow_output_entity": "Kombiye otomatik yazılacak petek suyu sıcaklığı varlığı (OpenTherm vb., isteğe bağlı)"
         }
       }
     },
@@ -165,13 +172,13 @@
       "power_source": {
         "name": "Güç kaynağı",
         "state": {
-          "battery": "Pil",
-          "adapter": "Adaptör",
-          "plugged": "Takılı",
-          "unplugged": "Takılı değil",
-          "mains": "Şebeke",
-          "charging": "Şarj oluyor",
-          "discharging": "Pilden"
+          "battery": "Pille çalışıyor",
+          "adapter": "Adaptöre bağlı",
+          "plugged": "Adaptöre bağlı",
+          "unplugged": "Adaptöre bağlı değil",
+          "mains": "Adaptöre bağlı",
+          "charging": "Adaptöre bağlı",
+          "discharging": "Pille çalışıyor"
         }
       },
       "mode": {
@@ -191,7 +198,7 @@
         "name": "Cihaz saat farkı"
       },
       "flow_temperature": {
-        "name": "Önerilen petek suyu"
+        "name": "Önerilen petek suyu sıcaklığı"
       }
     },
     "binary_sensor": {
@@ -216,19 +223,19 @@
     },
     "number": {
       "profile_home": {
-        "name": "Evde sıcaklığı"
+        "name": "Evde profili sıcaklığı"
       },
       "profile_sleep": {
-        "name": "Uyku sıcaklığı"
+        "name": "Uyku profili sıcaklığı"
       },
       "profile_away": {
         "name": "Dışarıda profili sıcaklığı"
       },
       "profile_custom": {
-        "name": "Özel sıcaklık"
+        "name": "Özel profil sıcaklığı"
       },
       "boiler_flow_setpoint": {
-        "name": "Kombide ayarlı petek suyu"
+        "name": "Kombide ayarlı petek suyu sıcaklığı"
       }
     },
     "select": {
@@ -236,7 +243,7 @@
         "name": "Havalandırma süresi (dk)"
       },
       "boiler_mode": {
-        "name": "Petek suyu ayarı",
+        "name": "Petek suyu sıcaklığı ayarı",
         "state": {
           "follow": "Öneriyi izle",
           "fixed": "Sabit tut"
@@ -245,7 +252,7 @@
     },
     "switch": {
       "window_detection": {
-        "name": "Otomatik pencere algılama"
+        "name": "Açık pencere algılama"
       }
     },
     "button": {

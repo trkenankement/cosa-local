@@ -35,6 +35,33 @@ def _read_bootstrap(config_dir: str, name: str) -> dict:
     return import_bootstrap(raw)
 
 
+# Words for result codes, mapped before they fill a translation placeholder:
+# placeholders are shown verbatim, so raw codes would reach the user.
+_WORDS = {
+    'tr': {'available': 'boş ✓', 'in_use': 'kullanımda', 'denied': 'izin yok',
+           'address_unavailable': 'adres yok', 'error': 'hata',
+           'tcp_open': 'açık ✓', 'refused': 'reddetti', 'unreachable': 'ulaşılamıyor',
+           'timeout': 'yanıt yok', 'not_tested': 'denenmedi',
+           'live': 'Kontrol edilebilir', 'connected': 'Giriş yaptı',
+           'pairing': 'İlk giriş bekleniyor', 'waiting': 'Cihaz yok',
+           'approved': 'Başlangıç onaylandı', 'authenticated': 'Giriş yaptı'},
+    'en': {'available': 'free ✓', 'in_use': 'in use', 'denied': 'not permitted',
+           'address_unavailable': 'address not available', 'error': 'error',
+           'tcp_open': 'open ✓', 'refused': 'refused', 'unreachable': 'unreachable',
+           'timeout': 'no answer', 'not_tested': 'not tested',
+           'live': 'Controllable', 'connected': 'Logged in',
+           'pairing': 'Waiting for first login', 'waiting': 'No device',
+           'approved': 'Startup approved', 'authenticated': 'Logged in'},
+}
+
+
+def _word(hass, code: str) -> str:
+    """Display word for a status code in HA's language (Turkish or English)."""
+    language = str(getattr(hass.config, 'language', '') or '').lower()
+    words = _WORDS['tr' if language.startswith('tr') else 'en']
+    return words.get(code, words['error'])
+
+
 def _bootstrap_error(err: Exception) -> str:
     """Form error key for a start file that could not be imported.
 
@@ -97,11 +124,18 @@ class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             try:
                 status = await self.hass.async_add_executor_job(check_ports, user_input['host'], user_input.get('device') or None)
                 status.setdefault('device_http', 'not_tested')
-                return self.async_abort(reason='network_check_complete', description_placeholders=status)
+                self._network_result = {key: _word(self.hass, status.get(key, 'error'))
+                                        for key in ('mqtt', 'dns_udp', 'dns_tcp', 'clock', 'device_http')}
+                return await self.async_step_network_result()
             except (ValueError, KeyError, TypeError):
                 errors['base'] = 'invalid_config'
         return self.async_show_form(step_id='network_check',
             data_schema=vol.Schema({vol.Required('host', default=await _source_ip(self.hass)): str, vol.Optional('device'): str}), errors=errors)
+
+    async def async_step_network_result(self, user_input=None):
+        """Results in words; the user can go on with the setup or check again."""
+        return self.async_show_menu(step_id='network_result', menu_options=['user', 'network_check'],
+                                    description_placeholders=getattr(self, '_network_result', None) or {})
 
     async def async_step_device(self, user_input=None):
         errors = {}
@@ -193,7 +227,7 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
         runtime = entry.runtime_data
         if getattr(runtime, 'auto', None) is not None:
             return self.async_show_menu(step_id='init', menu_options=['native', 'pair', 'services', 'control', 'flow'],
-                                        description_placeholders={'connection': self._connection(runtime)})
+                                        description_placeholders={'connection': _word(self.hass, self._connection(runtime))})
         return await self.async_step_legacy(user_input)
 
     @staticmethod
@@ -370,4 +404,4 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
         connection = ('live' if status.get('live_ready') else
                       'approved' if status.get('startup_approved') else
                       'authenticated' if status.get('discovery_peer_recent') else 'waiting')
-        return self.async_show_form(step_id='legacy', data_schema=vol.Schema({vol.Required('action', default=actions[0]): vol.In(actions), vol.Required('confirm', default=False): bool}), errors=errors, description_placeholders={'connection': connection})
+        return self.async_show_form(step_id='legacy', data_schema=vol.Schema({vol.Required('action', default=actions[0]): vol.In(actions), vol.Required('confirm', default=False): bool}), errors=errors, description_placeholders={'connection': _word(self.hass, connection)})
