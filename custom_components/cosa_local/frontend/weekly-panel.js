@@ -9,8 +9,11 @@ const TEXT = {
     simulation:'Simülasyon — gerçek cihaz bağlı değil', device:'Yerel cihaz', refresh:'Cihazdan oku',
     loading:'Program okunuyor…', saving:'Değişiklikler doğrulanıyor…', empty:'Cosa Local entegrasyonu eklenmemiş.',
     denied:'Bu panel yalnızca HA yöneticileri için kullanılabilir.', unavailable:'Güncel cihaz durumu alınamadı.',
-    manual_required:'Havalandırma sürerken program düzenlenemez.',
-    pending:'Önceki yazma işlemi belirsiz. Entegrasyon seçeneklerinden güncel durumu incele ve onayla.',
+    manual_required:'Program şu anda düzenlenemez.',
+    lock_ventilation:'Havalandırma sürerken program düzenlenemez.',
+    lock_window:'Açık pencere algılandı; program pencere kapanınca düzenlenebilir.',
+    lock_mode:'Program yalnız Manuel ve Haftalık program modlarında düzenlenebilir.',
+    pending:'Son ayar henüz doğrulanmadı. Termostat onaylayınca düzenleme açılır; Cihazdan oku ile yenileyebilirsiniz.',
     unknown_code:'Bilinmeyen program kodu var. Orijinal program korunuyor; yazma kapalı.',
     edit:'Zaman aralığı düzenle', day:'Gün', start:'Başlangıç', end:'Bitiş', profile:'Profil', save:'Aralığı uygula',
     last:'Son okuma', invalid:'Bitiş, başlangıçtan sonra olmalı.', confirm:'Bu zaman aralığını cihaza uygula?',
@@ -24,8 +27,11 @@ const TEXT = {
     simulation:'Simulation — no physical device connected',device:'Local device',refresh:'Read device',
     loading:'Reading program…',saving:'Confirming changes…',empty:'No Cosa Local integration is loaded.',
     denied:'This panel is available to HA administrators only.',unavailable:'Fresh device state is unavailable.',
-    manual_required:'The program cannot be edited while ventilation is active.',
-    pending:'Previous write is uncertain. Review and reconcile in integration options.',
+    manual_required:'The program cannot be edited right now.',
+    lock_ventilation:'The program cannot be edited while ventilation is active.',
+    lock_window:'Open window detected; the program can be edited once the window is closed.',
+    lock_mode:'The program can only be edited in Manual and Weekly program modes.',
+    pending:'The last setting is not confirmed yet. Editing unlocks once the thermostat confirms; you can refresh with Read device.',
     unknown_code:'Unknown schedule code. Original schedule retained; editing disabled.',
     edit:'Edit time range',day:'Day',start:'Start',end:'End',profile:'Profile',save:'Apply range',
     last:'Last read',invalid:'End must follow start.',confirm:'Apply this time range to the device?',
@@ -256,6 +262,11 @@ class CosaLocalPanel extends HTMLElement {
   // Negative numbers use the typographic minus (U+2212), like the K differences.
   format(value,unit='',digits=1){return typeof value==='number'&&Number.isFinite(value)?`${value.toLocaleString(this._hass?.language||'en',{minimumFractionDigits:digits,maximumFractionDigits:digits}).replace(/^-/,'\u2212')}${unit?' '+unit:''}`:'—';}
   mode(v){return Object.hasOwn(this.t,v.mode)?this.t[v.mode]:this.t.unknown;}
+  // Read-only program: the specific cause when the server names one, else the legacy reason.
+  lockText(v){const t=this.t,lock=v?.lock_reason;
+    if(lock==='pending')return t.pending;
+    if(['ventilation','window','mode'].includes(lock))return t['lock_'+lock];
+    return Object.hasOwn(t,v?.reason)?t[v.reason]:t.unavailable;}
   // Child lock is read-only: the receiver ignores remote writes, so point to the thermostat menu.
   lockValue(make,locked){const tr=this.tr,box=make('div',null,'lockValue');box.append(make('span',locked===true?(tr?'Kilitli':'Locked'):locked===false?(tr?'Kilitli değil':'Not locked'):(tr?'Cihaz bildirmedi':'Not reported')),make('span',tr?'Termostatta P04 menüsünden':'On the thermostat, menu P04','lockHint'));return box;}
   statusValue(value){return value===true?this.d.on:value===false?this.d.off:'—';}
@@ -646,7 +657,7 @@ class CosaLocalPanel extends HTMLElement {
     const save=make('div',null,'draftActions saveBar');save.append(make('span',t.pendingChanges+': '+this.draftCount(),'small'));const discard=make('button',tr?'Vazgeç':'Discard');discard.id='draft-discard';discard.disabled=this._busy||!this.draftDirty();discard.addEventListener('click',()=>{if(window.confirm(tr?'Taslak silinsin mi?':'Discard draft?')){this.resetDraft();this.syncDraft();this.render();}});save.append(discard);
     const commit=make('button',tr?'Kaydet':'Save','primary');commit.id='draft-save';commit.disabled=!editable||!this.draftDirty()||this._draftRev!==v.revision;commit.addEventListener('click',()=>void this.saveDraft());save.append(commit);section.append(save);
     if(this.draftDirty()&&this._draftRev!==v.revision){section.append(make('p',tr?'Cihaz durumu değişti; kaydetmeden önce taslağı gözden geçir.':'Device state changed; review draft before saving.','notice'));const b=make('button',tr?'Güncel programla karşılaştır':'Review against current program');b.disabled=!editable;b.addEventListener('click',()=>this.reviewDraft());section.append(b);}
-    if(!(valid&&v.editable===true))section.append(make('p',Object.hasOwn(t,v.reason)?t[v.reason]:t.unavailable,'notice'));
+    if(!(valid&&v.editable===true))section.append(make('p',this.lockText(v),'notice'));
     section.append(make('p',tr?'Her kare 15 dakika. Değişiklikler Kaydet’e basınca cihaza gider.':'Each cell is 15 minutes. Changes reach the device when you press Save.','programFoot'));main.append(make('p',t.last+': '+this.formatReadTime()+' · '+t.mode+': '+this.mode(v),'programMeta'));this.updateDraftSelection();
     const writable=valid&&v.editable===true;  // busy only disables, it does not change the layout
     if(!writable){for(const b of paint.querySelectorAll('button'))b.disabled=true;this.renderTemplates(main,make,false);return;}
