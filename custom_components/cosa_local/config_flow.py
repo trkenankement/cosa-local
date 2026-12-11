@@ -165,7 +165,12 @@ class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         data = {'kind': kind, 'storage': token}
         if profile is not None:
             data['profile'] = profile
-        return self.async_create_entry(title='Cosa Local (Simulation)' if kind == DEMO else 'Cosa Local', data=data)
+        return self.async_create_entry(title=self._simulation_title() if kind == DEMO else 'Cosa Local', data=data)
+
+    def _simulation_title(self) -> str:
+        """Entry title in HA's language (Turkish or English)."""
+        language = str(getattr(self.hass.config, 'language', '') or '').lower()
+        return 'Cosa Local (Simülasyon)' if language.startswith('tr') else 'Cosa Local (Simulation)'
 
     @staticmethod
     @callback
