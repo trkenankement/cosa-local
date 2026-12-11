@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-from math import isfinite
 from zoneinfo import ZoneInfo
 
 TOLERANCES = (0.3, 0.5, 0.7, 1.0)
@@ -17,7 +16,7 @@ SAMPLE_SECONDS = 60
 
 
 def numeric(value, low, high):
-    return type(value) in (int, float) and isfinite(value) and low <= value <= high
+    return type(value) in (int, float) and low <= value <= high
 
 
 def _zone(zone):
@@ -42,7 +41,7 @@ class LocalStatistics:
             for key, row in stored['hours'].items():
                 if version == 1 and isinstance(row, list) and len(row) == SIZE_V1:
                     row = row + [0.0, 0.0]   # no outdoor record before version 2
-                if not isinstance(key, str) or not key.isdigit() or len(key) > 12:
+                if not isinstance(key, str) or len(key) > 12 or not key.isascii() or not key.isdecimal():
                     continue
                 hour = int(key)
                 if (hour % 3600 or not now - RETENTION <= hour <= now

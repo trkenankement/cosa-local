@@ -2,6 +2,10 @@
 
 0.13.6 ve 0.13.13 sürümleri yayımlanmadı.
 
+## 0.13.16
+
+- Home Assistant yeniden başlatıldığında geçersiz bir saat anahtarı veya sınır dışı bir sayısal değer içeren istatistik satırı atlanır. Diğer saatlerin ısıtma geçmişi yüklenmeye devam eder.
+
 ## 0.13.15
 
 ### Kurulum

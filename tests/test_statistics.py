@@ -31,6 +31,17 @@ class StatisticsTests(unittest.TestCase):
         self.assertIsNone(r['heat'])
         self.assertIsNone(r['comfort'])
 
+    def test_malformed_hour_does_not_hide_valid_history(self):
+        self.stats.observe(self.t, self.on)
+        self.stats.observe(self.t + 60, self.on)
+        stored = self.stats.data()
+        row = stored['hours'][str(self.t)]
+        for key, values in [('²', row), (str(self.t - 3600), [10**400, *row[1:]])]:
+            with self.subTest(key=key):
+                mixed = {**stored, 'hours': {key: values, **stored['hours']}}
+                restored = LocalStatistics(mixed, now=self.t + 60)
+                self.assertEqual(restored.data(), stored)
+
     def test_gap_and_restart_do_not_bridge(self):
         s = self.stats
         s.observe(self.t, self.on)
