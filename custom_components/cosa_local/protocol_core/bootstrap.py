@@ -19,6 +19,7 @@ import re
 from typing import Any, Mapping
 
 from . import mqtt_wire as w
+from .credential_keys import has_credential_key
 from . import protocol as p
 
 BOOTSTRAP_FORMAT = 'cosa-local-v11-bootstrap-v1'
@@ -26,8 +27,6 @@ MAX_TEMPLATE = 64 * 1024
 STATE_ROOM = 4096  # bytes kept free for the replayed device state
 _ID = re.compile(r'[0-9a-f]{24}')
 _MAC = re.compile(r'[0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5}')
-_SECRET_WORDS = ('password', 'passwd', 'secret', 'credential', 'authtoken', 'accesstoken',
-                 'refreshtoken', 'privatekey', 'apikey', 'wifipassphrase')
 
 
 class TemplateError(ValueError):
@@ -39,17 +38,8 @@ def _encode(obj: Any) -> bytes:
 
 
 def _no_secrets(value: Any) -> None:
-    todo = [value]
-    while todo:
-        item = todo.pop()
-        if isinstance(item, dict):
-            for key, val in item.items():
-                norm = re.sub(r'[^a-z0-9]', '', str(key).lower())
-                if norm in {'token', 'authorization', 'auth', 'pin', 'psk'} or any(w in norm for w in _SECRET_WORDS):
-                    raise TemplateError('credential-like field in startup template')
-                todo.append(val)
-        elif isinstance(item, list):
-            todo.extend(item)
+    if has_credential_key(value):
+        raise TemplateError('credential-like field in startup template')
 
 
 def _payload(messages: Mapping[str, Any], name: str, required: bool = True) -> tuple[str, dict] | None:

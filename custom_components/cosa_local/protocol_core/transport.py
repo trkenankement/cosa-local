@@ -28,6 +28,7 @@ from typing import Any
 
 from . import mqtt_wire as w
 from . import protocol as p
+from .credential_keys import has_credential_key
 from .runtime import Controller, LiveState, PendingStore, Unavailable
 
 _LOGGER = logging.getLogger(__name__)
@@ -119,15 +120,6 @@ def _node_fields(node: Any) -> tuple[str,...]:
     return tuple(node[k].lower() if k=='macAddress' else node[k] for k in _NODE_KEYS)
 
 
-def _credential_key(key: str) -> bool:
-    # Normalize separators/case to catch e.g. auth_token and private-key.
-    # This is a denylist, not a proof that an imported config has no secrets.
-    normalized = re.sub(r'[^a-z0-9]', '', key.lower())
-    return (normalized in {'token', 'authorization', 'auth', 'pin', 'psk'}
-            or any(word in normalized for word in ('password', 'passwd', 'secret',
-                'credential', 'authtoken', 'accesstoken', 'refreshtoken', 'privatekey', 'apikey', 'wifipassphrase')))
-
-
 @dataclass(frozen=True, repr=False)
 class StartupPlan:
     """Private operator-reviewed config + nodeSetup, never a public payload API."""
@@ -148,15 +140,8 @@ class StartupPlan:
         _node_fields(node)
         # Reject credential-like keys in the imported startup material; location
         # and existing device settings may be required by firmware, never log them.
-        todo=[c,n]
-        while todo:
-            value=todo.pop()
-            if isinstance(value,dict):
-                if any(_credential_key(k) for k in value):
-                    raise ValueError('credential field in startup material')
-                todo.extend(value.values())
-            elif isinstance(value,list):
-                todo.extend(value)
+        if has_credential_key([c,n]):
+            raise ValueError('credential field in startup material')
 
     def matches_request(self, request: Any) -> bool:
         try:

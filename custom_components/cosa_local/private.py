@@ -4,12 +4,12 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import re
-import stat
 import uuid
 from dataclasses import dataclass, field
 
 from .protocol_core import mqtt_wire as wire
 from .protocol_core import protocol as p
+from .protocol_core.private_files import open_private_dir, open_private_file, read_private_file
 from .protocol_core.transport import LocalMQTT, PeerAuth, StartupPlan, server_context
 
 
@@ -17,26 +17,16 @@ class EnrollmentError(ValueError):
     """Generic error, safe to present without private file contents."""
 
 
-def _directory(path: Path) -> int:
-    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    try:
-        info = os.fstat(fd)
-        if info.st_uid != os.getuid() or info.st_mode & 0o077:
-            raise EnrollmentError('Private directory must be owned by HA and mode 0700')
-        return fd
-    except BaseException:
-        os.close(fd)
-        raise
+def _directory(path: Path, *, dir_fd: int | None = None,
+               message: str = 'Private directory must be owned by HA and mode 0700') -> int:
+    return open_private_dir(path, dir_fd=dir_fd, error=EnrollmentError, message=message)
 
 
 def _read_private(dfd: int, name: str, limit: int) -> bytes:
-    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dfd)
-    with os.fdopen(fd, 'rb') as file:
-        info = os.fstat(file.fileno())
-        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077 or info.st_nlink != 1:
-            raise EnrollmentError('Private file must be owned by HA and mode 0600')
-        raw = file.read(limit + 1)
-    if not raw or len(raw) > limit:
+    raw = read_private_file(dfd, name, limit=limit, error=EnrollmentError,
+                            message='Private file must be owned by HA and mode 0600',
+                            size_message='Private file size invalid')
+    if not raw:
         raise EnrollmentError('Private file size invalid')
     return raw
 
@@ -73,13 +63,7 @@ def entry_directory(config: str, token: str) -> Path:
     fd = _directory(root)
     try:
         name = _token(token)
-        child = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
-        try:
-            info = os.fstat(child)
-            if info.st_uid != os.getuid() or info.st_mode & 0o077:
-                raise EnrollmentError('Entry directory is not private')
-        finally:
-            os.close(child)
+        os.close(_directory(name, dir_fd=fd, message='Entry directory is not private'))
         return root / name
     finally:
         os.close(fd)
@@ -125,10 +109,7 @@ def load_enrollment(config: str, profile: str) -> Enrollment:
     dfd = None
     try:
         name = _name(profile)
-        dfd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=root)
-        info = os.fstat(dfd)
-        if info.st_uid != os.getuid() or info.st_mode & 0o077:
-            raise EnrollmentError('Private profile directory required')
+        dfd = _directory(name, dir_fd=root, message='Private profile directory required')
         obj = wire.decode_json(_read_private(dfd, 'enrollment.json', wire.MAX_PACKET))
         required = {'version', 'host', 'port', 'identity', 'client_id'}
         allowed = required | {'credential_digest_sha256', 'client_cert_sha256'}
@@ -160,10 +141,10 @@ def load_enrollment(config: str, profile: str) -> Enrollment:
         files = []
         try:
             for filename in ('server.pem', 'server.key') + (('client_ca.pem',) if auth.certificate_sha256 else ()):
-                fd = os.open(filename, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dfd)
+                fd = open_private_file(dfd, filename, limit=65536, error=EnrollmentError,
+                                       message='Invalid private TLS file', size_message='Invalid private TLS file')
                 files.append(fd)
-                st = os.fstat(fd)
-                if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o077 or st.st_nlink != 1 or not 0 < st.st_size <= 65536:
+                if os.fstat(fd).st_size == 0:
                     raise EnrollmentError('Invalid private TLS file')
             paths = [f'/proc/self/fd/{fd}' for fd in files]
             context = server_context(paths[0], paths[1], client_ca=paths[2] if len(paths) == 3 else None)
