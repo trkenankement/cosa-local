@@ -7,6 +7,15 @@
 - Resmi uygulamadaki modu, profil sıcaklıklarını ve haftalık programı not edin.
 - Isıtmanın kısa süre durması sorun olmayacak bir zaman seçin.
 
+## Cihazsız denemek (simülasyon)
+
+Başlangıç dosyanız ya da cihazınız yoksa entegrasyonu ve paneli simülasyonla deneyebilirsiniz.
+
+1. **Ayarlar → Cihazlar ve hizmetler → Entegrasyon ekle → Cosa Local** yolunu açın.
+2. **Önce simülasyonla dene (cihaz gerekmez)** seçeneğini seçin.
+
+"Cosa Local (Simülasyon)" adlı bir kayıt oluşur. Panelin başında uyarı renginde **Simülasyon** etiketi görünür. Simülasyonda gerçek cihaz yoktur; yaptığınız değişiklikler kombiye gitmez ve istatistikler gerçek değildir. İşiniz bitince kaydı **Ayarlar → Cihazlar ve hizmetler → Cosa Local → ⋮ → Sil** ile silin.
+
 ## Başlangıç dosyası
 
 Cihaz her bağlandığında sunucudan birkaç mesaj bekler. Cosa Local bunları `cosa_bootstrap.json` adlı, cihazınıza özel bir dosyadan üretir.
@@ -38,7 +47,7 @@ Depoda bu dosyayı üreten bir araç yoktur. Başkasının dosyası sizin cihaz�
 ## Cihazı yönlendirmek
 
 1. Kombi kontrol ünitesinin Wi-Fi tuşunu, ışık sarı yanıp sönene kadar 5 saniye basılı tutun.
-2. **Cosa Local → Yapılandır → Cihazı Home Assistant'a yönlendir** adımını açın.
+2. **Cosa Local → Yapılandır → Cihazı Home Assistant'a yönlendir (Wi-Fi kurulumu)** adımını açın.
 3. 2,4 GHz Wi-Fi adını, parolasını ve modemin 2,4 GHz BSSID'sini girin. Parola saklanmaz. ESPTouch parolayı şifrelemeden, yayın paketlerinin boylarıyla iletir; kurulum sırasında havayı dinleyen biri parolayı çözebilir. Kurulumu güvendiğiniz bir ortamda yapın, gerekirse sonra Wi-Fi parolasını değiştirin.
 
 Home Assistant kabloyla bağlıysa Wi-Fi bilgisi cihaza ulaşmayabilir. Bu durumda aynı Wi-Fi'daki bir bilgisayardan yardımcı aracı çalıştırın:
@@ -62,19 +71,40 @@ HACS'ten güncelleyip Home Assistant'ı yeniden başlatın. Entegrasyon girişin
 
 ## Yedekleme ve geri yükleme
 
-Eşleşme özeti ve TLS anahtarı `.storage/cosa_local/` altındadır ve HA yedeğine girer. Yedeği **şifreli** alın (HA'nın varsayılanı) ve şifresiz kopyaları paylaşmayın. Yedeği IP adresi farklı bir makineye geri yüklerseniz cihaz eski adrese bağlanmaya çalışır: **Yapılandır → Cihazı yönlendir** adımını yeni IP ile tekrarlayın.
+Eşleşme özeti ve TLS anahtarı `.storage/cosa_local/` altındadır ve HA yedeğine girer. Yedeği **şifreli** alın (HA'nın varsayılanı) ve şifresiz kopyaları paylaşmayın. Yedeği IP adresi farklı bir makineye geri yüklerseniz cihaz eski adrese bağlanmaya çalışır: **Yapılandır → Cihazı Home Assistant'a yönlendir (Wi-Fi kurulumu)** adımını yeni IP ile tekrarlayın.
 
 ## Sorun giderme
 
 | Belirti | Bakılacak yer | Çözüm |
 | --- | --- | --- |
 | Entegrasyon "yeniden denenecek" durumunda kalıyor | Günlükte 8883 bağlama hatası | 8883'ü başka bir MQTT aracısı (ör. Mosquitto eklentisinin SSL dinleyicisi) tutuyor; onu kapatın ya da başka porta alın. Kurulumdaki **Ağ ön kontrolü yap (kayıt oluşturmaz)** seçeneği portları önceden sınar. |
-| Cihaz bağlanmıyor | Tanılamada `paired`, `pairing_open` | Cihazın IP'si değiştiyse **Cihazı yönlendir** adımını tekrarlayın. Ünite ve HA aynı ağda olmalı. |
+| Cihaz bağlanmıyor | Tanılamada `paired`, `pairing_open` | Cihazın IP'si değiştiyse **Cihazı Home Assistant'a yönlendir (Wi-Fi kurulumu)** adımını tekrarlayın. Ünite ve HA aynı ağda olmalı. |
 | Saat HA'dan gelmiyor | Tanılamada `clock_served`, `clock_error`, `dns_error` | `clock_error: true` ise 80 portu dolu; `clock_served: false` ise cihaz adı HA'ya çözmüyor (DNS kaydını denetleyin). |
-| Onarımlar'da "Cosa yerel servisi başlatılamadı" | Bildirimdeki port (DNS 53 / HTTP 80) | Portu başka bir program tutuyor (80'de çoğu zaman HA'nın kendi web arayüzü, 53'te AdGuard/Pi-hole). Portu boşaltın ya da Yapılandır → Yerel servisler'den o servisi kapatın; yeniden yüklemede bildirim kalkar. MQTT bu sırada çalışır. |
-| Petek suyu kartı görünmüyor | Dış sıcaklık varlığı | Tek bir hava durumu varlığı olmalı ya da Yapılandır'da dış sıcaklık varlığı seçilmeli. Veri 3 saatten (sensörde 12 saatten) eskiyse kart son hesabı "bayat" notuyla gösterir. |
-| Günlükte "device login refused" | Başka bir cihaz ya da eski giriş | Yeniden eşleme penceresi biterse eski eşleşme otomatik geri gelir; gerekirse **Yeniden eşle** ile 10 dakikalık pencere açın. |
+| Onarımlar'da "Cosa yerel servisi başlatılamadı" | Bildirimdeki port (DNS 53 / HTTP 80) | Portu başka bir program tutuyor (80'de çoğu zaman HA'nın kendi web arayüzü, 53'te AdGuard/Pi-hole). Portu boşaltın ya da **Yapılandır → Yerel DNS / saat servisleri** altında o servisi kapatın; yeniden yüklemede bildirim kalkar. MQTT bu sırada çalışır. |
+| Petek suyu sıcaklığı kartı görünmüyor | Dış sıcaklık varlığı | Tek bir hava durumu varlığı olmalı ya da **Yapılandır → Petek suyu sıcaklığı** altında **Dış sıcaklık kaynağı** seçilmeli. Veri 3 saatten (sensörde 12 saatten) eskiyse kart son hesabı "bayat" notuyla gösterir. |
+| Günlükte "device login refused" | Başka bir cihaz ya da eski giriş | Yeniden eşleme penceresi biterse eski eşleşme otomatik geri gelir; gerekirse **Yapılandır → Cihaz girişini yeniden eşleştir** ile 10 dakikalık pencere açın. |
+| **Yazma incelemesi gerekli** sensörü açık, panelde "Son ayar doğrulanmadı" | **Bağlantı** sensörü, termostatın ekranı | Son ayar termostattan onay almadı; Cosa Local kendiliğinden tekrar denemez. Cihazdan yeni bir durum bildirimi ya da yeni bağlantı gelince kapanır; panelde **Cihazdan oku** ile yenileyin. Önce termostatın ekranında ayarın uygulanıp uygulanmadığına bakın. Uzun sürerse bağlantıyı ve termostatın pilini kontrol edin. |
+| Onarımlar'da "Cosa cihaz saati … sn kaymış" | **Cihaz saat farkı** sensörü | Cihaz saati HA saatinden 5 dakikadan fazla farklı; haftalık program yanlış saatte geçer. Termostatın saatini düzeltin ya da termostatı ve kontrol ünitesini yeniden başlatın. Fark düzelince bildirim kendiliğinden kalkar. Kalıcı çözüm için [saat seçeneklerine](tamamen-yerel.md#saat) bakın. |
+
+## Hata bildirmek
+
+1. Tanılama dosyasını indirin: **Ayarlar → Cihazlar ve hizmetler → Cosa Local → ⋮ → Tanılamaları indir**. Cosa Local'in bu dosyaya eklediği bölüm yalnız evet/hayır alanları içerir; cihaz kimliği, IP adresi ya da seri numarası yoktur. Home Assistant dosyaya kendi sürüm bilgilerini de ekler.
+2. Gerekirse ayrıntılı günlüğü açın. `configuration.yaml` dosyasına ekleyip Home Assistant'ı yeniden başlatın:
+
+   ```yaml
+   logger:
+     default: warning
+     logs:
+       custom_components.cosa_local: debug
+   ```
+
+   Sorunu yeniden oluşturun, sonra **Ayarlar → Sistem → Günlükler** ekranından ilgili satırları alın. İş bitince bu ayarı kaldırın.
+3. [Yeni bir issue](https://github.com/trkenankement/cosa-local/issues/new/choose) açın: cihaz modeli, cihaz yazılımı sürümü, Home Assistant sürümü, Cosa Local sürümü ve tanılama dosyası. Paylaşmadan önce günlükteki seri numarası, MAC adresi, kimlik ve Wi-Fi bilgilerini silin.
 
 ## Resmi uygulamaya dönmek
 
-Cihazı resmi Cosa uygulamasıyla yeniden kurarsanız sunucu adresi eski haline döner. Modemdeki internet engelini de kaldırın.
+1. **Cosa Local → Yapılandır → Yerel DNS / saat servisleri** altında yerel DNS ve saat servislerini kapatın.
+2. AdGuard Home, Pi-hole ya da modeminizde `time.nuvia.com.tr` ve `kiwi-iot.cosa.com.tr` için eklediğiniz kayıtları silin. DHCP'de DNS sunucusunu Home Assistant yaptıysanız eski haline getirin.
+3. Modemde cihaz için koyduğunuz internet engelini kaldırın; IPv6 için ayrı bir kural eklediyseniz onu da.
+4. Cihazı Wi-Fi kurulum moduna alın (Wi-Fi tuşuna ışık sarı yanıp sönene kadar 5 saniye basın) ve resmi Cosa uygulamasıyla yeniden kurun. Sunucu adresi eski haline döner.
+5. Cihazın resmi uygulamada çevrimiçi göründüğünü doğrulayın, sonra entegrasyonu **Ayarlar → Cihazlar ve hizmetler → Cosa Local → ⋮ → Sil** ile silin.

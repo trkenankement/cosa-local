@@ -1,5 +1,34 @@
 # Sürüm notları
 
+0.13.6 ve 0.13.13 sürümleri yayımlanmadı.
+
+## Yayımlanmamış
+
+### Kurulum
+
+- Kurulum artık bir seçimle başlar: **Cosa cihazımı bağla**, **Önce simülasyonla dene** ya da **Ağ ön kontrolü yap**. Ağ ön kontrolünün sonucu okunur kelimelerle gösterilir; ardından kuruluma devam edebilir ya da kontrolü tekrarlayabilirsiniz.
+- Cihaz adımı neyin gerektiğini baştan söyler. Başlangıç dosyası bulunamazsa ya da okunamazsa iki ayrı, dosya adını içeren hata görünür. Cosa IP adresi önerilir; girilmezse eşleştirmenin nereden açılacağı yazılır.
+- Simülasyon kaydının başlığı Home Assistant diline göre "Simülasyon" ya da "Simulation" olur.
+
+### Panel
+
+- Program düzenlenemediğinde nedeni yazılır: havalandırma, açık pencere, desteklenmeyen mod ya da doğrulanmamış son ayar.
+- Simülasyonda panelde "Simülasyon" etiketi ve kısa bir uyarı görünür.
+- Sıcaklık oklarına arka arkaya basmak tek bir yazma gönderir; yeni değer hemen görünür, gönderilirken "Gönderiliyor…" yazar. Sekmeler bu sırada kilitlenmez.
+- Başarı ve hata mesajları işlemin yapıldığı kartın yanında, Home Assistant temasının renkleriyle görünür. Dar ekranlarda dokunma ipucu çıkar.
+- "Kadran adımı" Cihaz sekmesindeki **Panel ayarı** bölümüne taşındı. Boş durumda entegrasyonun nasıl ekleneceği yazılır. İstatistik birimleri düzeltildi.
+
+### Adlar ve metinler
+
+- Türkçe metinler baştan sona "siz" diliyle ve daha açık adlarla yazıldı: "Petek suyu sıcaklığı", "Açık pencere algılama", "Evde profili sıcaklığı", güç kaynağı için "Pille çalışıyor / Adaptöre bağlı / Adaptöre bağlı değil". İngilizce adlar da güncellendi.
+- **Varlıkların görünen adları değişti, varlık kimlikleri (entity ID) değişmedi.** Otomasyonlarınız etkilenmez; yalnız adı elle değiştirmediğiniz varlıklar arayüzde yeni adla görünür.
+
+### Belgeler
+
+- README'ye "Ne değişir, ne değişmez" kutusu ve saat için kısa öneri eklendi.
+- Kurulum rehberine cihazsız deneme (simülasyon), hata bildirme ve resmi uygulamaya dönüş adımları eklendi; menü adları arayüzle eşitlendi.
+- Hata bildirimi için bir GitHub formu eklendi.
+
 ## 0.13.14
 
 - **Verim ve tasarruf tahmini (İstatistik sekmesi)**: seçilen dönem için dört tahmin, hepsi bu evin ölçümlerinden ve kaynaklı formüllerden:

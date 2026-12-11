@@ -1,12 +1,18 @@
 # Petek suyu sıcaklığı
 
+> **Kısaca**
+> - Petek suyu sıcaklığı (kalorifer suyu), kombiden peteklere giden suyun sıcaklığıdır. Dışarısı ılıkken onu düşük tutmak yoğuşmalı kombide gaz kazandırır.
+> - Cosa Local dış sıcaklığa göre bir ısıtma eğrisi hesaplar, oda hedefin altında ya da üstünde kaldıkça düzeltir. Sonuç **Önerilen petek suyu sıcaklığı** sensöründe ve panelin **Cihaz** sekmesinde görünür.
+> - Cosa röleyle bağlıysa öneriyi kombinin panelinden elle girersiniz. Kombiniz Home Assistant'a başka bir yoldan (OpenTherm vb.) bağlıysa değer otomatik yazılabilir.
+> - Ayarlar: **Cosa Local → Yapılandır → Petek suyu sıcaklığı**.
+
 Cosa Local üç terimi toplayıp sınırlar arasında tutar:
 
 ```text
 gidiş suyu = ısıtma eğrisi + oda düzeltmesi + öğrenilen kaydırma
 ```
 
-Sonuç **Önerilen petek suyu** sensöründe ve panelin Cihaz sekmesinde görünür. Sensörün öznitelikleri her terimi ayrı ayrı gösterir. Kullanım (musluk) suyu bu hesaba dahil değildir.
+Sonuç **Önerilen petek suyu sıcaklığı** sensöründe ve panelin Cihaz sekmesinde görünür. Sensörün öznitelikleri her terimi ayrı ayrı gösterir. Kullanım (musluk) suyu bu hesaba dahil değildir.
 
 ## Isıtma eğrileri
 
@@ -94,13 +100,13 @@ Altı saatlik kesintisiz bir pencerede hedef değişmediyse eğri en fazla bir a
 | Oda hedefte ve ısı talebi sürenin yarısından az | −2 K |
 | Kombi modülasyonu ortalama %90 ve üstü | Yükseltilmez |
 
-Açık pencere, havalandırma ve bağlantı boşluğu pencereyi sıfırlar. Kaydırma yalnız **Yazılacak varlık** seçiliyken uygulanır ve yalnız o varlık son yazılan değeri tutarken öğrenir: değer kombiye gitmiyorsa ya da elle değiştirildiyse odanın tepkisi kaydırmayla ilgili değildir. Sonuç pencerenin en az yarısında Cosa Local'in ya da kombi varlığının üst sınırındaysa kaydırma yükseltilmez, alt sınırındaysa düşürülmez (birikme önlenir). Sensörün `limit` özniteliği o anki sınırı (`high`/`low`) gösterir. Eşikler ürünün temkinli başlangıç kurallarıdır, bir standarttan gelmez.
+Açık pencere, havalandırma ve bağlantı boşluğu pencereyi sıfırlar. Kaydırma yalnız **Kombiye otomatik yazılacak petek suyu sıcaklığı varlığı** seçiliyken uygulanır ve yalnız o varlık son yazılan değeri tutarken öğrenir: değer kombiye gitmiyorsa ya da elle değiştirildiyse odanın tepkisi kaydırmayla ilgili değildir. Sonuç pencerenin en az yarısında Cosa Local'in ya da kombi varlığının üst sınırındaysa kaydırma yükseltilmez, alt sınırındaysa düşürülmez (birikme önlenir). Sensörün `limit` özniteliği o anki sınırı (`high`/`low`) gösterir. Eşikler ürünün temkinli başlangıç kurallarıdır, bir standarttan gelmez.
 
 ## Elle ayarlı kombi (röle ile çalışan)
 
 Cosa kombiyi yalnız röleyle açıp kapatır; petek suyunu kombinin panelinden siz ayarlarsınız. Bu durumda:
 
-1. **Kombide ayarlı petek suyu** varlığına (ya da panelin Cihaz sekmesindeki kutuya) kombinin panelindeki **ayar değerini** girin. Ekranda o an görünen sıcaklık değil. Kombide değiştirdiğinizde burayı da güncelleyin.
+1. **Kombide ayarlı petek suyu sıcaklığı** varlığına (ya da panelin Cihaz sekmesindeki kutuya) kombinin panelindeki **ayar değerini** girin. Ekranda o an görünen sıcaklık değil. Kombide değiştirdiğinizde burayı da güncelleyin.
 2. **Önerilen (kombiye girilecek)** değeri şöyle hesaplanır: son 7 günün en soğuk saatindeki (3 saatlik ortalama) dış sıcaklıkta ve haftanın konfor hedefinde eğri + öğrenilen kaydırma. Kombi her gün ayarlanmadığı için öneri haftalıktır; saatlik hava geçmişi diske kaydedilir. Elle yapılan bir iş olduğu için amaç en az değişiklikle en çok fayda: kombideki değer haftanın ihtiyacını karşılıyorsa ve ondan en fazla 5 K yüksekse öneri aynı değerdir; değişiklik gerekiyorsa 5 K'lik yuvarlak basamağa (40, 45, 50…) çıkılır ya da inilir. Fazla sıcak su rölede kesilir, yoğuşma kaybı yaklaşık %1'dir; buna karşılık değişiklik sayısı sezonda birkaç taneye düşer. Oda düzeltmesi katılmaz; oda kontrolünü zaten termostat yapar ve onun ±0,15 K'lik aç/kapa salınımı öneriyi oynatırdı. Değer tam sayıdır ve ancak 0,75 K'lik bir değişimde güncellenir.
 3. Fark 2 K'yi geçerse panel uyarır: yükseltme hemen (konfor); düşürme en az 1 gün sürdükten ve en az 3 günlük hava geçmişi biriktikten sonra önerilir. Kombiyi bilerek sabit tutuyorsanız aşağıdaki "Sabit tut" bölümüne bakın. Röle fazlayı keser; az kalmak ise konfor kaybettirir.
 
