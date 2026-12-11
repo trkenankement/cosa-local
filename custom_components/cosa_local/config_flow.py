@@ -1,10 +1,6 @@
 """Native HA configuration flow. No raw secrets or protocol messages in UI data."""
 from __future__ import annotations
 
-import os
-from pathlib import Path
-import stat
-
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.core import callback
@@ -12,27 +8,13 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers import selector
 
 from . import flow
+from .bootstrap_file import read_bootstrap
 from .const import DOMAIN, DEMO, PHYSICAL, DEFAULT_BOOTSTRAP
 from .private import create_entry_directory, entry_directory
 from .protocol_core.addresses import lan_ipv4
 from .protocol_core.pending_file import FilePendingStore
-from .protocol_core.bootstrap import import_bootstrap, TemplateError, MAX_TEMPLATE
+from .protocol_core.bootstrap import TemplateError
 from .network_preflight import check_ports
-
-
-def _read_bootstrap(config_dir: str, name: str) -> dict:
-    """Read one regular JSON file directly inside the HA config directory."""
-    base = Path(config_dir).resolve()
-    candidate = Path(name)
-    path = (candidate if candidate.is_absolute() else base / candidate)
-    if path.parent.resolve() != base or not path.name.endswith('.json'):
-        raise TemplateError('file must be directly in the HA config directory')
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-    with os.fdopen(fd, 'rb') as file:
-        if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
-            raise TemplateError('regular file required')
-        raw = file.read(MAX_TEMPLATE + 1)
-    return import_bootstrap(raw)
 
 
 def _private_ipv4(value: str) -> str:
@@ -113,7 +95,7 @@ class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors.update(await _busy_ports(self.hass, host, user_input['dns'], user_input['clock']))
             if not errors:
                 try:
-                    template = await self.hass.async_add_executor_job(_read_bootstrap, self.hass.config.config_dir, user_input['bootstrap'])
+                    template = await self.hass.async_add_executor_job(read_bootstrap, self.hass.config.config_dir, user_input['bootstrap'])
                 except (OSError, TemplateError, ValueError):
                     errors['bootstrap'] = 'invalid_bootstrap'
                 else:

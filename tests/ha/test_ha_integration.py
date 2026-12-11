@@ -225,11 +225,18 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
             {'entity_id': climate.entity_id, 'temperature': 24}, blocking=True)
     assert dict(entry.runtime_data.snapshot().profiles) == expected_profiles
 
-    # Diagnostics stay Boolean-only.
+    # Diagnostics: Boolean status plus allow-listed, non-identifying details.
     from custom_components.cosa_local.diagnostics import async_get_config_entry_diagnostics
     diag = await async_get_config_entry_diagnostics(hass, entry)
     assert diag['paired'] and diag['automatic_startup'] and diag['live_ready']
-    assert all(type(v) is bool for v in diag.values())
+    details = {'integration_version', 'entry_kind', 'entry_format', 'receiver_firmware',
+               'thermostat_firmware', 'hardware_version'}
+    assert all(type(v) is bool for k, v in diag.items() if k not in details)
+    assert (diag['entry_kind'], diag['entry_format'], diag['receiver_firmware'], diag['hardware_version']) == (
+        'device', 3, '3.4.0', 'KKU1_230V')
+    assert diag['integration_version'] == json.loads(
+        (Path(__file__).resolve().parents[2] / 'custom_components/cosa_local/manifest.json').read_text())['version']
+    assert E not in repr(diag) and R not in repr(diag) and N not in repr(diag)
 
     directory = entry.runtime_data.device_store.directory
     wr.close()

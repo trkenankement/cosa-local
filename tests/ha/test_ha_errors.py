@@ -1,0 +1,114 @@
+"""Error mapping of the climate entity, sensors and panel WebSocket commands.
+
+Simulation entry only (no sockets). Runs in CI ("ha" job); skips without
+homeassistant.
+"""
+import pytest
+
+pytest.importorskip('homeassistant', reason='needs homeassistant and pytest-homeassistant-custom-component (CI "ha" job)')
+from homeassistant import config_entries  # noqa: E402
+from homeassistant.data_entry_flow import FlowResultType  # noqa: E402
+from homeassistant.exceptions import HomeAssistantError  # noqa: E402
+from homeassistant.helpers import entity_registry as er  # noqa: E402
+
+DOMAIN = 'cosa_local'
+REVISION = '0' * 64
+
+
+@pytest.fixture(autouse=True)
+def auto_enable_custom_integrations(enable_custom_integrations):
+    yield
+
+
+@pytest.fixture
+async def simulation(hass):
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={'source': config_entries.SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result['flow_id'], {'kind': 'simulation'})
+    assert result['type'] is FlowResultType.CREATE_ENTRY, result
+    await hass.async_block_till_done()
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    assert entry.state is config_entries.ConfigEntryState.LOADED
+    yield entry
+    # Removal unloads the entry and deletes its private storage directory.
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+def entity_id(hass, domain, entry, key):
+    found = er.async_get(hass).async_get_entity_id(domain, DOMAIN, f'{entry.entry_id}_{key}')
+    assert found is not None, key
+    return found
+
+
+async def test_climate_errors_use_translated_messages(hass, simulation, monkeypatch):
+    runtime = simulation.runtime_data
+    climate = entity_id(hass, 'climate', simulation, 'climate')
+    assert hass.states.get(climate).state == 'heat'
+
+    async def refused(*args, **kwargs):
+        raise ValueError('synthetic refusal')
+    monkeypatch.setattr(runtime, 'execute', refused)
+    with pytest.raises(HomeAssistantError) as err:
+        await hass.services.async_call('climate', 'set_preset_mode',
+                                       {'entity_id': climate, 'preset_mode': 'sleep'}, blocking=True)
+    assert err.value.translation_domain == DOMAIN
+    assert err.value.translation_key == 'not_confirmed'
+    assert 'synthetic' not in str(err.value)
+
+    # An unconfirmed write blocks every native control with the review message.
+    monkeypatch.setattr(runtime.controller, 'pending', True)
+    assert not runtime.controller.writable
+    with pytest.raises(HomeAssistantError) as err:
+        await hass.services.async_call('climate', 'set_preset_mode',
+                                       {'entity_id': climate, 'preset_mode': 'away'}, blocking=True)
+    assert err.value.translation_key == 'review_required'
+
+
+async def test_sensor_rejects_values_outside_its_options(hass, simulation):
+    runtime = simulation.runtime_data
+    temperature = entity_id(hass, 'sensor', simulation, 'temperature')
+    power = entity_id(hass, 'sensor', simulation, 'powerSource')
+    assert float(hass.states.get(temperature).state) == 23.8
+    assert hass.states.get(power).state == 'battery'
+    runtime.controller.live.sensors['powerSource'] = 'synthetic-unknown'
+    runtime.refresh()
+    await hass.async_block_till_done()
+    assert hass.states.get(power).state == 'unavailable'
+
+
+async def test_panel_websocket_error_codes(hass, hass_ws_client, simulation, monkeypatch):
+    import custom_components.cosa_local.panel as panel
+    client = await hass_ws_client(hass)
+    entry_id = simulation.entry_id
+
+    async def call(msg_id, **payload):
+        await client.send_json({'id': msg_id, **payload})
+        return await client.receive_json()
+
+    msg = await call(1, type='cosa_local/program/get', entry_id='missing')
+    assert not msg['success'] and msg['error']['code'] == 'not_found'
+
+    msg = await call(2, type='cosa_local/program/get', entry_id=entry_id)
+    assert msg['success'] and msg['result']['available'] and msg['result']['simulation']
+
+    apply = {'type': 'cosa_local/program/apply', 'entry_id': entry_id, 'revision': REVISION,
+             'day': 0, 'start': 0, 'end': 4, 'profile': 'home'}
+    msg = await call(3, **apply)  # stale revision
+    assert not msg['success'] and msg['error']['code'] == 'cosa_unavailable'
+
+    async def type_error(*args, **kwargs):
+        raise TypeError('synthetic')
+    monkeypatch.setattr(panel, 'apply_range', type_error)
+    msg = await call(4, **apply)
+    assert not msg['success'] and msg['error']['code'] == 'cosa_unavailable'
+    assert 'synthetic' not in msg['error']['message']
+
+    msg = await call(5, type='cosa_local/control', entry_id=entry_id, revision=REVISION,
+                     operation='manual', profile='sleep')
+    assert not msg['success'] and msg['error']['code'] == 'cosa_unavailable'
+
+    msg = await call(6, type='cosa_local/control', entry_id=entry_id, revision=REVISION, operation='bogus')
+    assert not msg['success'] and msg['error']['code'] == 'invalid_format'
+
+    msg = await call(7, type='cosa_local/statistics', entry_id=entry_id, days=7, tolerance=0.5)
+    assert msg['success'] and msg['result'] == {'available': False, 'simulation': True}

@@ -38,6 +38,55 @@ class DeviceClockTests(unittest.TestCase):
                 self.assertEqual(EntryRuntime.device_clock(s), ('boot', None))
 
 
+class TimeZoneEdgeTests(unittest.TestCase):
+    """The device reports local wall-clock seconds; the zone offset is taken
+    at the instant the report was received (DST-correct)."""
+
+    def offset_at(self, received, zone='Europe/Berlin', ahead=25):
+        local = datetime.fromtimestamp(received, timezone.utc).astimezone(ZoneInfo(zone))
+        wall = received + local.utcoffset().total_seconds() + ahead
+        return EntryRuntime.device_clock(stub({'hasTime': 'boot', 'time': int(wall), 'time_received': received}, zone))[1]
+
+    def test_berlin_spring_forward(self):
+        switch = datetime(2026, 3, 29, 1, 0, tzinfo=timezone.utc).timestamp()  # 02:00 CET -> 03:00 CEST
+        for delta in (-3600, -1, 0, 1, 3600):
+            with self.subTest(delta=delta):
+                self.assertLessEqual(abs(self.offset_at(switch + delta) - 25), 1)
+        # A clock still on winter time just after the switch is one hour behind.
+        received = switch + 60
+        wall = received + 3600 + 25
+        s = stub({'hasTime': 'boot', 'time': int(wall), 'time_received': received}, 'Europe/Berlin')
+        self.assertLessEqual(abs(EntryRuntime.device_clock(s)[1] - (25 - 3600)), 1)
+
+    def test_berlin_fall_back(self):
+        switch = datetime(2026, 10, 25, 1, 0, tzinfo=timezone.utc).timestamp()  # 03:00 CEST -> 02:00 CET
+        for delta in (-3600, -1, 0, 1, 3600):
+            with self.subTest(delta=delta):
+                self.assertLessEqual(abs(self.offset_at(switch + delta) - 25), 1)
+
+    def test_zone_offsets(self):
+        now = datetime(2026, 7, 1, 12, 0, tzinfo=timezone.utc)
+        for zone, hours in (('Europe/Berlin', 2), ('Europe/Istanbul', 3), ('UTC', 0), ('America/St_Johns', -2.5)):
+            with self.subTest(zone=zone):
+                self.assertEqual(EntryRuntime._tz_offset(stub({}, zone), now), hours * 3600)
+
+    def test_millisecond_and_out_of_range_values(self):
+        received = time.time() - 30
+        local = datetime.fromtimestamp(received, timezone.utc).astimezone(ZoneInfo('Europe/Istanbul'))
+        wall = received + local.utcoffset().total_seconds() + 10
+        s = stub({'hasTime': 'nuvia', 'time': int(wall * 1000), 'time_received': received})
+        self.assertLessEqual(abs(EntryRuntime.device_clock(s)[1] - 10), 1)
+        for value in (0, 1_000, 5e9, -1, '1700000000', None, True):
+            with self.subTest(value=value):
+                s = stub({'hasTime': 'boot', 'time': value, 'time_received': received})
+                self.assertEqual(EntryRuntime.device_clock(s), ('boot', None))
+
+    def test_device_supplied_source_is_sanitized(self):
+        for source in ('boot ', 'x' * 17, '<b>', 5):
+            with self.subTest(source=source):
+                self.assertIsNone(EntryRuntime.device_clock(stub({'hasTime': source}))[0])
+
+
 class ClockHealthTests(unittest.TestCase):
     def test_missing_needs_ten_minutes_and_clears(self):
         from custom_components.cosa_local.clock_health import ClockHealth

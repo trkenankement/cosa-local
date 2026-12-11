@@ -1,0 +1,70 @@
+"""Translations and release metadata stay consistent (no Home Assistant needed)."""
+import json
+from pathlib import Path
+import re
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+COMPONENT = ROOT / 'custom_components' / 'cosa_local'
+PLACEHOLDER = re.compile(r'\{([A-Za-z0-9_]+)\}')
+
+
+def flatten(obj, prefix=''):
+    out = {}
+    for key, value in obj.items():
+        path = f'{prefix}.{key}' if prefix else key
+        if isinstance(value, dict):
+            out.update(flatten(value, path))
+        else:
+            out[path] = value
+    return out
+
+
+def load(path):
+    return flatten(json.loads(path.read_text('utf-8')))
+
+
+class TranslationTests(unittest.TestCase):
+    def setUp(self):
+        self.strings = load(COMPONENT / 'strings.json')
+        self.en = load(COMPONENT / 'translations' / 'en.json')
+        self.tr = load(COMPONENT / 'translations' / 'tr.json')
+
+    def test_strings_json_is_english(self):
+        self.assertEqual(self.strings, self.en)
+
+    def test_same_keys(self):
+        self.assertEqual(sorted(self.en.keys() - self.tr.keys()), [], 'missing in tr.json')
+        self.assertEqual(sorted(self.tr.keys() - self.en.keys()), [], 'only in tr.json')
+
+    def test_same_placeholders(self):
+        for key, text in self.en.items():
+            with self.subTest(key=key):
+                self.assertIsInstance(text, str)
+                self.assertIsInstance(self.tr.get(key), str)
+                self.assertEqual(sorted(PLACEHOLDER.findall(text)), sorted(PLACEHOLDER.findall(self.tr[key])))
+
+    def test_no_empty_text(self):
+        for name, table in (('en', self.en), ('tr', self.tr)):
+            for key, text in table.items():
+                with self.subTest(language=name, key=key):
+                    self.assertTrue(text.strip())
+
+
+class ReleaseTests(unittest.TestCase):
+    def test_manifest_version_is_top_changelog_entry(self):
+        version = json.loads((COMPONENT / 'manifest.json').read_text('utf-8'))['version']
+        headings = re.findall(r'^## +(\S+)', (ROOT / 'CHANGELOG.md').read_text('utf-8'), re.M)
+        self.assertTrue(headings, 'CHANGELOG.md has no "## <version>" entry')
+        self.assertEqual(headings[0], version)
+
+    def test_hacs_and_manifest_basics(self):
+        manifest = json.loads((COMPONENT / 'manifest.json').read_text('utf-8'))
+        self.assertEqual(manifest['domain'], 'cosa_local')
+        self.assertRegex(manifest['version'], r'^\d+\.\d+\.\d+$')
+        hacs = json.loads((ROOT / 'hacs.json').read_text('utf-8'))
+        self.assertRegex(hacs['homeassistant'], r'^\d{4}\.\d+\.\d+$')
+
+
+if __name__ == '__main__':
+    unittest.main()

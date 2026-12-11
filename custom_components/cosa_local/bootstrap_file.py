@@ -1,0 +1,47 @@
+"""The startup (bootstrap) file the owner copies into the HA config folder.
+
+No Home Assistant imports: the config flow uses it, and it is tested on its
+own. The file holds the device identity (IDs, MAC, serial number); after
+import only a private copy of the template is kept, so the original should be
+deleted from the config folder, which HA backups include.
+"""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import stat
+
+from .protocol_core.bootstrap import MAX_TEMPLATE, TemplateError, import_bootstrap
+
+
+def read_bootstrap(config_dir: str, name: str) -> dict:
+    """Read one regular JSON file directly inside the HA config directory.
+
+    ``name`` is a file name or an absolute path whose folder is the config
+    directory itself. No sub-folders, no ``..``, no symlink as the file, no
+    FIFO or device, at most MAX_TEMPLATE bytes.
+    """
+    base = Path(config_dir).resolve()
+    candidate = Path(name)
+    path = candidate if candidate.is_absolute() else base / candidate
+    if path.parent.resolve() != base or not path.name.endswith('.json'):
+        raise TemplateError('file must be directly in the HA config directory')
+    dfd = os.open(base, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        # Opened by its final name inside the config folder itself, so no
+        # symlinked sub-folder is walked even if it resolves back here.
+        fd = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dfd)
+    finally:
+        os.close(dfd)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise TemplateError('regular file required')
+        if info.st_size > MAX_TEMPLATE:
+            raise TemplateError('bootstrap file size invalid')
+    except BaseException:
+        os.close(fd)
+        raise
+    with os.fdopen(fd, 'rb') as file:
+        raw = file.read(MAX_TEMPLATE + 1)
+    return import_bootstrap(raw)
