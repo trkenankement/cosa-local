@@ -155,8 +155,11 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await remove_entry(hass, entry)
         _remove_issues(entry.runtime_data)
     finally:
-        await entry.runtime_data.close()
-        await statistics_ha.close(entry.runtime_data)
+        # Same order as the stop handler: statistics first, then the runtime.
+        try:
+            await statistics_ha.close(entry.runtime_data)
+        finally:
+            await entry.runtime_data.close()
     return True
 
 

@@ -432,6 +432,20 @@ class AutoTransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await task).result, 'confirmed')
         self.assertFalse(self.t.controller.pending)
 
+    async def test_status_read_does_not_restore_expired_repair(self):
+        from time import monotonic
+        old = PeerAuth('dev', credentials_sha256=PeerAuth.digest_credentials(E, b'secret'))
+        self.t.auth = old
+        self.t.open_pairing(60)
+        self.assertTrue(self.t.connection_status()['pairing_open'])
+        self.t._pairing_until = monotonic() - 1
+        status = self.t.connection_status()
+        self.assertEqual((status['pairing_open'], status['paired']), (False, True))
+        self.assertIsNone(self.t.auth)  # the read changed nothing
+        self.t.expire_pairing()         # the periodic tick restores it
+        self.assertIs(self.t.auth, old)
+        self.assertEqual(self.t.connection_status()['paired'], True)
+
     async def test_slow_node_after_power_on_keeps_session(self):
         # Observed on the real device: after power-on the battery thermostat
         # reports later than the startup window; the session must survive.

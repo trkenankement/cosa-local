@@ -112,7 +112,7 @@ async def ws_apply(hass, connection, msg):
     try:
         result = await apply_range(runtime, **{key: msg[key] for key in
                                     ('revision', 'day', 'start', 'end', 'profile')})
-    except (ValueError, Unavailable, OSError, RuntimeError):
+    except (ValueError, Unavailable, OSError, RuntimeError, TypeError):
         connection.send_error(msg['id'], 'cosa_unavailable', 'Reload and review device state before editing')
         return
     connection.send_result(msg['id'], result)

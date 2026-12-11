@@ -199,6 +199,9 @@ class EntryRuntime:
             return
         if self.simulation:
             self.backend.tick()
+        expire = getattr(self.backend, 'expire_pairing', None)
+        if expire is not None:
+            expire()
         data = (self.snapshot(), tuple(sorted(self.controller.live.sensors.items())), tuple(self.diagnostics().items()),
                 tuple((getattr(self, 'flow_report', None) or {}).items()))
         if data != self._last:

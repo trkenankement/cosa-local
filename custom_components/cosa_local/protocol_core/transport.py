@@ -301,10 +301,18 @@ class LocalMQTT:
         self._pairing_until=monotonic()+seconds
         self._pairing_peer=None
 
+    def _pairing_expired(self) -> bool:
+        """A re-pair window closed without a new login: the old pairing is due back."""
+        return (self.auth is None and self._previous_auth is not None
+                and (self._pairing_until is None or monotonic()>self._pairing_until))
+
     def _restore_expired_pairing(self) -> None:
-        if (self.auth is None and self._previous_auth is not None
-                and (self._pairing_until is None or monotonic()>self._pairing_until)):
+        if self._pairing_expired():
             self.auth,self._previous_auth,self._pairing_until=self._previous_auth,None,None
+
+    def expire_pairing(self) -> None:
+        """Periodic tick: give the paired device its pairing back once a re-pair window ends."""
+        self._restore_expired_pairing()
 
     def _login_ok(self, connect: w.Connect, cert, peer) -> bool:
         self._restore_expired_pairing()
@@ -377,8 +385,10 @@ class LocalMQTT:
                 'discovery_active': self._probe_writer is not None,
                 'startup_approved': approved,
                 'automatic_startup': self._auto is not None,
-                'pairing_open': (self._restore_expired_pairing(), self.pairing)[1],
-                'paired': self.auth is not None and not self._stopped,
+                # A read changes nothing: an expired re-pair counts as paired
+                # until the tick or the next login restores it.
+                'pairing_open': self.pairing,
+                'paired': (self.auth is not None or self._pairing_expired()) and not self._stopped,
                 'startup_approval_required': bool(self._discovery_plan is not None and not self._stopped and self._session is None and not approved)}
 
     async def _observe(self, reader, writer, plan):
