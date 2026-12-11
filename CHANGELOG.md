@@ -2,7 +2,7 @@
 
 0.13.6 ve 0.13.13 sürümleri yayımlanmadı.
 
-## Yayımlanmamış
+## 0.13.17
 
 - "Cosa başlangıç dosyasını silin" onarım bildirimi artık dosyayı sizin yerinize silebilir: **Ayarlar → Onarımlar**'da bildirimi açıp **Gönder**'i seçin. Yalnız kurulumda kullanılan dosya adı silinir; klasörlere ve başka dosyalara dokunulmaz. Dosya silinemezse bildirim açık kalır ve nedeni yazılır.
 
