@@ -316,6 +316,13 @@ class LocalMQTT:
         """Periodic tick: give the paired device its pairing back once a re-pair window ends."""
         self._restore_expired_pairing()
 
+    def close_pairing(self) -> None:
+        """End an open pairing window now; a paired device keeps its pairing."""
+        if self.auth is None:
+            self._pairing_until=None
+            self._pairing_peer=None
+            self._restore_expired_pairing()
+
     def _login_ok(self, connect: w.Connect, cert, peer) -> bool:
         self._restore_expired_pairing()
         if self.auth is not None:

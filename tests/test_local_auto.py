@@ -163,6 +163,28 @@ class NetworkTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(m._login_ok(w.Connect('x', E, b'other', 60), None, '192.168.0.66'))
         self.assertIs(m.auth, old)
 
+    def test_close_pairing(self):
+        from custom_components.cosa_local.protocol_core.transport import PeerAuth
+        m = object.__new__(LocalMQTT)
+        m.identity, m._on_paired = p.DeviceIdentity(E, 'b' * 24, 'c' * 24), None
+        m._auto, m._pairing_until, m._pairing_peer, m._previous_auth, m.auth = object(), None, None, None, None
+        # Never paired: the window closes and every login is refused again.
+        m.open_pairing(60)
+        self.assertTrue(m.pairing)
+        m.close_pairing()
+        self.assertFalse(m.pairing)
+        self.assertIsNone(m.auth)
+        self.assertFalse(m._login_ok(w.Connect('dev', E, b'secret', 60), None, '192.168.0.66'))
+        # Re-pair window: closing it gives the paired device its pairing back.
+        old = PeerAuth('dev', credentials_sha256=PeerAuth.digest_credentials(E, b'secret'))
+        m.auth = old
+        m.open_pairing(60)
+        m.close_pairing()
+        self.assertIs(m.auth, old)
+        self.assertFalse(m.pairing)
+        m.close_pairing()   # nothing open: no change
+        self.assertIs(m.auth, old)
+
     async def test_esptouch_loopback(self):
         loop = asyncio.get_running_loop()
         device = FakeDevice()
@@ -696,6 +718,43 @@ class SecurityHardeningTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result, {'result': 'esptouch_ip_mismatch'})
         self.assertEqual(configured, [])           # the endpoint id never left HA
         self.assertEqual(bound, ['192.168.0.50'])  # binding stays on the configured device
+
+    async def test_native_setup_without_device_ip_closes_unbound_window(self):
+        from unittest import mock
+        from custom_components.cosa_local import ha_runtime as hr
+
+        class Backend:
+            def __init__(self): self.events = []
+            def open_pairing(self, seconds): self.events.append('open')
+            def bind_pairing(self, ip): self.events.append('bind ' + ip)
+            def close_pairing(self): self.events.append('close')
+
+        def runtime():
+            r = object.__new__(hr.EntryRuntime)
+            r.closed, r.backend, r.refresh = False, Backend(), lambda: None
+            r.auto = type('A', (), {'identity': p.DeviceIdentity(E, R, N)})()
+            r.pairing_ip = None
+            return r
+
+        async def no_answer(*a, **k): return None
+        async def two_answers(*a, **k): raise ValueError('more than one device answered ESPTouch')
+        async def answer(*a, **k): return esptouch.EsptouchResult('192.168.0.66', '0a:0b:0c:0d:0e:0f')
+        async def configure(*a, **k): return False
+        with mock.patch.object(hr.native_config, 'configure', configure):
+            r = runtime()
+            with mock.patch.object(hr.esptouch, 'provision', no_answer):
+                self.assertEqual(await r.native_setup('wifi', 'pw', None, '192.168.0.10'), {'result': 'esptouch_timeout'})
+            self.assertEqual(r.backend.events, ['open', 'close'])   # nobody answered: no unbound window left
+            r = runtime()
+            with mock.patch.object(hr.esptouch, 'provision', two_answers), self.assertRaises(ValueError):
+                await r.native_setup('wifi', 'pw', None, '192.168.0.10')
+            self.assertEqual(r.backend.events, ['open', 'close'])
+            r = runtime()
+            with mock.patch.object(hr.esptouch, 'provision', answer):
+                result = await r.native_setup('wifi', 'pw', None, '192.168.0.10')
+            self.assertEqual(result['result'], 'configure_failed')
+            # Bound to the device that answered: the window stays open for its login.
+            self.assertEqual(r.backend.events, ['open', 'bind 192.168.0.66'])
 
     async def test_spoofed_flood_cannot_starve_configured_device(self):
         svc = ls.LocalServices('192.168.0.10', dns=True, clock=False, clients=['192.168.0.50'], rate_per_second=5)

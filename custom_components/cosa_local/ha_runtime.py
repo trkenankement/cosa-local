@@ -188,6 +188,10 @@ class EntryRuntime:
         self.open_pairing()
         self.provisioning = 'esptouch'
         self.refresh()
+        # Without a device IP the window trusts the first login from any LAN
+        # address until it is bound to the device that answered. If no device
+        # answered, it must not stay open unbound for the full 10 minutes.
+        bound = bool(self.pairing_ip)
         try:
             found = await esptouch.provision(ssid, password, bssid, host, timeout=timeout)
             if found is None:
@@ -202,11 +206,15 @@ class EntryRuntime:
             bind = getattr(self.backend, 'bind_pairing', None)
             if bind is not None:
                 bind(found.ip)
+                bound = True
             self.provisioning = 'configure'
             ok = await native_config.configure(found.ip, self.auto.identity.endpoint, host)
             self.provisioning = 'configured' if ok else 'configure_failed'
             return {'result': self.provisioning, 'device_ip': found.ip}
         finally:
+            close = getattr(self.backend, 'close_pairing', None)
+            if not bound and close is not None and not self.closed:
+                close()
             self.refresh()
 
     def add_listener(self, callback):
