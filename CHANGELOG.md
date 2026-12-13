@@ -2,6 +2,13 @@
 
 0.13.6 ve 0.13.13 sürümleri yayımlanmadı.
 
+## Yayımlanmamış
+
+- **Cihazı Home Assistant'a yönlendir** adımında Cosa IP adresi girilmemişse ve Wi-Fi kurulumuna hiçbir cihaz yanıt vermezse (ya da birden fazla cihaz yanıt verirse) açılan eşleştirme penceresi hemen kapanır. Önceden pencere 10 dakika boyunca ağdaki herhangi bir adrese açık kalıyordu. Eşli bir cihaz eşleşmesini korur.
+- **Yeniden eşleştir** metni koda uyduruldu: kayıtlı giriş unutulmaz; 10 dakika içinde yeni giriş gelmezse mevcut eşleşme korunur.
+- **Yeniden yapılandır** aynı adresle onaylanırsa artık "adres değişti, yeni sertifika" yerine adresin aynı kaldığı yazılır.
+- Kurulum rehberindeki tanılama dosyası açıklaması güncellendi (sürümler ve sayaçlar da var).
+
 ## 0.13.17
 
 - "Cosa başlangıç dosyasını silin" onarım bildirimi artık dosyayı sizin yerinize silebilir: **Ayarlar → Onarımlar**'da bildirimi açıp **Gönder**'i seçin. Yalnız kurulumda kullanılan dosya adı silinir; klasörlere ve başka dosyalara dokunulmaz. Dosya silinemezse bildirim açık kalır ve nedeni yazılır.

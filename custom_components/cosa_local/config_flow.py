@@ -190,14 +190,17 @@ class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             else:
                 if host != profile['host']:
                     errors.update(await _new_host_errors(self.hass, host, profile['services']))
-            if not errors and host != profile['host']:
+            changed = not errors and host != profile['host']
+            if changed:
                 # Only a new address needs a new TLS certificate.
                 try:
                     await self.hass.async_add_executor_job(store.change_host, host)
                 except (OSError, ValueError):
                     return self.async_abort(reason='reconfigure_failed')
             if not errors:
-                return self.async_update_reload_and_abort(entry, reason='reconfigure_successful')
+                # The same address keeps its certificate: say so instead of "changed".
+                return self.async_update_reload_and_abort(
+                    entry, reason='reconfigure_successful' if changed else 'reconfigure_unchanged')
         default = (user_input or {}).get('host') or profile['host']
         return self.async_show_form(step_id='reconfigure', errors=errors,
                                     data_schema=vol.Schema({vol.Required('host', default=default): str}))

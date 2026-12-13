@@ -62,6 +62,7 @@
       "entry_unavailable": "Entegrasyon yüklü değil.",
       "already_in_progress": "Bu cihazın kurulumu zaten sürüyor.",
       "reconfigure_successful": "Home Assistant adresi değişti. Cosa Local yeni bir TLS sertifikasıyla yeniden yüklendi.",
+      "reconfigure_unchanged": "Home Assistant adresi aynı kaldı. Cosa Local mevcut TLS sertifikasıyla yeniden yüklendi.",
       "reconfigure_unsupported": "Yalnızca başlangıç dosyasıyla kurulan yerel Cosa cihazı kaydının değiştirilecek bir Home Assistant adresi vardır.",
       "reconfigure_failed": "Cosa Local özel kayıt alanını okuyamadı ya da güncelleyemedi. HA depolamasını ve günlükleri kontrol edip yeniden deneyin."
     }
@@ -91,7 +92,7 @@
       },
       "pair": {
         "title": "Yeniden eşleştir",
-        "description": "Kayıtlı cihaz giriş özeti unutulur ve bu cihazın (aynı endpoint kimliği) 10 dakika içindeki bir sonraki girişi kabul edilir.",
+        "description": "10 dakika boyunca bu cihazın (aynı endpoint kimliği) bir sonraki girişi kabul edilir ve yeni cihaz girişi olarak kaydedilir. Bu sürede yeni giriş olmazsa ya da eşli cihaz mevcut girişiyle bağlanırsa mevcut eşleşme korunur.",
         "data": {
           "confirm": "Yeniden eşleştir"
         }
@@ -144,7 +145,7 @@
       },
       "pair_unbound": {
         "title": "Cihaz IP'si olmadan yeniden eşleştir",
-        "description": "Yerel DNS / saat servislerinde Cosa IPv4 adresi girilmemiş. 10 dakikalık süre açıkken bu endpoint kimliğiyle giriş yapan ilk cihaz, ağınızdaki hangi adresten gelirse gelsin güvenilir kabul edilir. Yalnızca kendi Cosa'nızı kabul etmek için önce oradan IPv4 adresini girin. Devam ederseniz kayıtlı cihaz giriş özeti unutulur ve 10 dakika içindeki bir sonraki giriş kabul edilir.",
+        "description": "Yerel DNS / saat servislerinde Cosa IPv4 adresi girilmemiş. 10 dakikalık süre açıkken bu endpoint kimliğiyle giriş yapan ilk cihaz, ağınızdaki hangi adresten gelirse gelsin güvenilir kabul edilir. Yalnızca kendi Cosa'nızı kabul etmek için önce oradan IPv4 adresini girin. Devam ederseniz 10 dakika içindeki bir sonraki giriş kabul edilir ve kaydedilir; yeni giriş olmazsa mevcut eşleşme korunur.",
         "data": {
           "confirm": "Yeniden eşleştir ve giriş yapan ilk cihaza güven"
         }

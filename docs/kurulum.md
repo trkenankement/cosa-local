@@ -88,7 +88,7 @@ Eşleşme özeti ve TLS anahtarı `.storage/cosa_local/` altındadır ve HA yede
 
 ## Hata bildirmek
 
-1. Tanılama dosyasını indirin: **Ayarlar → Cihazlar ve hizmetler → Cosa Local → ⋮ → Tanılamayı indir**. Cosa Local'in bu dosyaya eklediği bölüm yalnız evet/hayır alanları içerir; cihaz kimliği, IP adresi ya da seri numarası yoktur. Home Assistant dosyaya kendi sürüm bilgilerini de ekler.
+1. Tanılama dosyasını indirin: **Ayarlar → Cihazlar ve hizmetler → Cosa Local → ⋮ → Tanılamayı indir**. Cosa Local'in bu dosyaya eklediği bölüm evet/hayır alanlarından, sürüm numaralarından (entegrasyon, cihaz yazılımı, donanım), kayıt türünden ve DNS/saat sayaçlarından oluşur; cihaz kimliği, IP adresi ya da seri numarası yoktur. Home Assistant dosyaya kendi sürüm bilgilerini de ekler.
 2. Gerekirse ayrıntılı günlüğü açın. `configuration.yaml` dosyasına ekleyip Home Assistant'ı yeniden başlatın:
 
    ```yaml
