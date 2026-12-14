@@ -357,6 +357,18 @@
     },
     "not_confirmed": {
       "message": "Cosa Local: işlem yapılamadı ya da doğrulanamadı. Yeniden denemeden önce cihaz durumunu kontrol edin."
+    },
+    "port_in_use": {
+      "message": "Cosa Local: 8883 (MQTT) portu Home Assistant adresinde zaten kullanılıyor; örneğin bir MQTT aracısı ya da başka bir Cosa Local kaydı. Home Assistant yeniden deneyecek; portu boşaltın ya da adresi Yeniden yapılandır ile değiştirin."
+    },
+    "store_invalid": {
+      "message": "Cosa Local: bu kaydın özel cihaz deposu bozuk ya da okunamıyor, bu yüzden yeniden denenmeyecek. Home Assistant depolama klasörünü ve günlükleri kontrol edin; düzeltilemiyorsa kaydı silip cihazı yeniden ekleyin."
+    },
+    "listen_address_unavailable": {
+      "message": "Cosa Local: kayıtlı Home Assistant adresi bu makinede yok. Home Assistant yeniden deneyecek; adresi Yeniden yapılandır ile değiştirin (Onarımlar'a bakın)."
+    },
+    "setup_failed": {
+      "message": "Cosa Local: yapılandırma ya da yerel dinleyici henüz kullanılamıyor. Home Assistant yeniden deneyecek; sürerse günlükleri kontrol edin."
     }
   }
 }

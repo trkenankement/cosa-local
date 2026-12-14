@@ -29,9 +29,22 @@ async def async_setup(hass, config):
     return True
 
 
+def setup_failure(err: BaseException) -> str:
+    """Translation key for a failed entry setup; no private details in the text."""
+    from .device_store import StoreError
+    from .private import EnrollmentError
+    if isinstance(err, (StoreError, EnrollmentError)):
+        return 'store_invalid'
+    if isinstance(err, OSError) and err.errno == errno.EADDRINUSE:
+        return 'port_in_use'
+    if isinstance(err, OSError) and err.errno == errno.EADDRNOTAVAIL:
+        return 'listen_address_unavailable'
+    return 'setup_failed'
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     from homeassistant.core import callback
-    from homeassistant.exceptions import ConfigEntryNotReady
+    from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
     from homeassistant.helpers.event import async_track_time_interval
     from .ha_runtime import create_runtime
 
@@ -41,7 +54,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # The stored HA address is no longer on this host (backup restored on
         # another machine, DHCP change): point the owner to Reconfigure.
         listen_address_issue(hass, entry, isinstance(err, OSError) and err.errno == errno.EADDRNOTAVAIL)
-        raise ConfigEntryNotReady('Cosa Local configuration or local listener unavailable; check private configuration') from None
+        reason = setup_failure(err)
+        if reason == 'store_invalid':
+            # Retrying cannot repair a damaged or unreadable private store.
+            raise ConfigEntryError(translation_domain=DOMAIN, translation_key=reason) from None
+        raise ConfigEntryNotReady(translation_domain=DOMAIN, translation_key=reason) from None
     listen_address_issue(hass, entry, False)
     entry.runtime_data = runtime
     runtime.create_task = lambda coro, name: entry.async_create_task(hass, coro, name)

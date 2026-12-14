@@ -489,3 +489,33 @@ async def test_listen_address_issue(hass):
     assert issue is not None and issue.translation_key == 'listen_address_unavailable'
     listen_address_issue(hass, entry, False)
     assert registry.async_get_issue(DOMAIN, 'listen_address_' + entry.entry_id) is None
+
+
+@pytest.mark.parametrize(('failure', 'state', 'key'), [
+    (OSError(98, 'synthetic'), 'setup_retry', 'port_in_use'),
+    (OSError(99, 'synthetic'), 'setup_retry', 'listen_address_unavailable'),
+    (OSError(5, 'synthetic'), 'setup_retry', 'setup_failed'),
+    ('store', 'setup_error', 'store_invalid'),
+    ('enrollment', 'setup_error', 'store_invalid'),
+])
+async def test_setup_failure_is_translated(hass, monkeypatch, failure, state, key):
+    import errno
+    import custom_components.cosa_local.ha_runtime as ha_runtime
+    from homeassistant.config_entries import ConfigEntryState
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from custom_components.cosa_local.device_store import StoreError
+    from custom_components.cosa_local.private import EnrollmentError
+    assert (errno.EADDRINUSE, errno.EADDRNOTAVAIL) == (98, 99)  # Linux numbers above
+    error = {'store': StoreError('device profile corrupt'), 'enrollment': EnrollmentError('Invalid storage reference')}.get(failure, failure)
+
+    async def fail(*args):
+        raise error
+    monkeypatch.setattr(ha_runtime, 'create_runtime', fail)
+    entry = MockConfigEntry(domain=DOMAIN, data={'kind': 'device', 'storage': 'f' * 32, 'format': 3})
+    entry.add_to_hass(hass)
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState(state)
+    assert entry.error_reason_translation_key == key
+    # No private detail of the underlying error reaches the shown reason.
+    assert 'synthetic' not in (entry.reason or '') and 'corrupt' not in (entry.reason or '')

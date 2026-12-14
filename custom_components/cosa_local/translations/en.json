@@ -357,6 +357,18 @@
     },
     "not_confirmed": {
       "message": "Cosa Local: action unavailable or not confirmed; review the device state before retrying."
+    },
+    "port_in_use": {
+      "message": "Cosa Local: port 8883 (MQTT) is already in use on the Home Assistant address, for example by an MQTT broker or another Cosa Local entry. Home Assistant will retry; free the port or change the address with Reconfigure."
+    },
+    "store_invalid": {
+      "message": "Cosa Local: the private device store of this entry is damaged or unreadable, so it will not be retried. Check the Home Assistant storage folder and logs; if it cannot be fixed, delete the entry and add the device again."
+    },
+    "listen_address_unavailable": {
+      "message": "Cosa Local: the stored Home Assistant address is not on this machine. Home Assistant will retry; change the address with Reconfigure (see Repairs)."
+    },
+    "setup_failed": {
+      "message": "Cosa Local: the configuration or the local listener is not available yet. Home Assistant will retry; check the logs if this persists."
     }
   }
 }
