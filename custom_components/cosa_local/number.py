@@ -2,6 +2,7 @@
 boiler flow temperature the user set by hand (stored in HA, never sent)."""
 from homeassistant.components.number import NumberEntity, NumberDeviceClass, NumberMode, RestoreNumber
 from homeassistant.const import EntityCategory, UnitOfTemperature
+from homeassistant.core import callback
 from .entity import CosaEntity
 from .protocol_core import protocol as p
 
@@ -53,6 +54,11 @@ class BoilerSetNumber(CosaEntity, RestoreNumber):
         value = None if last is None else last.native_value
         if isinstance(value, (int, float)) and 30 <= value <= 80:
             self.runtime.boiler_set = float(value)
+
+    @callback
+    def async_entity_id_changed(self, old_entity_id):
+        # The restored value is not keyed on the entity id: change it in place.
+        super().async_entity_id_changed(old_entity_id)
 
     @property
     def available(self):

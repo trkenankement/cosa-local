@@ -14,6 +14,7 @@
 - **Cihazı Home Assistant'a yönlendir** adımında Wi-Fi kurulumuna birden fazla cihaz yanıt verirse artık yalnız "Kurulum başarısız." yazmaz: hiçbir cihaza güvenilmediği, hiçbir şey gönderilmediği ve yalnız Cosa'yı kurulum moduna alıp (ya da IP adresini girip) tekrar denemeniz gerektiği yazılır.
 - Panelde birden fazla kayıt varken seçici artık iki aynı "Yerel cihaz" satırı göstermez: her kayıt Home Assistant'taki adıyla görünür (ad **Ayarlar → Cihazlar ve hizmetler**'den değiştirilebilir); adlar aynıysa sonuna sıra numarası eklenir.
 - Gereken en düşük Home Assistant sürümü **2026.12.0** oldu (HACS ve README). Önceden 2025.1 yazıyordu, ancak bu sürüm hiç denenmemişti. Home Assistant testleri artık 2026.12.2 üzerinde çalışıyor (önceden 2026.10.4); doğrulama şemaları Home Assistant'ın kendi kullandığı probatio ile kuruluyor.
+- Bir Cosa Local varlığının kimliği (entity ID) **Ayarlar → Varlıklar**'dan değiştirildiğinde varlık artık kaldırılıp yeniden eklenmez, yeni kimliğe yerinde geçer (Home Assistant 2026.12'nin yeni yöntemi; eski yol 2027.11'de kalkıyor).
 - GitHub Actions sürümleri için haftalık, tek pull request'te toplanan Dependabot güncellemeleri eklendi (yeni sürüm en az 5 gün beklenir).
 
 ## 0.13.17

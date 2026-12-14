@@ -534,3 +534,54 @@ async def test_setup_failure_is_translated(hass, monkeypatch, failure, state, ke
     assert entry.error_reason_translation_key == key
     # No private detail of the underlying error reaches the shown reason.
     assert 'synthetic' not in (entry.reason or '') and 'corrupt' not in (entry.reason or '')
+
+
+async def test_entity_id_change_is_taken_over_in_place(hass, monkeypatch):
+    """Home Assistant 2026.12 changes a renamed entity id in place for entity
+    classes that define async_entity_id_changed; the others are still removed
+    and added again until 2027.11. Every Cosa Local entity class opts in."""
+    import importlib
+    import inspect
+
+    from homeassistant.helpers import entity as entity_helper
+    from homeassistant.helpers import entity_registry as er
+
+    from custom_components.cosa_local.entity import CosaEntity
+
+    classes = set()
+    for platform in ('binary_sensor', 'button', 'climate', 'number', 'select', 'sensor', 'switch'):
+        module = importlib.import_module(f'custom_components.cosa_local.{platform}')
+        classes.update(cls for _name, cls in inspect.getmembers(module, inspect.isclass)
+                       if issubclass(cls, CosaEntity) and cls.__module__ == module.__name__)
+    assert len(classes) >= 10
+    requires_readd = entity_helper._entity_class_requires_readd
+    assert [cls.__name__ for cls in classes if requires_readd(cls)] == []
+
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={'source': config_entries.SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result['flow_id'], {'next_step_id': 'simulation'})
+    assert result['type'] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    entry = result['result']
+    registry = er.async_get(hass)
+    climate = next(item for item in er.async_entries_for_config_entry(registry, entry.entry_id)
+                   if item.domain == 'climate')
+    assert hass.states.get(climate.entity_id) is not None
+
+    added = []
+    original = CosaEntity.async_added_to_hass
+
+    async def counting(self):
+        added.append(self.entity_id)
+        await original(self)
+
+    monkeypatch.setattr(CosaEntity, 'async_added_to_hass', counting)
+    registry.async_update_entity(climate.entity_id, new_entity_id='climate.renamed_cosa')
+    await hass.async_block_till_done()
+    assert hass.states.get(climate.entity_id) is None
+    assert hass.states.get('climate.renamed_cosa') is not None
+    assert added == []   # changed in place, not removed and added again
+
+    entry.runtime_data.refresh()   # the runtime listener still writes the renamed entity
+    await hass.async_block_till_done()
+    assert hass.states.get('climate.renamed_cosa') is not None
+    assert await hass.config_entries.async_unload(entry.entry_id)

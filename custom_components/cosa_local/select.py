@@ -1,5 +1,6 @@
 from homeassistant.components.select import SelectEntity
 from homeassistant.const import EntityCategory
+from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.restore_state import RestoreEntity
 from .entity import CosaEntity
@@ -46,6 +47,11 @@ class BoilerModeSelect(CosaEntity, SelectEntity, RestoreEntity):
         last = await self.async_get_last_state()
         if last is not None and last.state in BOILER_MODES:
             self.runtime.boiler_mode = last.state
+
+    @callback
+    def async_entity_id_changed(self, old_entity_id):
+        # The restored value is not keyed on the entity id: change it in place.
+        super().async_entity_id_changed(old_entity_id)
 
     @property
     def available(self):

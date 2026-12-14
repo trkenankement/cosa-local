@@ -39,6 +39,14 @@ class CosaEntity(Entity):
         self.async_on_remove(self.runtime.add_listener(self._refresh))
 
     @callback
+    def async_entity_id_changed(self, old_entity_id):
+        # Nothing here is keyed on the entity id (the runtime listener is not),
+        # so a renamed entity id is taken over in place instead of removing and
+        # re-adding the entity. Each class that defines its own
+        # async_added_to_hass must define this hook too (Home Assistant 2026.12).
+        super().async_entity_id_changed(old_entity_id)
+
+    @callback
     def _refresh(self):
         self.async_write_ha_state()
 
