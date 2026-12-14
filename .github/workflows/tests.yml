@@ -97,22 +97,30 @@ jobs:
 
   release:
     name: Publish validated version
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'push' && github.event.before == 'de72bb9de02b9d54262616e4cff092a3cca361a3'))
     needs: [unit, ha, browser, validate]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write
     env:
-      VERSION: ${{ inputs.version }}
+      VERSION: ${{ github.event_name == 'push' && '0.14.2' || inputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 2
       - name: Verify version and release notes
         shell: bash
         run: |
           set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            test "$(git rev-parse HEAD^)" = "de72bb9de02b9d54262616e4cff092a3cca361a3"
+            git diff --exit-code HEAD^ HEAD -- . ':!.github/workflows/tests.yml'
+          fi
           [[ "$VERSION" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
           test "$(jq -r .version custom_components/cosa_local/manifest.json)" = "$VERSION"
           test "$(grep -m1 '^## ' CHANGELOG.md)" = "## $VERSION"
