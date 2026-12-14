@@ -12,6 +12,7 @@
 - **Cosa cihazımı bağla** adımı artık DNS ve saat seçenekleri kapalıyken de Home Assistant adresinin bu makineye ait olduğunu ve 8883 (MQTT) portunun boş olduğunu denetler (**Yeniden yapılandır**'daki denetimin aynısı). Port başka bir MQTT aracısı ya da başka bir Cosa Local kaydı tarafından kullanılıyorsa kayıt oluşturulmadan anlaşılır bir hata gösterilir. Yeni kaldırılmış bir kaydın kapanmakta olan bağlantıları portu "kullanımda" göstermez.
 - Kayıt yüklenemediğinde artık her durumda aynı İngilizce ileti görünmez: 8883 portu doluysa, kayıtlı HA adresi bu makinede değilse ya da başka bir neden varsa Türkçe/İngilizce ayrı bir açıklama gösterilir ve Home Assistant yeniden dener. Kaydın özel cihaz deposu bozuk ya da okunamıyorsa kayıt "hata" durumunda kalır ve boşuna yeniden denenmez.
 - **Cihazı Home Assistant'a yönlendir** adımında Wi-Fi kurulumuna birden fazla cihaz yanıt verirse artık yalnız "Kurulum başarısız." yazmaz: hiçbir cihaza güvenilmediği, hiçbir şey gönderilmediği ve yalnız Cosa'yı kurulum moduna alıp (ya da IP adresini girip) tekrar denemeniz gerektiği yazılır.
+- Panelde birden fazla kayıt varken seçici artık iki aynı "Yerel cihaz" satırı göstermez: her kayıt Home Assistant'taki adıyla görünür (ad **Ayarlar → Cihazlar ve hizmetler**'den değiştirilebilir); adlar aynıysa sonuna sıra numarası eklenir.
 
 ## 0.13.17
 

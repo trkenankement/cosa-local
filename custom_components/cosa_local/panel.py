@@ -68,7 +68,12 @@ async def remove_entry(hass, entry):
 @callback
 def ws_entries(hass, connection, msg):
     entries = hass.data.get(DOMAIN, {}).get('entries', {})
-    connection.send_result(msg['id'], [{'entry_id': key, 'simulation': runtime.simulation}
+
+    def title(entry_id):
+        # The entry's name in HA (renamable there), so two devices can be told apart.
+        entry = hass.config_entries.async_get_entry(entry_id)
+        return entry.title if entry is not None and isinstance(entry.title, str) else None
+    connection.send_result(msg['id'], [{'entry_id': key, 'simulation': runtime.simulation, 'title': title(key)}
                                      for key, runtime in entries.items() if not runtime.closed])
 
 

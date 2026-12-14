@@ -113,3 +113,12 @@ async def test_panel_websocket_error_codes(hass, hass_ws_client, simulation, mon
 
     msg = await call(7, type='cosa_local/statistics', entry_id=entry_id, days=7, tolerance=0.5)
     assert msg['success'] and msg['result'] == {'available': False, 'simulation': True}
+
+
+async def test_panel_entries_carry_the_entry_title(hass, hass_ws_client, simulation):
+    client = await hass_ws_client(hass)
+    hass.config_entries.async_update_entry(simulation, title='Salon')
+    await client.send_json({'id': 1, 'type': 'cosa_local/entries'})
+    msg = await client.receive_json()
+    assert msg['success']
+    assert msg['result'] == [{'entry_id': simulation.entry_id, 'simulation': True, 'title': 'Salon'}]
