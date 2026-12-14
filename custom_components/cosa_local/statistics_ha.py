@@ -5,7 +5,7 @@ from time import monotonic, time
 
 from homeassistant.helpers.storage import Store
 
-from .statistics import LocalStatistics
+from .statistics import LocalStatistics, numeric
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -15,13 +15,27 @@ async def attach(hass, entry, runtime):
         return
     try:
         store = Store(hass, 1, f'cosa_local_stats.{entry.entry_id}', private=True)
-        runtime.statistics = LocalStatistics(await store.async_load())
+        data = await store.async_load()
+        now, elapsed = time(), monotonic()
+        watermark = data.get('through') if isinstance(data, dict) else None
+        if not numeric(watermark, 0, 253402300799):
+            rows = data.get('hours') if isinstance(data, dict) else None
+            watermark = max((int(k) for k in rows if isinstance(k, str) and len(k) <= 12
+                             and k.isascii() and k.isdecimal()), default=now) if isinstance(rows, dict) else now
+        # Keep the original file untouched during a suspicious cold start.
+        # Even LocalStatistics construction can discard old buckets.
+        uncertain = abs(now - watermark) > 86400
+        runtime.statistics_boot = data if uncertain else None
+        runtime.statistics_offset = (watermark if uncertain else now) - elapsed
+        runtime.statistics_jump = (now - elapsed, elapsed) if uncertain else None
+        runtime.statistics = LocalStatistics(data, watermark if uncertain else now)
         runtime.statistics_store = store
         runtime.statistics_entry = entry
         runtime.statistics_lock = asyncio.Lock()
         runtime.statistics_saved_at = monotonic()
         runtime.history_outdoor = getattr(entry, "options", {}).get("history_outdoor", True)
-        runtime.statistics.prune(time(), getattr(entry, 'options', {}).get('history_days', 367))
+        if not uncertain:
+            runtime.statistics.prune(now, getattr(entry, 'options', {}).get('history_days', 367))
     except Exception:
         _LOGGER.warning('Cosa Local statistics storage unavailable; control continues')
 
@@ -54,10 +68,8 @@ def _clock_ready(runtime, stats, now, elapsed):
         return False
     if elapsed - pending[1] < 300:
         return False
-    # Never let a forward jump evict stored buckets just because it persisted.
-    cutoff = int(now // 3600) * 3600 - stats.retention
-    if offset > reference and stats.hours and min(stats.hours) < cutoff:
-        return False
+    # A full retention window normally has an expired first bucket
+    # after a clock correction. Its presence cannot veto recovery.
     runtime.statistics_offset = offset
     runtime.statistics_jump = None
     return True
@@ -76,6 +88,9 @@ def tick(runtime):
         now = time()
         options = getattr(getattr(runtime, 'statistics_entry', None), 'options', {})
         ready = _clock_ready(runtime, stats, now, monotonic())
+        if ready and getattr(runtime, 'statistics_boot', None) is not None:
+            stats = runtime.statistics = LocalStatistics(runtime.statistics_boot, now)
+            runtime.statistics_boot = None
         if ready and (stats.pruned_hour != int(now // 3600) or stats.retention != options.get('history_days', 367) * 86400):
             stats.prune(now, options.get('history_days', 367))
         enabled = options.get('history_enabled', True)
@@ -108,6 +123,7 @@ async def clear(runtime):
         runtime.clearing = True
         try:
             await runtime.statistics_store.async_remove()
+            runtime.statistics_boot = runtime.statistics_jump = runtime.statistics_offset = None
             runtime.statistics = LocalStatistics()
             runtime.statistics_pending = False
             runtime.statistics_saved_at = monotonic()
@@ -124,7 +140,7 @@ async def close(runtime):
 
 async def _flush(runtime):
     stats = getattr(runtime, 'statistics', None)
-    if stats is not None and (stats.dirty or getattr(runtime, 'statistics_pending', False)):
+    if stats is not None and getattr(runtime, 'statistics_boot', None) is None and (stats.dirty or getattr(runtime, 'statistics_pending', False)):
         try:
             await runtime.statistics_store.async_save(stats.data())
         except Exception:

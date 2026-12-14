@@ -184,6 +184,25 @@ class RecoveryTests(unittest.TestCase):
         asyncio.run(control.tick(AT_HOME))
         self.assertEqual(calls, [])
 
+    def test_seeded_schedule_outages(self):
+        from datetime import timedelta
+        from random import Random
+        rng = Random(144)
+        week = ''.join(rng.choice('2345') * 8 for _ in range(84))
+        prog = p.WeeklyProgram(tuple(week[i:i+96] for i in range(0, 672, 96)))
+        for _ in range(500):
+            start = rng.randrange(672)
+            end = start + rng.randrange(1, 800)
+            day = AT_HOME.replace(hour=0)
+            before = p.CODE_PROFILES[week[start]]
+            after = p.CODE_PROFILES[week[end % 672]]
+            held = rng.choice(p.PROFILES)
+            control, _ = fake({'ha_schedule': True}, [None], [0.])
+            control.desired(snap('manual', before, prog=prog), day + timedelta(minutes=start*15))
+            wanted = control.desired(snap('manual', held, prog=prog), day + timedelta(minutes=end*15))
+            changed = len(set((week * 3)[start:end+1])) > 1
+            self.assertEqual(wanted, after if changed and held != after else None)
+
     def test_guard_saves_changes_only(self):
         from unittest.mock import AsyncMock
         state = [snap('manual', 'away')]

@@ -97,7 +97,7 @@ async def test_outdoor_toggle_keeps_disabled_samples_out_of_both_stores(hass, mo
     assert [row[2] for row in runtime.statistics.hourly(1, 'UTC', now)] == [12.]
 
 
-async def test_expired_history_removed_even_without_samples(hass):
+async def test_expired_history_removed_even_without_samples(hass, monkeypatch):
     t = (int(time.time()) // 3600 - 370 * 24) * 3600
     stats = statistics_ha.LocalStatistics(now=t)
     for stamp in (t, t+60):
@@ -108,6 +108,11 @@ async def test_expired_history_removed_even_without_samples(hass):
                               controller=SimpleNamespace(live=SimpleNamespace(health={})))
     entry = SimpleNamespace(entry_id='exp', options={'history_enabled': False, 'history_days': 7})
     await statistics_ha.attach(hass, entry, runtime)
+    statistics_ha.tick(runtime)
+    assert runtime.statistics_boot is not None
+    wall, elapsed = time.time(), time.monotonic()
+    monkeypatch.setattr(statistics_ha, 'monotonic', lambda: elapsed + 301)
+    monkeypatch.setattr(statistics_ha, 'time', lambda: wall + 301)
     statistics_ha.tick(runtime)
     await statistics_ha.close(runtime)
     assert not (await Store(hass, 1, key, private=True).async_load())['hours']
@@ -156,3 +161,86 @@ async def test_own_number_cannot_be_an_actuator(hass):
     entry = SimpleNamespace(entry_id='self', options={'flow_output_entity': entity.entity_id})
     advisor = await flow_ha.attach(hass, entry, SimpleNamespace(simulation=False))
     assert advisor._output() is None
+
+
+def review_runtime():
+    snap = SimpleNamespace(operation_mode='heating', open_window_state=False, mode='manual', option='home', target=21.)
+    return SimpleNamespace(simulation=False, closed=False, snapshot=lambda: snap, sensor=lambda _: 20.,
+                           controller=SimpleNamespace(live=SimpleNamespace(health={'combiState': 'on'})),
+                           boiler_mode='follow', refresh=lambda: None)
+
+
+@pytest.mark.parametrize('days', [8, 400])
+async def test_suspicious_start_preserves_file_and_recovers(hass, monkeypatch, days):
+    base = int(time.time()) // 3600 * 3600
+    store = Store(hass, 1, 'cosa_local_stats.boot', private=True)
+    stats = statistics_ha.LocalStatistics(now=base)
+    for t in (base, base+60):
+        stats.observe(t, (20., 22., True, 'manual', 'home', False))
+    await store.async_save(stats.data())
+    entry = SimpleNamespace(entry_id='boot', options={'history_days': 7})
+    monkeypatch.setattr(statistics_ha, 'time', lambda: now)
+    for restart in range(3):
+        now = base + days * 86400
+        runtime = review_runtime()
+        await statistics_ha.attach(hass, entry, runtime)
+        statistics_ha.tick(runtime)
+        if restart == 2:
+            for now in (base+120, base+180):
+                statistics_ha.tick(runtime)
+        await statistics_ha.close(runtime)
+        saved = await Store(hass, 1, 'cosa_local_stats.boot', private=True).async_load()
+        assert saved['hours'][str(base)][1] == (120 if restart == 2 else 60)
+
+
+async def test_full_window_recovers_after_forward_sync(hass, monkeypatch):
+    base = int(time.time()) // 3600 * 3600
+    entry = SimpleNamespace(entry_id='recover', options={'history_days': 7})
+    runtime = review_runtime()
+    await statistics_ha.attach(hass, entry, runtime)
+    for t in (base-7*86400, base-7*86400+60, base, base+60):
+        runtime.statistics.observe(t, (20., 22., True, 'manual', 'home', False))
+    monkeypatch.setattr(statistics_ha, 'time', lambda: wall)
+    monkeypatch.setattr(statistics_ha, 'monotonic', lambda: elapsed)
+    for elapsed in (0, 1, 301, 361, 721, 3601, 7201, 86401):
+        wall = base-2*86400 if elapsed == 0 else base+3600+elapsed
+        statistics_ha.tick(runtime)
+    assert runtime.statistics.through == base+3961
+    assert base in runtime.statistics.hours
+    await statistics_ha.close(runtime)
+
+
+@pytest.mark.parametrize('invalid', ['exception', 'mode', 'missing'])
+async def test_storage_failure_blocks_until_explicit_selection(hass, monkeypatch, invalid):
+    from unittest.mock import patch
+    from custom_components.cosa_local.select import BoilerModeSelect
+    from homeassistant.helpers import issue_registry as ir
+    entry = SimpleNamespace(entry_id='x', options={'flow_output_entity': 'number.test_output'})
+    hass.states.async_set('number.test_output', '40', {'unit_of_measurement': '°C', 'min': 30, 'max': 80})
+    writes = []
+
+    async def record(call):
+        writes.append(call.data['value'])
+
+    hass.services.async_register('number', 'set_value', record)
+    monkeypatch.setattr(flow_ha, 'outdoor_observation', lambda *_: 4.)
+    runtime = review_runtime()
+    with patch.object(Store, 'async_load', return_value={'mode': 'broken'} if invalid == 'mode' else None,
+                      side_effect=OSError() if invalid == 'exception' else None):
+        advisor = runtime.flow_advisor = await flow_ha.attach(hass, entry, runtime)
+    advisor.written_at -= 601
+    await advisor.tick()
+    assert not writes and runtime.boiler_mode == 'fixed'
+    assert ir.async_get(hass).async_get_issue('cosa_local', 'flow_storage_x')
+    select = SimpleNamespace(runtime=runtime, async_write_ha_state=lambda: None)
+    await BoilerModeSelect.async_select_option(select, 'follow')
+    await advisor.tick()
+    assert len(writes) == 1
+    assert not ir.async_get(hass).async_get_issue('cosa_local', 'flow_storage_x')
+    await statistics_ha.close(runtime)
+    for _ in range(3):
+        runtime = review_runtime()
+        advisor = runtime.flow_advisor = await flow_ha.attach(hass, entry, runtime)
+        await advisor.tick()
+        assert len(writes) == 1
+        await statistics_ha.close(runtime)

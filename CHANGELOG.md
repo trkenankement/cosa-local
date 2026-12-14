@@ -2,6 +2,15 @@
 
 0.13.6 ve 0.13.13 sürümleri yayımlanmadı.
 
+## 0.14.4
+
+- Kombi ayarı okunamazsa veya otomatik çıkış tanımlıyken kayıtlı mod yoksa otomatik yazma durdurulur. Depolamayı kontrol edip petek suyu modunu tekrar seçin. Sabit seçim panelden yeniden doğrulanabilir.
+- Entegrasyon yüklenince otomatik kombi sıcaklık çıkışı ilk komut için 10 dakika bekler. Röle ve profil komutları bu beklemeden etkilenmez.
+- Manuel öneriler sıcaklık sınırlarına uyar. Hava verisi kesildiğinde son hesap ve kullanıcının güncel kombi değeri ayrı gösterilir.
+- Düşürme önerisi için son haftada en az 72 ayrı tamamlanmış saat diliminde veri gerekir. Bir saati aşan ölçüm boşluğu 24 saatlik beklemeyi yeniden başlatır.
+- Açılışta son kayıtla saat farkı bir günü aşıyorsa istatistik dosyası saat düzelene veya beş dakika kararlı kalana kadar korunur. Dolu saklama aralığı, saat düzeltmesinden sonra kayıtların devam etmesini engellemez.
+- Sürüm kabul senaryoları, yıllık kayıt simülasyonu, yeniden başlatma ve kesinti testleri eklendi.
+
 ## 0.14.3
 
 - Otomatik kombi çıkışı yalnızca yapılandırılan sıcaklık sınırlarıyla cihazın izin verdiği aralık kesişiyorsa çalışır. Yerden ısıtmada 45 °C üst sınırı korunur. Uygun olmayan çıkışta panel uyarı gösterir.

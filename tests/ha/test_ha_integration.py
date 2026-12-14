@@ -245,6 +245,9 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
     assert saved_options['type'] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
     await entry.runtime_data.flow_advisor.tick()
+    assert not writes  # a reload must not bypass the ten-minute cooldown
+    entry.runtime_data.flow_advisor.written_at -= 601
+    await entry.runtime_data.flow_advisor.tick()
     report = entry.runtime_data.flow_report
     assert 30 <= report['flow'] <= 65 and report['outdoor'] == 2.0
     assert writes == [{'entity_id': 'number.boiler', 'value': report['flow']}]

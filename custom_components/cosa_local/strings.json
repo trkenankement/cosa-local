@@ -314,6 +314,10 @@
     }
   },
   "issues": {
+    "flow_storage": {
+      "title": "Boiler mode could not be restored",
+      "description": "Automatic writes are paused. Check storage and select the boiler water mode again in Home Assistant."
+    },
     "device_clock_missing": {
       "title": "Cosa device clock is missing",
       "description": "The Cosa control unit has reported no valid clock for more than 10 minutes. Without internet it takes the time from the paired thermostat. Check that the thermostat is powered and paired; until then the weekly program may run at the wrong time."

@@ -135,7 +135,7 @@ class FlowAdvisorTests(unittest.TestCase):
         self.assertIsNone(runtime.flow_report['advice'])   # < 12 h of weather since start
         adv.cold.appendleft((1000.0 - flow_ha.LOWER_COVERAGE, 30.0, 0.0))
         self.tick(adv, 1180.0 + flow_ha.ADVICE_LOWER_AFTER)
-        self.assertEqual(runtime.flow_report['advice'], 'lower')
+        self.assertIsNone(runtime.flow_report['advice'])  # two isolated records
 
     def test_lower_waits_again_after_sign_flip(self):
         adv, _, runtime = advisor({}, trim=0.0)
@@ -211,6 +211,44 @@ class FlowAdvisorTests(unittest.TestCase):
             self.tick(adv, float(t))
         self.assertEqual(runtime.flow_report['manual'], cold)      # still covers last night
         self.assertLess(runtime.flow_report['flow'], cold)
+
+    def test_hand_limits_across_applied_values(self):
+        for emitter in ('radiator', 'underfloor'):
+            for low, high in [(20., 40.), (38., 65.), (40.5, 44.5), (30., 80.)]:
+                cfg = flow_ha.flow.settings(dict(flow_emitter=emitter, flow_min_flow=low, flow_max_flow=high))
+                for need in range(20, 81):
+                    for applied in (None, 30., 40., 45., 49., 65., 80.):
+                        value = flow_ha._hand_value(cfg, need, applied)
+                        self.assertTrue(low <= value <= (min(high, 45.) if emitter == 'underfloor' else high))
+
+    def test_stale_weather_keeps_actual_hand_setting(self):
+        adv, _, runtime = advisor({'flow_emitter': 'underfloor'})
+        runtime.boiler_set = 49.
+        flow_ha.outdoor_observation = lambda *_: -15.
+        self.tick(adv, 1000)
+        self.assertEqual(runtime.flow_report['manual'], 45)
+        runtime.boiler_set = 50.
+        flow_ha.outdoor_observation = lambda *_: None
+        self.tick(adv, 1060)
+        self.assertEqual(runtime.flow_report['boiler_set'], 50.)
+        self.assertIsNone(runtime.flow_report['advice'])
+        self.assertTrue(runtime.flow_report['stale'])
+        self.tick(adv, 20000)
+        self.assertIsNone(runtime.flow_report)
+
+    def test_periodic_requests_per_day(self):
+        from unittest.mock import patch
+        with patch.object(flow_ha, 'monotonic') as clock:
+            for interval in (15, 30, 60, 120):
+                clock.return_value = 0
+                adv, _, _ = advisor({'history_minutes': interval})
+                calls = []
+                adv.store.async_delay_save = lambda *args: calls.append(clock.return_value)
+                for minute in range(1441):
+                    clock.return_value = minute * 60
+                    flow_ha.outdoor_observation = lambda *_: 10 - minute / 100
+                    self.tick(adv, minute * 60)
+                self.assertEqual(len(calls), 1440 // interval)
 
     def test_hand_value_keeps_current_and_uses_round_steps(self):
         cfg = flow_ha.flow.settings({})
@@ -328,6 +366,10 @@ class FlowAdvisorTests(unittest.TestCase):
         self.assertEqual(saved['advice'][0], -1)
         fresh = flow_ha.FlowAdvisor(hass, adv.entry, runtime, adv.store, saved)
         self.assertEqual((fresh.advice_sign, fresh.advice_since), (-1, 1060.0))
+        self.tick(fresh, 1120.0)
+        self.assertEqual(fresh.advice_since, 1060.0)
+        self.tick(fresh, 4721.0)
+        self.assertEqual(fresh.advice_since, 4721.0)
 
     def test_week_window_and_storage(self):
         adv, _, runtime = advisor({}, trim=0.0)
@@ -353,8 +395,14 @@ class FlowAdvisorTests(unittest.TestCase):
         self.tick(adv, 1060.0)
         self.tick(adv, 1060.0 + 12 * 3600)
         self.assertIsNone(runtime.flow_report['advice'])      # not after half a day
-        self.tick(adv, 1060.0 + flow_ha.ADVICE_LOWER_AFTER)
+        for hour in range(13, 72):
+            self.tick(adv, 1060.0 + hour * 3600)
+            self.assertIsNone(runtime.flow_report['advice'])
+        for hour in range(72, 86):
+            self.tick(adv, 1060.0 + hour * 3600)
         self.assertEqual(runtime.flow_report['advice'], 'lower')
+        self.tick(adv, 1060.0 + 96 * 3600)
+        self.assertIsNone(runtime.flow_report['advice'])
 
 
 if __name__ == '__main__':

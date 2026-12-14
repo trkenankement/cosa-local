@@ -67,6 +67,12 @@ class BoilerModeSelect(CosaEntity, SelectEntity, RestoreEntity):
     async def async_select_option(self, option):
         if option not in BOILER_MODES:
             raise HomeAssistantError('Invalid boiler water setting')
+        advisor = getattr(self.runtime, 'flow_advisor', None)
+        if advisor is not None and advisor.mode_uncertain:
+            try:
+                await advisor.confirm_mode(option)
+            except Exception as err:
+                raise HomeAssistantError('Boiler mode could not be saved') from err
         self.runtime.boiler_mode = option
         self.async_write_ha_state()
         advisor = getattr(self.runtime, 'flow_advisor', None)

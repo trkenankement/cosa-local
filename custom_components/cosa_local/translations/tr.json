@@ -314,6 +314,10 @@
     }
   },
   "issues": {
+    "flow_storage": {
+      "title": "Kombi ayarı doğrulanamadı",
+      "description": "Otomatik yazma durduruldu. Depolamayı kontrol edin ve Home Assistant üzerinden petek suyu modunu yeniden seçin."
+    },
     "device_clock_missing": {
       "title": "Cosa cihaz saati yok",
       "description": "Cosa kontrol ünitesi 10 dakikadan uzun süredir geçerli saat bildirmiyor. İnternet olmadan saati muhtemelen eşli termostattan alır. Termostatın pilini ve eşleşmesini kontrol edin; saat gelene kadar haftalık program yanlış saatte çalışabilir."

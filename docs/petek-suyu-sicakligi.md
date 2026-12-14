@@ -108,7 +108,7 @@ Cosa kombiyi yalnız röleyle açıp kapatır; petek suyunu kombinin panelinden 
 
 1. **Kombide ayarlı petek suyu sıcaklığı** varlığına (ya da panelin Cihaz sekmesindeki kutuya) kombinin panelindeki **ayar değerini** girin. Ekranda o an görünen sıcaklık değil. Kombide değiştirdiğinizde burayı da güncelleyin.
 2. **Önerilen (kombiye girilecek)** değeri şöyle hesaplanır: son 7 günün en soğuk saatindeki (3 saatlik ortalama) dış sıcaklıkta ve haftanın konfor hedefinde eğri + öğrenilen kaydırma. Kombi her gün ayarlanmadığı için öneri haftalıktır; saatlik hava geçmişi diske kaydedilir. Elle yapılan bir iş olduğu için amaç en az değişiklikle en çok fayda: kombideki değer haftanın ihtiyacını karşılıyorsa ve ondan en fazla 5 K yüksekse öneri aynı değerdir; değişiklik gerekiyorsa 5 K'lik yuvarlak basamağa (40, 45, 50…) çıkılır ya da inilir. Fazla sıcak su rölede kesilir, yoğuşma kaybı yaklaşık %1'dir; buna karşılık değişiklik sayısı sezonda birkaç taneye düşer. Oda düzeltmesi katılmaz; oda kontrolünü zaten termostat yapar ve onun ±0,15 K'lik aç/kapa salınımı öneriyi oynatırdı. Değer tam sayıdır ve ancak 0,75 K'lik bir değişimde güncellenir.
-3. Fark 2 K'yi geçerse panel uyarır: yükseltme hemen (konfor); düşürme en az 1 gün sürdükten ve en az 3 günlük hava geçmişi biriktikten sonra önerilir. Kombiyi bilerek sabit tutuyorsanız aşağıdaki "Sabit tut" bölümüne bakın. Röle fazlayı keser; az kalmak ise konfor kaybettirir.
+3. Fark 2 K'yi geçerse panel uyarır: yükseltme hemen (konfor); düşürme en az 1 gün sürdükten ve son 7 günde en az 72 ayrı tamamlanmış saatte ölçüm alındıktan sonra önerilir. Kombiyi bilerek sabit tutuyorsanız aşağıdaki "Sabit tut" bölümüne bakın. Röle fazlayı keser; az kalmak ise konfor kaybettirir.
 
 ### Öğrenme: sınır kestirimi
 
@@ -145,6 +145,8 @@ Yoğuşmalı kombiler, [dönüş suyu yaklaşık 54 °C'nin altındayken](https:
 | Dış sıcaklık kaynağı | Tek hava durumu varlığı | Birden fazlaysa seçmeniz gerekir |
 | Kombi modülasyonu | Boş | `%` veren bir sensör |
 | Yazılacak varlık | Boş | Boşken kombiye hiçbir şey yazılmaz |
+
+Entegrasyon yüklendikten sonra otomatik sıcaklık çıkışı 10 dakika bekler. Kayıtlı mod doğrulanamazsa çıkış durur. Depolamayı kontrol edip **Cihaz** sekmesinde modu yeniden seçin.
 
 Yazılacak bir `number` varlığı seçerseniz değer en az 1 °C değiştiğinde ve en sık 10 dakikada bir yazılır, hem yapılandırılan sınırlar hem varlığın kendi alt ve üst sınırları uygulanır. Yerden ısıtmada üst sınır 45 °C’dir. Çıkışın birimi °C olmalı ve iki sınırı da belirtilmelidir. Aralıklar kesişmiyorsa veya varlık Cosa Local tarafından sağlanıyorsa komut gönderilmez. Çıkışı başka bir entegrasyonun kombi suyu sıcaklık ayarından seçin.
 

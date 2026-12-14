@@ -124,3 +124,23 @@ class StatisticsTests(unittest.TestCase):
             restored.observe(self.t + offset, self.on)
         self.assertEqual(restored.through, self.t + 10800)
         self.assertEqual(sum(row[1] for row in restored.hours.values()), 10800)
+
+    def test_year_of_minute_samples_and_retention(self):
+        stats = self.stats
+        for minute in range(365 * 1440 + 1):
+            stats.observe(self.t + minute * 60, self.on if minute % 60 < 30 else self.off)
+        self.assertEqual(sum(row[0] for row in stats.hours.values()), 365 * 86400)
+        self.assertEqual(sum(row[1] for row in stats.hours.values()), 365 * 43200)
+        for days in (367, 180, 90, 30, 7):
+            stats.prune(self.t + 365 * 86400, days)
+            self.assertEqual(sum(row[0] for row in stats.hours.values()), min(365, days) * 86400)
+
+    def test_legacy_v1_upgrade(self):
+        from custom_components.cosa_local.statistics import SIZE_V1
+        for seconds in (0, 60):
+            self.stats.observe(self.t + seconds, self.on)
+        row = self.stats.hours[self.t][:SIZE_V1]
+        old = {'version': 1, 'hours': {str(self.t): row, 'invalid': []}}
+        restored = LocalStatistics(old, now=self.t+120)
+        self.assertEqual(restored.data()['version'], 2)
+        self.assertEqual(restored.hours[self.t], row + [0., 0.])

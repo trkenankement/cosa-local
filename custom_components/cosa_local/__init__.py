@@ -266,7 +266,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         except Exception:
             log.warning('Cosa Local: %s storage not removed', key)
     from homeassistant.helpers import issue_registry as ir
-    for issue in ('listen_address_', 'bootstrap_file_'):
+    for issue in ('listen_address_', 'bootstrap_file_', 'flow_storage_'):
         ir.async_delete_issue(hass, DOMAIN, issue + entry.entry_id)
     token = entry.data.get('storage')
     if token:

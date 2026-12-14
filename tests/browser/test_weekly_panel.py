@@ -498,6 +498,19 @@ class DashboardTests(unittest.TestCase):
         fixed.focus();self.page.keyboard.press('Enter')
         expect(fixed).to_have_attribute('aria-pressed','true');expect(follow).to_have_attribute('aria-pressed','false')
         self.assertEqual(self.page.evaluate('services'),[['select','select_option',{'entity_id':'select.boiler_mode','option':'fixed'}]])
+    def test_reconfirm_fixed_after_unreadable_store(self):
+        self.with_boiler()
+        self.page.evaluate("""async()=>{const ui=document.querySelector('cosa-local-panel');
+          const get=fakeHass.callWS;boilerMode='fixed';
+          fakeHass.callWS=async m=>{const result=await get(m);
+            if(result.flow)result.flow.mode_uncertain=!services.length;
+            return result;};await ui.poll();}""")
+        notice = self.page.get_by_text('Kayıtlı mod doğrulanamadı.', exact=False)
+        expect(notice).to_be_visible()
+        self.page.locator('#boiler-fixed').click()
+        expect(notice).to_have_count(0)
+        self.assertEqual(self.page.evaluate('services[0][2].option'), 'fixed')
+
     def test_boiler_mode_failure_is_alert(self):
         self.with_boiler()
         self.page.evaluate("()=>{fakeHass.callService=async()=>{throw Error('refused');};}")

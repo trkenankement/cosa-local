@@ -426,6 +426,7 @@ class CosaLocalPanel extends HTMLElement {
     // Folded by default; the one-line explanation opens it.
     const more=()=>{const box=this.compact(make,tr?'Hesap ayrıntıları':'How it was calculated','_flowDetailsOpen');box.append(make('p',tr?'Petek suyu sıcaklığı, kombideki kalorifer suyu ayarıdır (kombiden peteklere giden su). Cosa Local kombiye yazmaz.':'The flow temperature is the heating water setting on the boiler (water sent to the radiators). Cosa Local never writes to the boiler.','small'));const inner=make('div',null,'deviceRows');inner.append(...detail);box.append(inner);return box;};
     section.append(make('h2',tr?'Petek suyu sıcaklığı':'Boiler flow temperature'));
+    if(f.mode_uncertain)section.append(make('p',tr?'Kayıtlı mod doğrulanamadı. Otomatik yazma durduruldu. Depolamayı kontrol edip modu yeniden seçin.':'Stored mode unavailable. Automatic writes paused. Check storage and select the mode again.','notice'));
     if(f.output_blocked)section.append(make('p',tr?'Otomatik yazma durduruldu. Kombi çıkışını, birimini ve sıcaklık sınırlarını kontrol edin.':'Automatic writes paused. Check the boiler output, units and temperature limits.','notice'));
     if(f.stale)section.append(make('p',tr?'Dış hava verisi şu an yok; son hesap gösteriliyor.':'Outdoor data is missing right now; showing the last result.','small'));
     const fixed=f.boiler_mode==='fixed';
@@ -434,7 +435,7 @@ class CosaLocalPanel extends HTMLElement {
       // A write needs an explicit click, Enter or Space; arrow keys do nothing here.
       const seg=make('div',null,'modeSwitch');seg.setAttribute('role','group');seg.setAttribute('aria-label',tr?'Petek suyu sıcaklığı ayarı':'Boiler flow temperature setting');
       for(const [mode,label] of [['follow',tr?'Öneriyi izle':'Follow advice'],['fixed',tr?'Sabit tut':'Keep fixed']]){const on=(mode==='fixed')===fixed;const b=make('button',label);b.id='boiler-'+mode;b.setAttribute('aria-pressed',String(on));b.disabled=this._busy;
-        b.addEventListener('click',()=>{if(!on)void this.setBoilerMode(mode);});
+        b.addEventListener('click',()=>{if(!on||f.mode_uncertain)void this.setBoilerMode(mode);});
         seg.append(b);}
       section.append(seg);}
     if(!Number.isFinite(f.manual)){  // written automatically to a boiler entity

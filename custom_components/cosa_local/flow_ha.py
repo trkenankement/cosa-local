@@ -92,16 +92,17 @@ def _hand_value(cfg, need, applied):
     low, high = flow._limits(cfg)   # underfloor stays at or below 45 C
     step = min(high, max(low, SET_STEP * math.ceil(need / SET_STEP)))
     if applied is None:
-        return int(step)
+        return flow.clamp(int(step), low, high)
     if need > applied + ADVICE_K or need <= applied - LOWER_MARGIN:
-        return int(step)
-    return int(round(applied))
+        return flow.clamp(int(step), low, high)
+    return flow.clamp(int(round(applied)), low, high)
 
 
 class FlowAdvisor:
     def __init__(self, hass, entry, runtime, store, stored=None):
         self.hass, self.entry, self.runtime, self.store = hass, entry, runtime, store
         self.registry = None
+        self.mode_uncertain = False
         self.outdoor = flow.OutdoorAverage()
         stored = stored if isinstance(stored, dict) else {}
         self.trim = flow.Trim(stored.get('trim', 0.0))
@@ -136,6 +137,8 @@ class FlowAdvisor:
         self.evidence = deque()      # (time, heating, target - room), undisturbed only
         self.evidence_target = None
         self.written_at = None
+        last_sample = stored.get('advice_checked')
+        self._last_advice_sample = last_sample if flow.stored_number(last_sample) else None
         self.limit = None
         self.last_flow = None
         self.written_value = None
@@ -198,6 +201,11 @@ class FlowAdvisor:
             runtime.flow_report = {**self.last_report[1], 'stale': True, 'boiler_mode': mode,
                                    'advice': None, 'adequacy': None}
             runtime.flow_report.pop('raise_to', None)
+            runtime.flow_report['mode_uncertain'] = self.mode_uncertain
+            runtime.flow_report['output_blocked'] = bool(self.entry.options.get('flow_output_entity')) and self._output() is None
+            if 'manual' in runtime.flow_report:
+                applied = getattr(runtime, 'boiler_set', None)
+                runtime.flow_report.update(boiler_set=applied, manual_delta=None)
             self.trim.reset()
             self.bound.reset()
             return
@@ -215,7 +223,8 @@ class FlowAdvisor:
             if self._observe_hour(self.recorded_cold, now, recorded_sample, snap.target):
                 # Keep the current minimum in memory. A clean shutdown flushes
                 # this even if the periodic save is not yet due.
-                self._history_dirty = self.save_pending = True
+                if not self.mode_uncertain:
+                    self._history_dirty = self.save_pending = True
         room = runtime.sensor('temperature')
         heat = runtime.controller.live.health.get('combiState')
         modulation = _number(self.hass, self.entry.options.get('flow_modulation_entity'))
@@ -274,6 +283,8 @@ class FlowAdvisor:
             report['raise_to'] = round(min(top, max(report.get('manual', report['flow']), base + 3)))
             if report['raise_to'] <= base:
                 report.pop('raise_to')   # already at the top of the range
+        if self.mode_uncertain:
+            report['mode_uncertain'] = True
         if automatic and out is None:
             report['output_blocked'] = True
         runtime.flow_report = report
@@ -289,6 +300,12 @@ class FlowAdvisor:
     def _advice(self, now, delta):
         """'raise' at once, 'lower' after it held for hours; None below 2 K."""
         sign = 0 if delta is None or abs(delta) < 1 else (1 if delta > 0 else -1)
+        # A long absence is not evidence that the boiler stayed too hot.
+        previous = self._last_advice_sample
+        self._last_advice_sample = now
+        if sign == -1 and self.advice_sign == -1 and (
+                previous is None or not 0 <= now - previous <= 3600):
+            self.advice_since = now
         if sign != self.advice_sign:
             self.advice_sign = sign
             self.advice_since = now if sign else None
@@ -298,7 +315,9 @@ class FlowAdvisor:
         if sign > 0:
             return 'raise'
         # A fresh restart knows only a few hours of weather: never lower on that.
-        covered = now - self.cold[0][0] if self.cold else 0.0
+        hour = now - now % 3600
+        covered = 3600 * len({stamp for stamp, _, _ in self.cold
+                              if hour - COLD_SPAN <= stamp < hour and stamp % 3600 == 0})
         if now - self.advice_since < ADVICE_LOWER_AFTER or covered < LOWER_COVERAGE:
             return None
         return 'lower'
@@ -355,8 +374,21 @@ class FlowAdvisor:
             changed = True
         return changed
 
+    async def confirm_mode(self, option):
+        """Require a durable user choice after failed restoration."""
+        if not self.mode_uncertain:
+            return
+        async with self._lock:
+            await self.store.async_save({**self.storage_data(), 'mode': option})
+            self.mode_uncertain = False
+            self._saved_mode = option
+            self.has_stored_mode = True
+            self.runtime.boiler_mode = option
+            from homeassistant.helpers import issue_registry as ir
+            ir.async_delete_issue(self.hass, 'cosa_local', 'flow_storage_' + self.entry.entry_id)
+
     def _save(self):
-        if getattr(self.runtime, 'statistics_closing', False):
+        if self.mode_uncertain or getattr(self.runtime, 'statistics_closing', False):
             return
         self.save_pending = True
         self.store.async_delay_save(self.storage_data, 1)
@@ -368,6 +400,7 @@ class FlowAdvisor:
             'trim': self.trim.value, 'bound': self.bound.to_json(),
             'cold': [list(h) for h in self.recorded_cold] if self.entry.options.get('history_outdoor', True) else [],
             'mode': getattr(self.runtime, 'boiler_mode', 'follow'),
+            'advice_checked': self._last_advice_sample if self.advice_sign == -1 else None,
             'advice': ([self.advice_sign, self.advice_since]
                        if self.advice_sign and self.advice_since is not None else None)}
 
@@ -381,7 +414,7 @@ class FlowAdvisor:
         out = self._output()
         # Wall clock corrections must neither bypass nor prolong the cooldown.
         now = monotonic()
-        if out is None or (self.written_at is not None and now - self.written_at < WRITE_INTERVAL):
+        if self.mode_uncertain or out is None or (self.written_at is not None and now - self.written_at < WRITE_INTERVAL):
             return
         value = self._bounded(value, out)
         if abs(value - out[0]) < WRITE_STEP:
@@ -402,11 +435,29 @@ async def attach(hass, entry, runtime):
     if runtime.simulation:
         return None
     store = Store(hass, 1, f'cosa_local_flow.{entry.entry_id}', private=True)
+    from homeassistant.helpers import entity_registry, issue_registry as ir
+    from .const import DOMAIN
+    issue = 'flow_storage_' + entry.entry_id
     try:
         stored = await store.async_load()
+        # HA can move malformed JSON aside and return None. An existing
+        # actuator without a saved mode must not silently start following.
+        if stored is None:
+            uncertain = bool(getattr(entry, 'options', {}).get('flow_output_entity'))
+        else:
+            uncertain = not isinstance(stored, dict) or stored.get('mode') not in ('fixed', 'follow')
     except Exception:
-        stored = None
-    from homeassistant.helpers import entity_registry
+        stored, uncertain = None, True
+    if uncertain:
+        runtime.boiler_mode = 'fixed'
+        ir.async_create_issue(hass, DOMAIN, issue, is_fixable=False, severity=ir.IssueSeverity.ERROR,
+                              translation_key='flow_storage')
+    else:
+        ir.async_delete_issue(hass, DOMAIN, issue)
     advisor = FlowAdvisor(hass, entry, runtime, store, stored)
+    advisor.mode_uncertain = uncertain
+    advisor.has_stored_mode |= uncertain
+    # No additional SD writes. A fresh process cannot know the last send time.
+    advisor.written_at = monotonic()
     advisor.registry = entity_registry.async_get(hass)
     return advisor
