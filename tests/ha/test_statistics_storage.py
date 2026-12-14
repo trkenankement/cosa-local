@@ -95,3 +95,19 @@ async def test_outdoor_toggle_keeps_disabled_samples_out_of_both_stores(hass, mo
     saved = await Store(hass, 1, 'cosa_local_flow.toggle', private=True).async_load()
     assert saved['cold'] == [[7200, 12., 21.]]
     assert [row[2] for row in runtime.statistics.hourly(1, 'UTC', now)] == [12.]
+
+
+async def test_expired_history_removed_even_without_samples(hass):
+    t = (int(time.time()) // 3600 - 370 * 24) * 3600
+    stats = statistics_ha.LocalStatistics(now=t)
+    for stamp in (t, t+60):
+        stats.observe(stamp, (21., 22., True, 'manual', 'home', False), 7)
+    key = 'cosa_local_stats.exp'
+    await Store(hass, 1, key, private=True).async_save(stats.data())
+    runtime = SimpleNamespace(simulation=False, closed=False, snapshot=lambda: None,
+                              controller=SimpleNamespace(live=SimpleNamespace(health={})))
+    entry = SimpleNamespace(entry_id='exp', options={'history_enabled': False, 'history_days': 7})
+    await statistics_ha.attach(hass, entry, runtime)
+    statistics_ha.tick(runtime)
+    await statistics_ha.close(runtime)
+    assert not (await Store(hass, 1, key, private=True).async_load())['hours']

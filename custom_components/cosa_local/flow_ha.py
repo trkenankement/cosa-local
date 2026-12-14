@@ -121,6 +121,8 @@ class FlowAdvisor:
         self._saved_mode = getattr(runtime, 'boiler_mode', 'follow')
         self.last_report = None      # (time, report) shown stale during a weather gap
         self._lock = asyncio.Lock()
+        self._history_dirty = False
+        self._saved_at = monotonic()
         self._learned_at = None
         self.advice_since = None     # when the hand value first differed by >= 2 K
         self.advice_sign = 0
@@ -158,6 +160,8 @@ class FlowAdvisor:
         recording = self.entry.options.get('history_outdoor', True)
         if not recording:
             self.stop_recording()
+        if self._history_dirty and monotonic() - self._saved_at >= self.entry.options.get('history_minutes', 15) * 60:
+            self._save()
         if self._learned_at is not None and now < self._learned_at:
             self._learned_at = self.last_report = None
             self.evidence.clear()
@@ -195,7 +199,9 @@ class FlowAdvisor:
         if recording:
             recorded_sample = self.recorded_outdoor.update(now, sample)
             if self._observe_hour(self.recorded_cold, now, recorded_sample, snap.target):
-                self._save()
+                # Keep the current minimum in memory. A clean shutdown flushes
+                # this even if the periodic save is not yet due.
+                self._history_dirty = self.save_pending = True
         room = runtime.sensor('temperature')
         heat = runtime.controller.live.health.get('combiState')
         modulation = _number(self.hass, self.entry.options.get('flow_modulation_entity'))
@@ -343,6 +349,8 @@ class FlowAdvisor:
             return
         self.save_pending = True
         self.store.async_delay_save(self.storage_data, 1)
+        self._history_dirty = False
+        self._saved_at = monotonic()
 
     def storage_data(self):
         return {

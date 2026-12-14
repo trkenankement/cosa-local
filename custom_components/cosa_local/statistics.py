@@ -44,6 +44,13 @@ class LocalStatistics:
             # discard the already observed part of the next UTC bucket.
             if numeric(stored.get('through'), now - RETENTION, now + 86400):
                 self.through = stored['through']
+            # A cold boot can precede time synchronisation by days. Trust a
+            # distant watermark only when its last bucket also validates.
+            end = stored.get('through')
+            if numeric(end, now + 86400, 253402300799):
+                anchor = int((end - 0.0001) // 3600) * 3600
+                if str(anchor) in stored['hours']:
+                    self.through = end
             upper = max(now, self.through or now)
             for key, row in stored['hours'].items():
                 if version == 1 and isinstance(row, list) and len(row) == SIZE_V1:
@@ -51,6 +58,9 @@ class LocalStatistics:
                 if not isinstance(key, str) or len(key) > 12 or not key.isascii() or not key.isdecimal():
                     continue
                 hour = int(key)
+                if hour < now - RETENTION:
+                    self.dirty = True
+                    continue
                 if (hour % 3600 or not now - RETENTION <= hour <= upper
                         or not isinstance(row, list) or len(row) != SIZE
                         or not all(numeric(x, -1e9, 1e9) for x in row)
@@ -60,6 +70,10 @@ class LocalStatistics:
                         or any(x < 0 for i, x in enumerate(row) if i not in SIGNED)):
                     continue
                 self.hours[hour] = list(row)
+
+            if self.through is not None and self.through > now + 86400 and anchor not in self.hours:
+                self.through = None
+                self.hours = {k: v for k, v in self.hours.items() if k <= now}
 
     def data(self):
         # Two decimals keep the yearly file small (~1 MB instead of ~3 MB).

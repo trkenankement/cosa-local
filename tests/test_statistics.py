@@ -98,3 +98,11 @@ class StatisticsTests(unittest.TestCase):
         restored = LocalStatistics(s.data(), self.t+3500)
         restored.observe(self.t+3590, self.off)
         self.assertEqual(restored.summary(1, .5, 'UTC', self.t+3660)['heat'], 120)
+
+    def test_boot_before_clock_sync(self):
+        for offset in (0, 60):
+            self.stats.observe(self.t + offset, self.on)
+        restored = LocalStatistics(self.stats.data(), self.t - 2 * 86400)
+        for offset in (-86400, -86340, 120, 180):
+            restored.observe(self.t + offset, self.on)
+        self.assertEqual(sum(row[1] for row in restored.hours.values()), 120)

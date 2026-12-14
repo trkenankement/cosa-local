@@ -88,6 +88,9 @@ def ws_program(hass, connection, msg):
         return
     view = panel_view(runtime)
     view['version'] = VERSION
+    action = getattr(getattr(runtime, 'local_control', None), 'last_action', None)
+    if action:
+        view['last_action'] = action
     if not runtime.simulation:
         view['health'] = {**runtime.controller.health_summary(), **runtime.diagnostic_details()}
     if getattr(runtime, 'flow_report', None) is not None:

@@ -291,6 +291,20 @@ class FlowAdvisorTests(unittest.TestCase):
         self.tick(adv, 1000.0)
         self.assertEqual(runtime.flow_report['cold_outdoor'], 5.0)
 
+    def test_minima_are_batched(self):
+        from unittest.mock import patch
+        calls = []
+        with patch.object(flow_ha, 'monotonic') as clock:
+            clock.return_value = 0
+            adv, _, _ = advisor({'history_minutes': 120})
+            adv.store.async_delay_save = lambda fn, delay: calls.append(fn())
+            for minute in range(121):
+                clock.return_value = minute * 60
+                flow_ha.outdoor_observation = lambda *args: 12 - minute / 10
+                self.tick(adv, minute * 60)
+                self.assertEqual(len(calls), minute // 120)
+            self.assertTrue(calls[0]['cold'])
+
     def test_mode_and_lower_timer_survive_restart(self):
         saved = {}
         adv, hass, runtime = advisor({}, trim=0.0)

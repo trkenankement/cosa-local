@@ -2,6 +2,15 @@
 
 0.13.6 ve 0.13.13 sürümleri yayımlanmadı.
 
+## 0.14.2
+
+- Manuel koruma açıkken son gözlenen manuel profil cihaz bazında saklanır. Program moduna geçildiğinde eski manuel tercih temizlenir.
+- Home Assistant haftalık programı yürütürken cihaz bağlantısı kesilirse, bağlantı döndüğünde arada kaçırılan geçişleri de hesaba katar. Yalnızca güncel profil uygulanır.
+- Cihaz sekmesi son doğrulanan otomatik profil müdahalesinin zamanını, nedenini ve profil değişimini gösterir. Bu bilgi bellekte tutulur.
+- Petek suyu geçmişi istatistik kayıt aralığına göre toplu kaydedilir. Mod ve öğrenme ayarları değiştiğinde bekleyen geçmiş de kaydedilebilir.
+- Saat eşitlenmeden başlayan sistemlerde geçerli son kayıtla doğrulanan istatistikler korunur. Süresi dolmuş kayıtlar, yeni ölçüm gelmese bile kayıt dosyasından temizlenir.
+- Aynı yönetici ve cihaz için bağlantı yenilendiğinde program taslağı korunur. Cihaz durumu değiştiyse kaydetmeden önce inceleme gerekir.
+
 ## 0.14.1
 
 - Dış sıcaklık geçmişi kapalıyken alınan ölçümler, kayıt yeniden açıldığında geçmişe veya kayıtlı ortalamalara eklenmez. Anlık petek suyu önerisi bellekte çalışmayı sürdürür.

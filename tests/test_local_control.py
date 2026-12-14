@@ -148,5 +148,42 @@ class SafetyTests(unittest.TestCase):
         self.assertEqual(len(calls), 2)
 
 
+class RecoveryTests(unittest.TestCase):
+    def test_schedule_cancels_guard_after_restart(self):
+        from unittest.mock import AsyncMock
+        store = SimpleNamespace(async_load=AsyncMock(return_value={'profile': 'sleep'}), async_save=AsyncMock())
+        state = [snap('station')]
+        control, calls = fake({'manual_guard': True}, state, [0.0])
+        asyncio.run(control.attach(store))
+        asyncio.run(control.tick(AT_HOME))
+        self.assertEqual(calls, [('manual', {'profile': 'sleep'})])
+        self.assertEqual(control.last_action['profile'], 'sleep')
+        self.assertFalse(control.last_action['scheduled'])
+        state[0] = snap('schedule')
+        asyncio.run(control.tick(AT_HOME))
+        store.async_save.assert_awaited_once_with({'profile': None})
+        self.assertIsNone(control.desired(snap('station'), AT_HOME))
+
+    def test_two_missed_transitions(self):
+        state = [snap('manual', 'away', prog=program(92))]
+        control, calls = fake({'ha_schedule': True}, state, [0.0])
+        asyncio.run(control.tick(AT_HOME))
+        asyncio.run(control.tick(datetime(2026, 12, 8, 0, 10)))
+        self.assertEqual(calls, [('manual', {'profile': 'home'})])
+        self.assertTrue(control.last_action['scheduled'])
+
+    def test_guard_saves_changes_only(self):
+        from unittest.mock import AsyncMock
+        state = [snap('manual', 'away')]
+        control, _ = fake({'manual_guard': True}, state, [0.0])
+        control.store = AsyncMock()
+        for _ in range(2):
+            asyncio.run(control.tick(AT_HOME))
+        control.store.async_save.assert_awaited_once_with({'profile': 'away'})
+        control.entry.options.clear()
+        asyncio.run(control.tick(AT_HOME))
+        control.store.async_save.assert_awaited_with({'profile': None})
+
+
 if __name__ == '__main__':
     unittest.main()

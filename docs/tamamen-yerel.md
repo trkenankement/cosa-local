@@ -59,6 +59,10 @@ Bu yol gerçek cihazla henüz doğrulanmadı. Denerseniz sonucu bir issue olarak
 - **Manuelde tutma koruması:** cihazı manuelde tutar. Elektrik kesintisinden sonra kendiliğinden başka moda geçerse eski profili geri uygular.
 - **Haftalık programı HA yürütsün (HA saati):** haftalık programı Home Assistant'ın saatiyle değerlendirir ve 15 dakikalık dilimin profilini manuel olarak uygular. Yazma başarısız olursa yeniden dener. İki geçiş arasında elle yaptığınız değişikliğe dokunmaz.
 
+Manuel koruma, 20 saniyelik kontrolde görülen son manuel profili değiştiğinde yerel olarak kaydeder. Home Assistant da yeniden başlarsa bu profili yalnızca alıcı istasyon modundayken geri uygular. Koruma kapatıldığında veya cihaz program moduna geçtiğinde sonraki kontrolde tercih silinir. HA programı etkinse güncel program önceliklidir.
+
+HA çalışırken cihaz bağlantısı kesilirse aradaki program geçişleri kontrol edilir. HA yeniden başlarken cihaz manuelde kaldıysa ilk görülen manuel seçim bir sonraki geçişe kadar korunur. **Cihaz** sekmesindeki son doğrulanmış otomatik müdahale bilgisi yeniden başlatmada sıfırlanır.
+
 Bu durumda cihazın saati zamanlamada kullanılmaz. Karşılığında program Home Assistant çalışırken ilerler. Cihazın kendi gece modunun manuel modda da devreye girip girmediği henüz bilinmiyor, ilk gece izleyin.
 
 ## Uygulama üzerinden başka bir yol var mı

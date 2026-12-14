@@ -37,6 +37,10 @@ class LocalControl:
         self._last_action: float | None = None
         self._intent: str | None = None            # manual profile to hold/restore
         self._applied: str | None = None  # last scheduled profile the device reached
+        self._slot_seen = None
+        self.last_action = None
+        self.store = None
+        self._saved = None
         self._busy = False
 
     @property
@@ -55,32 +59,75 @@ class LocalControl:
     def _slot(local_dt) -> tuple[int, int]:
         return local_dt.weekday(), (local_dt.hour * 60 + local_dt.minute) // 15
 
+    async def attach(self, store):
+        self.store = store
+        try:
+            data = await store.async_load()
+        except Exception:
+            _LOGGER.warning("Manual profile could not be loaded")
+            return
+        profile = data.get("profile") if isinstance(data, dict) else None
+        if isinstance(profile, str) and profile in p.PROFILES:
+            self._saved = profile
+            if self.active and not self.ha_schedule:
+                self._intent = profile
+            await self._persist()
+
+    async def _persist(self):
+        profile = self._intent if self.active and not self.ha_schedule else None
+        if self.store is None or self._saved == profile:
+            return
+        try:
+            await self.store.async_save({"profile": profile})
+            self._saved = profile
+        except Exception:
+            _LOGGER.warning("Manual profile could not be saved")
+
+    def _crossed_transition(self, program, local_dt, prof):
+        day, slot = self._slot(local_dt)
+        current = local_dt.toordinal() * 96 + slot
+        if self._slot_seen is None or current <= self._slot_seen:
+            return False
+        # At most one full repeating week, even after a long outage.
+        for offset in range(1, min(672, current - self._slot_seen) + 1):
+            d, index = divmod(day * 96 + slot - offset, 96)
+            if program.profile_at(d % 7, index) != prof:
+                return True
+        return False
+
     def desired(self, snap, local_dt) -> str | None:
         """Profile HA wants held now, or None to leave the device untouched."""
+        if not self.ha_schedule:
+            self._applied = self._slot_seen = None
+            if snap is not None and snap.mode in ('schedule', 'auto'):
+                self._intent = None
         if snap is None or snap.open_window_state or snap.rollback or snap.rollback_at:
             return None
         if snap.mode == 'ventilation':
             return None
-        if snap.mode == 'manual' and snap.option in p.PROFILES:
+        if not self.ha_schedule and snap.mode == 'manual' and snap.option in p.PROFILES:
             self._intent = snap.option
         if self.ha_schedule:
+            self._intent = None
             day, slot = self._slot(local_dt)
             try:
                 prof = snap.program.profile_at(day, slot)
+                crossed = self._crossed_transition(snap.program, local_dt, prof)
             except (ValueError, IndexError):
                 return None
             if prof not in p.PROFILES:
                 return None
             if snap.mode == 'manual' and snap.option == prof:
-                self._intent = self._applied = prof
+                self._slot_seen = local_dt.toordinal() * 96 + slot
+                self._applied = prof
                 return None  # already on the scheduled profile
             if snap.mode == 'manual' and self._applied is None:
                 # First look after an HA restart/reload: a manual hold that was
                 # set before is kept until the next scheduled transition.
                 self._applied = prof
-            if snap.mode == 'manual' and self._applied == prof:
+            if snap.mode == 'manual' and self._applied == prof and not crossed:
+                self._slot_seen = local_dt.toordinal() * 96 + slot
                 return None  # mid-block manual hold; do not fight it
-            self._intent = prof
             return prof
         # manual_guard only: restore the held profile after an autonomous revert.
         if snap.mode == 'station' and self._intent in p.PROFILES:
@@ -88,23 +135,37 @@ class LocalControl:
         return None
 
     async def tick(self, local_dt) -> None:
-        if not self.active or self._busy:
+        if self._busy:
             return
-        want = self.desired(self.runtime.snapshot(), local_dt)
+        self._busy = True
+        try:
+            if not self.active:
+                self._intent = self._applied = self._slot_seen = None
+            else:
+                await self._correct(local_dt)
+            await self._persist()
+        finally:
+            self._busy = False
+
+    async def _correct(self, local_dt):
+        snap = self.runtime.snapshot()
+        want = self.desired(snap, local_dt)
         if want is None:
             return
         now = self._monotonic()
         if self._last_action is not None and now - self._last_action < MIN_INTERVAL:
             return
-        self._busy = True
         self._last_action = now
         try:
-            await self.runtime.execute('manual', profile=want)
-            if self.ha_schedule:
+            scheduled = self.ha_schedule
+            result = await self.runtime.execute('manual', profile=want)
+            if getattr(result, 'result', None) == 'confirmed':
+                self.last_action = dict(at=local_dt.timestamp(), previous=snap.option,
+                                        profile=want, scheduled=scheduled)
+            if scheduled:
+                self._slot_seen = local_dt.toordinal() * 96 + self._slot(local_dt)[1]
                 self._applied = want  # a failed write leaves the transition pending
             _LOGGER.info('Cosa Local: HA control set manual profile %s',
                          want if isinstance(want, str) and want.isalnum() else '?')
         except Exception as err:  # never raise into the timer
             _LOGGER.debug('Cosa Local: HA control correction deferred (%s)', type(err).__name__)
-        finally:
-            self._busy = False

@@ -204,6 +204,22 @@ class DashboardTests(unittest.TestCase):
     def tab(self,label):self.page.get_by_role('tab',name=label,exact=True).click()
     def press(self,label):self.page.get_by_role('button',name=label,exact=True).click()
     def mode(self,label):return self.page.get_by_role('radio',name=label,exact=True)
+    def test_draft_survives_connection_change(self):
+        self.tab('Program')
+        self.page.locator('[data-cell="192"]').click()
+        self.page.locator('[data-paint="custom"]').click()
+        self.page.evaluate("""()=>{const ui=document.querySelector('cosa-local-panel');
+            ui.hass={...fakeHass,connection:{}};}""")
+        expect(self.page.locator('#draft-save')).to_be_enabled()
+        self.assertTrue(self.page.evaluate("document.querySelector('cosa-local-panel').draftDirty()"))
+
+    def test_device_action(self):
+        self.page.evaluate("""()=>{const ui=document.querySelector('cosa-local-panel');
+            ui._view.last_action={previous:'away',profile:'sleep',scheduled:true,at:1796601600};}""")
+        self.tab('Cihaz')
+        expect(self.page.get_by_text('Son otomatik müdahale')).to_be_visible()
+        expect(self.page.get_by_text('Cihaz doğruladı')).to_be_visible()
+
     def test_main_order_and_room(self):
         expect(self.page.get_by_role('heading',name='Cosa Local')).to_be_visible()
         expect(self.page.get_by_role('region',name='Oda ölçümleri',exact=True)).to_be_visible()

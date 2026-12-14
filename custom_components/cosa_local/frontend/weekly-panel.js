@@ -211,7 +211,10 @@ class CosaLocalPanel extends HTMLElement {
   get d(){return this._hass?.language?.toLowerCase().startsWith('tr')?DASH.tr:DASH.en;}
   get admin(){return this._hass?.user?.is_admin===true;}
   set hass(value){const previous=this._hass;const before=previous?.user?.id;const admin=this.admin;const connection=this._hass?.connection;this._hass=value;
-    if(before!==value?.user?.id||admin!==this.admin||connection!==value?.connection){clearTimeout(this._tempPending?.timer);this._tempPending=null;this._tempSent=null;this._statsRequest=null;this._epoch++;this._entries=[];this._entry=null;this._view=null;this._busy=false;this._message='';this._started=false;this._tab='general';this._selection={day:0,start:24,end:28,profile:'home'};this._copy={source:0,destination:1};this._editorOpen=false;this._copyOpen=false;this._tempsOpen=false;this._diagnosticsOpen=false;this.resetDraft();this._stats=null;this._statsAt=0;this._dates={};this._range={};this._statsDays=7;this.render();}
+    if(before!==value?.user?.id||admin!==this.admin||connection!==value?.connection){
+      const keep=before&&before===value?.user?.id&&admin&&this.admin&&this.draftDirty()&&(this._entry||this._resumeEntry);
+      this._resumeEntry=keep||null;
+      clearTimeout(this._tempPending?.timer);this._tempPending=null;this._tempSent=null;this._statsRequest=null;this._epoch++;this._entries=[];this._entry=null;this._view=null;this._busy=false;this._message='';this._started=false;this._tab='general';this._selection={day:0,start:24,end:28,profile:'home'};this._copy={source:0,destination:1};this._editorOpen=false;this._copyOpen=false;this._tempsOpen=false;this._diagnosticsOpen=false;if(!keep)this.resetDraft();this._stats=null;this._statsAt=0;this._dates={};this._range={};this._statsDays=7;this.render();}
     const menu=this.shadowRoot.querySelector('ha-menu-button');if(menu){menu.hass=value;menu.narrow=this._narrow;}
     if(this.isConnected&&!this._started&&this.admin){this._started=true;void this.loadEntries();}}
   set narrow(value){if(this._narrow===value)return;this._narrow=value;this.render();}
@@ -222,7 +225,11 @@ class CosaLocalPanel extends HTMLElement {
   async loadEntries(){if(this._busy||!this.admin)return;const epoch=++this._epoch;this._busy=true;this._message='';this.render();
     try{const result=await this._hass.callWS({type:'cosa_local/entries'});if(!this.valid(epoch))return;
       this._entries=Array.isArray(result)?result.filter(x=>typeof x.entry_id==='string'&&x.entry_id.length<=128&&typeof x.simulation==='boolean'):[];
-      this._entry=this._entries[0]?.entry_id||null;
+      const resume=this._resumeEntry&&this._entries.some(e=>e.entry_id===this._resumeEntry);
+      if(this._resumeEntry&&!resume)this.resetDraft();
+      this._entry=resume?this._resumeEntry:(this._entries[0]?.entry_id||null);
+      if(resume)this._tab='program';
+      this._resumeEntry=null;
       if(this._entry)await this.readView(epoch);else this._message=this.t.empty;
     }catch(_){if(this.valid(epoch)){this._view=null;this._message=this.t.unavailable;}}
     finally{if(this.valid(epoch)){this._busy=false;this.render();}}}
@@ -486,6 +493,16 @@ class CosaLocalPanel extends HTMLElement {
     main.append(grid);
     if(banner&&settings)for(const el of settings.querySelectorAll('button:disabled,select:disabled'))el.setAttribute('aria-describedby','lockReason');
     this.renderPreferences(main,make,v);
+    if(v?.last_action){
+      const a=v.last_action, label=k=>KEYS.includes(k)?this.t[k]:'—';
+      const info=make('section',null,'surface');
+      info.append(make('h2',tr?'Son otomatik müdahale':'Last automatic action'),
+        make('p',new Date(a.at*1000).toLocaleString(tr?'tr-TR':'en-GB',{timeZone:this._hass.config?.time_zone})),
+        make('p',label(a.previous)+' → '+label(a.profile)),
+        make('p',a.scheduled?(tr?'Haftalık program':'Weekly schedule'):(tr?'Manuel koruma':'Manual guard')),
+        make('p',tr?'Cihaz doğruladı':'Confirmed by device','small'));
+      main.append(info);
+    }
     if(v?.health){
       const h=v.health,clock=ts=>ts?new Date(ts*1000).toLocaleString(tr?'tr-TR':'en-GB',{timeZone:this._hass.config?.time_zone}):'—';
       const info=make('section',null,'surface');
@@ -555,7 +572,7 @@ class CosaLocalPanel extends HTMLElement {
   }
   formatReadTime(){if(!this._readAt)return '—';try{return this._readAt.toLocaleTimeString(this._hass?.language||'en',{...(this._hass?.config?.time_zone?{timeZone:this._hass.config.time_zone}:{})});}catch(_){return '—';}}
 
-  resetDraft(){this._pidDraft=null;this._pidOpen=false;this._draft=null;this._base=null;this._draftRev=null;this._chosen=new Set();this._undo=[];this._drag=null;this._focusSlot=0;this._rangeDays=new Set([0]);this._rangeStart=32;this._rangeEnd=70;this._copySource=0;this._copyDays=new Set([1,2,3,4]);}
+  resetDraft(){this._resumeEntry=null;this._pidDraft=null;this._pidOpen=false;this._draft=null;this._base=null;this._draftRev=null;this._chosen=new Set();this._undo=[];this._drag=null;this._focusSlot=0;this._rangeDays=new Set([0]);this._rangeStart=32;this._rangeEnd=70;this._copySource=0;this._copyDays=new Set([1,2,3,4]);}
   draftDirty(){return Boolean(this._draft&&this._base&&this._draft.some((r,i)=>r!==this._base[i]));}
   syncDraft(){const v=this._view;if(!v?.available||!draftRowsValid(v.rows)||this.draftDirty())return;
     const changed=!this._base||this._base.join('')!==v.rows.join('');

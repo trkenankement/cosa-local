@@ -92,10 +92,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             from .local_control import LocalControl
             control = LocalControl(runtime, entry)
             runtime.local_control = control
+            from homeassistant.helpers.storage import Store
+            await control.attach(Store(hass, 1, f'cosa_local_guard.{entry.entry_id}', private=True))
 
         async def control_tick(now):
             from homeassistant.util import dt as dt_util
-            if control is not None and control.active:
+            if control is not None:
                 await control.tick(dt_util.now())
 
         runtime.remove_tick = async_track_time_interval(hass, update_entities, timedelta(seconds=1))
@@ -258,7 +260,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     import logging
     from homeassistant.helpers.storage import Store
     log = logging.getLogger(__name__)
-    for key in ('cosa_local_flow', 'cosa_local_stats'):
+    for key in ('cosa_local_flow', 'cosa_local_stats', 'cosa_local_guard'):
         try:
             await Store(hass, 1, f'{key}.{entry.entry_id}', private=True).async_remove()
         except Exception:
