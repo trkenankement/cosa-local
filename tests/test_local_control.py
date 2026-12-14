@@ -172,6 +172,18 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(calls, [('manual', {'profile': 'home'})])
         self.assertTrue(control.last_action['scheduled'])
 
+    def test_schedule_clears_intent_even_offline(self):
+        state = [snap('manual', 'away')]
+        control, calls = fake({'manual_guard': True}, state, [0.0])
+        asyncio.run(control.tick(AT_HOME))
+        state[0] = None
+        control.entry.options = {'ha_schedule': True}
+        asyncio.run(control.tick(AT_HOME))
+        control.entry.options = {'manual_guard': True}
+        state[0] = snap('station')
+        asyncio.run(control.tick(AT_HOME))
+        self.assertEqual(calls, [])
+
     def test_guard_saves_changes_only(self):
         from unittest.mock import AsyncMock
         state = [snap('manual', 'away')]

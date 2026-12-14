@@ -35,6 +35,7 @@ class LocalStatistics:
         self.retention = RETENTION
         self.pruned_hour = None
         self.through = None
+        self._rewind_start = None
         self.last = None
         self.cycle_start = None
         self.dirty = False
@@ -103,7 +104,26 @@ class LocalStatistics:
         # Never count an already accounted interval twice after an NTP correction.
         if self.through is not None and now < self.through:
             self.last = self.cycle_start = None
-            return
+            # After a bad future sample, recover only on a stable timeline
+            # with recent evidence. A cold boot behind all history must wait.
+            hour = int(now // 3600) * 3600
+            if (self.through - now <= 3600 or hour + 3600 in self.hours
+                    or not any(hour - i * 3600 in self.hours for i in (0, 1))):
+                self._rewind_start = None
+                return
+            if self._rewind_start is None or now < self._rewind_start:
+                self._rewind_start = now
+            if now - self._rewind_start < 300:
+                return
+            future = [k for k in self.hours if k > now]
+            if len(future) != 1:
+                # A series of later observations may be genuine history from
+                # before an unsynchronised reboot. Never delete that series.
+                return
+            del self.hours[future[0]]
+            self.through = None
+            self.dirty = True
+        self._rewind_start = None
         outdoor = outdoor if numeric(outdoor, -50, 45) else None
         if (not isinstance(sample, tuple) or len(sample) != 6
                 or not numeric(sample[0], -30, 60) or not numeric(sample[1], 5, 32)

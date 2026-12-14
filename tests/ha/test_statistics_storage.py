@@ -111,3 +111,48 @@ async def test_expired_history_removed_even_without_samples(hass):
     statistics_ha.tick(runtime)
     await statistics_ha.close(runtime)
     assert not (await Store(hass, 1, key, private=True).async_load())['hours']
+
+
+async def test_fixed_mode_saved_without_weather(hass, monkeypatch):
+    from custom_components.cosa_local.select import BoilerModeSelect
+    entry = SimpleNamespace(entry_id='outage', options={'history_outdoor': False})
+    snap = SimpleNamespace(operation_mode='heating', open_window_state=False, mode='manual', target=21.)
+    runtime = SimpleNamespace(simulation=False, closed=False, snapshot=lambda: snap, sensor=lambda _: 20.,
+                              controller=SimpleNamespace(live=SimpleNamespace(health={'combiState': 'on'})),
+                              refresh=lambda: None)
+    key = 'cosa_local_flow.outage'
+    await Store(hass, 1, key, private=True).async_save({'mode': 'follow'})
+    advisor = runtime.flow_advisor = await flow_ha.attach(hass, entry, runtime)
+    monkeypatch.setattr(flow_ha, 'outdoor_observation', lambda *_: 4.)
+    await advisor.tick(write=False)
+    monkeypatch.setattr(flow_ha, 'outdoor_observation', lambda *_: None)
+    select = SimpleNamespace(runtime=runtime, async_write_ha_state=lambda: None)
+    await BoilerModeSelect.async_select_option(select, 'fixed')
+    await statistics_ha.close(runtime)
+    stored = await Store(hass, 1, key, private=True).async_load()
+    assert stored['mode'] == runtime.flow_report['boiler_mode'] == 'fixed'
+    assert runtime.flow_report['stale']
+
+
+async def test_forward_jump_cannot_prune_or_freeze(hass, monkeypatch):
+    entry = SimpleNamespace(entry_id='jumps', options={})
+    snap = SimpleNamespace(target=22, mode='manual', option='home', open_window_state=False)
+    runtime = SimpleNamespace(simulation=False, closed=False, snapshot=lambda: snap, sensor=lambda _: 21,
+                              controller=SimpleNamespace(live=SimpleNamespace(health={'combiState': 'on'})))
+    await statistics_ha.attach(hass, entry, runtime)
+    base = int(time.time())
+    monkeypatch.setattr(statistics_ha, 'time', lambda: base + delta)
+    for delta in (0, 60, 2*86400, 2*86400+60, 400*86400, 120, 180):
+        statistics_ha.tick(runtime)
+    assert runtime.statistics.through == base + 180
+    assert sum(row[1] for row in runtime.statistics.hours.values()) == 120
+    await statistics_ha.close(runtime)
+
+
+async def test_own_number_cannot_be_an_actuator(hass):
+    from homeassistant.helpers import entity_registry as er
+    entity = er.async_get(hass).async_get_or_create('number', 'cosa_local', 'self_boiler')
+    hass.states.async_set(entity.entity_id, '35', {'unit_of_measurement': '°C', 'min': 30, 'max': 80})
+    entry = SimpleNamespace(entry_id='self', options={'flow_output_entity': entity.entity_id})
+    advisor = await flow_ha.attach(hass, entry, SimpleNamespace(simulation=False))
+    assert advisor._output() is None

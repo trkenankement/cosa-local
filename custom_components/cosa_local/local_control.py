@@ -97,7 +97,9 @@ class LocalControl:
 
     def desired(self, snap, local_dt) -> str | None:
         """Profile HA wants held now, or None to leave the device untouched."""
-        if not self.ha_schedule:
+        if self.ha_schedule:
+            self._intent = None
+        else:
             self._applied = self._slot_seen = None
             if snap is not None and snap.mode in ('schedule', 'auto'):
                 self._intent = None
@@ -108,7 +110,6 @@ class LocalControl:
         if not self.ha_schedule and snap.mode == 'manual' and snap.option in p.PROFILES:
             self._intent = snap.option
         if self.ha_schedule:
-            self._intent = None
             day, slot = self._slot(local_dt)
             try:
                 prof = snap.program.profile_at(day, slot)

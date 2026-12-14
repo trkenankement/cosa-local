@@ -77,6 +77,15 @@ class FlowAdvisorTests(unittest.TestCase):
         self.tick(adv, 1000.0)
         self.assertEqual(runtime.flow_report['trim'], 0.0)
 
+    def test_disjoint_output_never_writes(self):
+        for options, boiler in [({'flow_emitter': 'underfloor'}, (60, 55, 80)),
+                                ({'flow_max_flow': 45}, (60, 55, 80)),
+                                ({}, (22, 5, 32)), ({}, (42, 30, None))]:
+            adv, hass, runtime = advisor(dict(options, flow_output_entity='number.boiler'), boiler=boiler)
+            self.tick(adv, 1000.)
+            self.assertEqual(hass.calls, [])
+            self.assertTrue(runtime.flow_report['output_blocked'])
+
     def test_boiler_range_counts_as_limit(self):
         adv, hass, runtime = advisor({'flow_output_entity': 'number.boiler'}, boiler=(40, 30, 45), trim=0.0)
         self.tick(adv, 1000.0)

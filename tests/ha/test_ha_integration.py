@@ -236,6 +236,9 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
     form = await hass.config_entries.options.async_configure(menu['flow_id'], {'next_step_id': 'flow'})
     bad = await hass.config_entries.options.async_configure(form['flow_id'], {'flow_min_flow': 60, 'flow_max_flow': 40})
     assert bad['errors'] == {'base': 'invalid_flow_range'}
+    bad = await hass.config_entries.options.async_configure(form['flow_id'], {
+        'flow_output_entity': 'number.boiler', 'flow_min_flow': 21, 'flow_max_flow': 32})
+    assert bad['errors'] == {'base': 'invalid_flow_output'}
     saved_options = await hass.config_entries.options.async_configure(form['flow_id'], {
         'outdoor_entity': 'sensor.out', 'flow_output_entity': 'number.boiler',
         'flow_min_flow': 30, 'flow_max_flow': 65})

@@ -213,6 +213,47 @@ class DashboardTests(unittest.TestCase):
         expect(self.page.locator('#draft-save')).to_be_enabled()
         self.assertTrue(self.page.evaluate("document.querySelector('cosa-local-panel').draftDirty()"))
 
+    def test_new_connection_does_not_wait_for_old_poll(self):
+        result = self.page.evaluate("""async()=>{
+          const ui=document.querySelector('cosa-local-panel'),original=fakeHass.callWS;
+          let release;
+          fakeHass.callWS=()=>new Promise(r=>release=r);
+          const old=ui.poll();
+          ui.hass={...fakeHass,connection:{},callWS:original};
+          while(ui._busy)await new Promise(r=>setTimeout(r,10));
+          const start=requests.length;
+          await ui.poll();
+          release(null);await old;
+          return [requests.length-start,ui._view.available];
+        }""")
+        self.assertEqual(result, [1, True])
+
+    def test_late_boiler_response_ignored(self):
+        result = self.page.evaluate("""async()=>{
+          const ui=document.querySelector('cosa-local-panel'),original=fakeHass.callWS;
+          let release;
+          fakeHass.callService=()=>new Promise(r=>release=r);
+          ui._view.mode_entity='select.first';
+          const old=ui.setBoilerMode('fixed');
+          ui.hass={...fakeHass,connection:{},callWS:async msg=>msg.type==='cosa_local/entries'?
+            [{entry_id:'second',simulation:true}]:{...await original(msg),mode_entity:'select.second',flow:{flow:45,boiler_mode:'follow'}}};
+          while(ui._busy)await new Promise(r=>setTimeout(r,10));
+          ui._hass.callWS=()=>new Promise(()=>{});
+          release();await old;
+          return [ui._entry,ui._view.flow.boiler_mode];
+        }""")
+        self.assertEqual(result, ['second', 'follow'])
+
+    def test_offline_device_action(self):
+        self.tab('Cihaz')
+        self.page.evaluate("""async()=>{
+          const ui=document.querySelector('cosa-local-panel'),orig=fakeHass.callWS;
+          fakeHass.callWS=async msg=>({...await orig(msg),last_action:{
+              at:1796601600,profile:'sleep',previous:'home',scheduled:true}});
+          online=false;await ui.poll();
+        }""")
+        expect(self.page.get_by_text('Son otomatik müdahale')).to_be_visible()
+
     def test_device_action(self):
         self.page.evaluate("""()=>{const ui=document.querySelector('cosa-local-panel');
             ui._view.last_action={previous:'away',profile:'sleep',scheduled:true,at:1796601600};}""")

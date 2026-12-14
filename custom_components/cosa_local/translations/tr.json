@@ -173,6 +173,7 @@
       "invalid_bssid": "BSSID aa:bb:cc:dd:ee:ff biçiminde olmalı.",
       "acknowledge_required": "Açık onay gerekli.",
       "action_unavailable": "İşlem yapılamıyor; bağlantıyı ve güncel durumu kontrol edin.",
+      "invalid_flow_output": "Cosa Local dışından, sıcaklık aralığı ayarlarla uyumlu bir °C çıkışı seçin.",
       "invalid_flow_range": "En düşük değer en yüksekten, dönüş suyu petek suyundan küçük olmalı; 20 − iç ısı kazancı − tasarım dış sıcaklığı en az 10 K olmalı.",
       "port_busy": "Bu port HA adresinde zaten kullanılıyor (ör. HA'nın kendi web sunucusu, AdGuard ya da Pi-hole). Bu servisi kapatın ya da önce portu boşaltın."
     },

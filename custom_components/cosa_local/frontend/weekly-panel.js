@@ -214,16 +214,22 @@ class CosaLocalPanel extends HTMLElement {
     if(before!==value?.user?.id||admin!==this.admin||connection!==value?.connection){
       const keep=before&&before===value?.user?.id&&admin&&this.admin&&this.draftDirty()&&(this._entry||this._resumeEntry);
       this._resumeEntry=keep||null;
-      clearTimeout(this._tempPending?.timer);this._tempPending=null;this._tempSent=null;this._statsRequest=null;this._epoch++;this._entries=[];this._entry=null;this._view=null;this._busy=false;this._message='';this._started=false;this._tab='general';this._selection={day:0,start:24,end:28,profile:'home'};this._copy={source:0,destination:1};this._editorOpen=false;this._copyOpen=false;this._tempsOpen=false;this._diagnosticsOpen=false;if(!keep)this.resetDraft();this._stats=null;this._statsAt=0;this._dates={};this._range={};this._statsDays=7;this.render();}
+      clearTimeout(this._tempPending?.timer);this._tempPending=null;this._tempSent=null;this._statsRequest=null;this._polling=null;this._epoch++;this._entries=[];this._entry=null;this._view=null;this._busy=false;this._message='';this._started=false;this._tab='general';this._selection={day:0,start:24,end:28,profile:'home'};this._copy={source:0,destination:1};this._editorOpen=false;this._copyOpen=false;this._tempsOpen=false;this._diagnosticsOpen=false;if(!keep)this.resetDraft();this._stats=null;this._statsAt=0;this._dates={};this._range={};this._statsDays=7;this.render();}
     const menu=this.shadowRoot.querySelector('ha-menu-button');if(menu){menu.hass=value;menu.narrow=this._narrow;}
     if(this.isConnected&&!this._started&&this.admin){this._started=true;void this.loadEntries();}}
   set narrow(value){if(this._narrow===value)return;this._narrow=value;this.render();}
   set panel(value){this._panel=value;}
   connectedCallback(){this.render();if(this.admin&&!this._started){this._started=true;void this.loadEntries();}if(this._poll===null)this._poll=setInterval(()=>void this.poll(),5000);}
-  disconnectedCallback(){if(this._poll!==null){clearInterval(this._poll);this._poll=null;}clearTimeout(this._tempPending?.timer);this._tempPending=null;this._tempSent=null;this._statsRequest=null;this._epoch++;this._view=null;this._entries=[];this._entry=null;this._message='';this._busy=false;this._started=false;this._tab='general';this._selection={day:0,start:24,end:28,profile:'home'};this._copy={source:0,destination:1};this._editorOpen=false;this._copyOpen=false;this._tempsOpen=false;this._diagnosticsOpen=false;this.resetDraft();this._stats=null;this._statsAt=0;this.shadowRoot.replaceChildren();}
+  disconnectedCallback(){if(this._poll!==null){clearInterval(this._poll);this._poll=null;}clearTimeout(this._tempPending?.timer);this._tempPending=null;this._tempSent=null;this._statsRequest=null;this._polling=null;this._epoch++;this._view=null;this._entries=[];this._entry=null;this._message='';this._busy=false;this._started=false;this._tab='general';this._selection={day:0,start:24,end:28,profile:'home'};this._copy={source:0,destination:1};this._editorOpen=false;this._copyOpen=false;this._tempsOpen=false;this._diagnosticsOpen=false;this.resetDraft();this._stats=null;this._statsAt=0;this.shadowRoot.replaceChildren();}
   valid(epoch){return this.isConnected&&this.admin&&epoch===this._epoch;}
+  async readWS(message){
+    let timer;
+    try{return await Promise.race([this._hass.callWS(message),new Promise((_,reject)=>{
+      timer=setTimeout(()=>reject(new Error('Read timed out')),15000);
+    })]);}finally{clearTimeout(timer);}
+  }
   async loadEntries(){if(this._busy||!this.admin)return;const epoch=++this._epoch;this._busy=true;this._message='';this.render();
-    try{const result=await this._hass.callWS({type:'cosa_local/entries'});if(!this.valid(epoch))return;
+    try{const result=await this.readWS({type:'cosa_local/entries'});if(!this.valid(epoch))return;
       this._entries=Array.isArray(result)?result.filter(x=>typeof x.entry_id==='string'&&x.entry_id.length<=128&&typeof x.simulation==='boolean'):[];
       const resume=this._resumeEntry&&this._entries.some(e=>e.entry_id===this._resumeEntry);
       if(this._resumeEntry&&!resume)this.resetDraft();
@@ -233,8 +239,8 @@ class CosaLocalPanel extends HTMLElement {
       if(this._entry)await this.readView(epoch);else this._message=this.t.empty;
     }catch(_){if(this.valid(epoch)){this._view=null;this._message=this.t.unavailable;}}
     finally{if(this.valid(epoch)){this._busy=false;this.render();}}}
-  async readView(epoch){const data=await this._hass.callWS({type:'cosa_local/program/get',entry_id:this._entry});if(!this.valid(epoch))return;
-    if(!data||data.available!==true){this._view=data&&typeof data==='object'?{available:false,simulation:data.simulation===true,status:data.status||{},room:data.room||{},cooling:data.cooling,health:data.health}:null;this._message=this.t.unavailable;return;}
+  async readView(epoch){const data=await this.readWS({type:'cosa_local/program/get',entry_id:this._entry});if(!this.valid(epoch))return;
+    if(!data||data.available!==true){this._view=data&&typeof data==='object'?{available:false,simulation:data.simulation===true,status:data.status||{},room:data.room||{},cooling:data.cooling,health:data.health,last_action:data.last_action}:null;this._message=this.t.unavailable;return;}
     if(!Array.isArray(data.rows)||data.rows.length!==7||!data.rows.every(r=>typeof r==='string'&&/^\d{96}$/.test(r))||
       typeof data.revision!=='string'||!/^[a-f0-9]{64}$/.test(data.revision)||!KEYS.every(k=>typeof data.profiles?.[k]==='number'&&Number.isFinite(data.profiles[k])))throw new Error('invalid program');
     const c=data.control;if(c!==undefined&&(!c||!KEYS.includes(c.option)||!Number.isFinite(c.target)||![15,30,45,60,75,90].includes(c.duration)||!['detection','window_detected','ventilation','heating'].every(k=>typeof c[k]==='boolean')||!c.capabilities||!['normal','ventilation_on','ventilation_off'].every(k=>typeof c.capabilities[k]==='boolean')))throw new Error('invalid control state');
@@ -255,9 +261,9 @@ class CosaLocalPanel extends HTMLElement {
     const active=this.shadowRoot.activeElement;
     if(!this.isConnected||!this.admin||this._busy||this._polling||this._drag||document.hidden||['SELECT','INPUT','TEXTAREA'].includes(active?.tagName))return;
     if(!this._entry){if(Date.now()-(this._lastEntryRetry||0)>15000){this._lastEntryRetry=Date.now();void this.loadEntries();}return;}
-    const epoch=this._epoch,old=JSON.stringify(this._view),cell=active?.dataset?.cell;this._polling=true;
+    const epoch=this._epoch,old=JSON.stringify(this._view),cell=active?.dataset?.cell;const request={};this._polling=request;
     try{await this.readView(epoch);}catch(_){if(this.valid(epoch)){this._view=null;this._message=this.t.unavailable;}}
-    finally{this._polling=false;if(this.valid(epoch)&&!this._busy){
+    finally{if(this._polling===request)this._polling=null;if(this.valid(epoch)&&!this._busy){
       if(JSON.stringify(this._view)!==old){this.render();if(cell!==undefined)this.shadowRoot.querySelector('[data-cell="'+cell+'"]')?.focus();}
       else {const meta=this.shadowRoot.querySelector('.programMeta');if(meta&&this._view?.available)meta.textContent=this.t.last+': '+this.formatReadTime()+' · '+this.t.mode+': '+this.mode(this._view);}
     }}
@@ -380,22 +386,26 @@ class CosaLocalPanel extends HTMLElement {
   async setBoiler(value){
     // Hand-set boiler value lives in an HA number entity; nothing is sent to a device.
     const entity=this._view?.boiler_entity;if(!entity||!this._hass||this._busy)return;
+    const entry=this._entry,epoch=++this._epoch;
+    const current=()=>this.valid(epoch)&&this._entry===entry;
     this._busy=true;this.render();
     let ok=false;
     try{await this._hass.callService('number','set_value',{entity_id:entity,value});ok=true;}
-    catch(_e){this._message=this._failText=this.tr?'Kombi değeri kaydedilemedi.':'Boiler value not saved.';this.place('boiler');}
-    finally{this._busy=false;this.render();}
-    if(ok){if(this._view?.flow)this._view.flow.boiler_set=value;this.render();void this.poll();}
+    catch(_e){if(!current())return;this._message=this._failText=this.tr?'Kombi değeri kaydedilemedi.':'Boiler value not saved.';this.place('boiler');}
+    finally{if(current()){this._busy=false;this.render();}}
+    if(ok&&current()){if(this._view?.flow)this._view.flow.boiler_set=value;this.render();void this.poll();}
   }
   async setBoilerMode(mode){
     // 'follow' the recommendation or keep the boiler 'fixed'; stored in an HA select entity.
     const entity=this._view?.mode_entity;if(!entity||!this._hass||this._busy)return;
+    const entry=this._entry,epoch=++this._epoch;
+    const current=()=>this.valid(epoch)&&this._entry===entry;
     this._busy=true;this.render();
     let ok=false;
     try{await this._hass.callService('select','select_option',{entity_id:entity,option:mode});ok=true;}
-    catch(_e){this._message=this._failText=this.tr?'Ayar kaydedilemedi.':'Setting not saved.';this.place('boiler');}
-    finally{this._busy=false;this.render();}
-    if(ok){if(this._view?.flow)this._view.flow.boiler_mode=mode;this.render();void this.poll();}
+    catch(_e){if(!current())return;this._message=this._failText=this.tr?'Ayar kaydedilemedi.':'Setting not saved.';this.place('boiler');}
+    finally{if(current()){this._busy=false;this.render();}}
+    if(ok&&current()){if(this._view?.flow)this._view.flow.boiler_mode=mode;this.render();void this.poll();}
   }
   heatingAdviceCard(){
     // The integration's own flow temperature result, plus the hand-set boiler value.
@@ -416,6 +426,7 @@ class CosaLocalPanel extends HTMLElement {
     // Folded by default; the one-line explanation opens it.
     const more=()=>{const box=this.compact(make,tr?'Hesap ayrıntıları':'How it was calculated','_flowDetailsOpen');box.append(make('p',tr?'Petek suyu sıcaklığı, kombideki kalorifer suyu ayarıdır (kombiden peteklere giden su). Cosa Local kombiye yazmaz.':'The flow temperature is the heating water setting on the boiler (water sent to the radiators). Cosa Local never writes to the boiler.','small'));const inner=make('div',null,'deviceRows');inner.append(...detail);box.append(inner);return box;};
     section.append(make('h2',tr?'Petek suyu sıcaklığı':'Boiler flow temperature'));
+    if(f.output_blocked)section.append(make('p',tr?'Otomatik yazma durduruldu. Kombi çıkışını, birimini ve sıcaklık sınırlarını kontrol edin.':'Automatic writes paused. Check the boiler output, units and temperature limits.','notice'));
     if(f.stale)section.append(make('p',tr?'Dış hava verisi şu an yok; son hesap gösteriliyor.':'Outdoor data is missing right now; showing the last result.','small'));
     const fixed=f.boiler_mode==='fixed';
     if(this._view?.mode_entity){
@@ -670,7 +681,7 @@ class CosaLocalPanel extends HTMLElement {
     this._statsRequest=request;
     const current=()=>this._statsRequest===request&&this.valid(epoch)&&entry===this._entry;
     try{
-      const r=await this._hass.callWS({type:'cosa_local/statistics',entry_id:entry,days,tolerance,...(days==='custom'?range:{})});
+      const r=await this.readWS({type:'cosa_local/statistics',entry_id:entry,days,tolerance,...(days==='custom'?range:{})});
       if(current()){this._stats=r;this._statsAt=Date.now();}
     }catch(_){
       if(current()){this._stats={available:false};this._statsAt=Date.now();}

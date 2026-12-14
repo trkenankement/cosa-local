@@ -101,6 +101,7 @@ def _hand_value(cfg, need, applied):
 class FlowAdvisor:
     def __init__(self, hass, entry, runtime, store, stored=None):
         self.hass, self.entry, self.runtime, self.store = hass, entry, runtime, store
+        self.registry = None
         self.outdoor = flow.OutdoorAverage()
         stored = stored if isinstance(stored, dict) else {}
         self.trim = flow.Trim(stored.get('trim', 0.0))
@@ -116,7 +117,8 @@ class FlowAdvisor:
         self.recorded_outdoor = flow.OutdoorAverage()
         # Kept here too, so a disabled or unrestored select does not fall back
         # to 'follow' (which would write to an output entity again).
-        if stored.get('mode') in ('follow', 'fixed'):
+        self.has_stored_mode = stored.get('mode') in ('follow', 'fixed')
+        if self.has_stored_mode:
             runtime.boiler_mode = stored['mode']
         self._saved_mode = getattr(runtime, 'boiler_mode', 'follow')
         self.last_report = None      # (time, report) shown stale during a weather gap
@@ -141,13 +143,18 @@ class FlowAdvisor:
     def _output(self):
         """(current, low, high) of the boiler entity, or None if it cannot take a value."""
         entity_id = self.entry.options.get('flow_output_entity')
+        if not entity_id or not entity_id.startswith('number.'):
+            return None
+        if self.registry is not None:
+            registered = self.registry.async_get(entity_id)
+            if registered is not None and registered.platform == 'cosa_local':
+                return None
         current = _number(self.hass, entity_id)
         if current is None:
             return None
         attrs = self.hass.states.get(entity_id).attributes
-        if attrs.get('unit_of_measurement') != UnitOfTemperature.CELSIUS:
-            return None
-        return current, attrs.get('min'), attrs.get('max')
+        limits = flow.output_limits(flow.settings(self.entry.options), attrs)
+        return (current, *limits) if limits else None
 
     async def tick(self, now=None, write=True) -> None:
         """Minute tick; ``write=False`` only refreshes the report (hand value
@@ -177,13 +184,20 @@ class FlowAdvisor:
         runtime.flow_report = None
         if runtime.closed:
             return
+        mode = getattr(runtime, 'boiler_mode', 'follow')
+        fixed = mode == 'fixed'
+        if mode != self._saved_mode:
+            self._saved_mode = mode
+            self._save()
         cfg = flow.settings(self.entry.options)
         snap = runtime.snapshot()
         sample = outdoor_observation(self.hass, self.entry, now)
         if (sample is None and snap is not None and snap.operation_mode == 'heating'
                 and self.last_report is not None and 0 <= now - self.last_report[0] <= MAX_WEATHER_AGE):
             # Weather briefly missing: keep the last result, marked stale.
-            runtime.flow_report = {**self.last_report[1], 'stale': True}
+            runtime.flow_report = {**self.last_report[1], 'stale': True, 'boiler_mode': mode,
+                                   'advice': None, 'adequacy': None}
+            runtime.flow_report.pop('raise_to', None)
             self.trim.reset()
             self.bound.reset()
             return
@@ -211,20 +225,15 @@ class FlowAdvisor:
         # entity still holds what was written (not unavailable, not overridden).
         automatic = bool(self.entry.options.get('flow_output_entity'))
         # Fixed: the user keeps the boiler on their own value on purpose.
-        mode = getattr(runtime, 'boiler_mode', 'follow')
-        fixed = mode == 'fixed'
-        if mode != self._saved_mode:
-            self._saved_mode = mode
-            self._save()
         uses_trim = cfg['learn'] and automatic and not fixed
-        out = self._output() if uses_trim else None
+        out = self._output() if automatic else None
         applied = None if automatic else getattr(runtime, 'boiler_set', None)
         heating = heat == 'on' if heat in ('on', 'off') else None
         adequacy = self._adequacy(now, snap.target, room, heating, disturbed, learn)
         uses_bound = cfg['learn'] and applied is not None
         # Following: the boiler holds what was written, or (written or not, e.g.
         # after a hand change converged back) sits on the recommendation.
-        following = out is not None and (
+        following = uses_trim and out is not None and (
             (self.written_value is not None and abs(out[0] - self.written_value) <= 0.5)
             or (self.last_flow is not None and abs(out[0] - self._bounded(self.last_flow, out)) < WRITE_STEP))
         if not following:
@@ -265,6 +274,8 @@ class FlowAdvisor:
             report['raise_to'] = round(min(top, max(report.get('manual', report['flow']), base + 3)))
             if report['raise_to'] <= base:
                 report.pop('raise_to')   # already at the top of the range
+        if automatic and out is None:
+            report['output_blocked'] = True
         runtime.flow_report = report
         self.last_report = (now, report)
         self.last_flow = report['flow']
@@ -395,4 +406,7 @@ async def attach(hass, entry, runtime):
         stored = await store.async_load()
     except Exception:
         stored = None
-    return FlowAdvisor(hass, entry, runtime, store, stored)
+    from homeassistant.helpers import entity_registry
+    advisor = FlowAdvisor(hass, entry, runtime, store, stored)
+    advisor.registry = entity_registry.async_get(hass)
+    return advisor

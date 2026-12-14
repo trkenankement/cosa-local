@@ -173,6 +173,7 @@
       "invalid_bssid": "BSSID must look like aa:bb:cc:dd:ee:ff.",
       "acknowledge_required": "Explicit confirmation required.",
       "action_unavailable": "Action unavailable; check connection and current state.",
+      "invalid_flow_output": "Select a non-Cosa Local °C output with a compatible temperature range.",
       "invalid_flow_range": "Minimum must be below maximum, return below flow, and 20 − internal gains − design outdoor temperature at least 10 K.",
       "port_busy": "Port already in use on this HA address (for example by HA's own web server, AdGuard or Pi-hole). Turn this service off or free the port first."
     },

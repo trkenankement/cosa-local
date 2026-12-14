@@ -33,6 +33,36 @@ def _outdoor(runtime, now):
     return average.value if at is not None and 0 <= now - at <= 600 else None
 
 
+def _clock_ready(runtime, stats, now, elapsed):
+    # Compare elapsed time, not successive wall readings. A bad future
+    # timestamp must never trigger retention or advance the watermark.
+    offset = now - elapsed
+    reference = getattr(runtime, 'statistics_offset', None)
+    if reference is None or (not stats.hours and not stats.through) or abs(offset - reference) <= 300:
+        runtime.statistics_offset = offset
+        runtime.statistics_jump = None
+        return True
+    if stats.through is not None and abs(now - stats.through) <= 300:
+        # The RTC caught up with a known good saved interval.
+        runtime.statistics_offset = offset
+        runtime.statistics_jump = None
+        return True
+    stats.last = stats.cycle_start = None
+    pending = getattr(runtime, 'statistics_jump', None)
+    if pending is None or abs(offset - pending[0]) > 30:
+        runtime.statistics_jump = (offset, elapsed)
+        return False
+    if elapsed - pending[1] < 300:
+        return False
+    # Never let a forward jump evict stored buckets just because it persisted.
+    cutoff = int(now // 3600) * 3600 - stats.retention
+    if offset > reference and stats.hours and min(stats.hours) < cutoff:
+        return False
+    runtime.statistics_offset = offset
+    runtime.statistics_jump = None
+    return True
+
+
 def tick(runtime):
     stats = getattr(runtime, 'statistics', None)
     if stats is None or runtime.closed or getattr(runtime, 'statistics_closing', False) or getattr(runtime, 'clearing', False):
@@ -45,7 +75,8 @@ def tick(runtime):
             snap.mode, snap.option, snap.open_window_state)
         now = time()
         options = getattr(getattr(runtime, 'statistics_entry', None), 'options', {})
-        if stats.pruned_hour != int(now // 3600) or stats.retention != options.get('history_days', 367) * 86400:
+        ready = _clock_ready(runtime, stats, now, monotonic())
+        if ready and (stats.pruned_hour != int(now // 3600) or stats.retention != options.get('history_days', 367) * 86400):
             stats.prune(now, options.get('history_days', 367))
         enabled = options.get('history_enabled', True)
         outdoor = options.get('history_outdoor', True)
@@ -56,6 +87,8 @@ def tick(runtime):
             if advisor is not None:
                 advisor.stop_recording()
         runtime.history_outdoor = outdoor
+        if not ready:
+            return
         stats.observe(now, sample if enabled else None, _outdoor(runtime, now) if outdoor else None)
         clock = monotonic()
         if stats.dirty and clock - getattr(runtime, "statistics_saved_at", 0) >= options.get("history_minutes", 15) * 60:

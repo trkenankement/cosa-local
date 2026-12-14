@@ -368,15 +368,25 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
         """Boiler flow temperature curve and optional output entity."""
         errors = {}
         options = dict(self.config_entry.options)
+        from homeassistant.helpers import entity_registry
+        registry = entity_registry.async_get(self.hass)
+        excluded = [e.entity_id for e in registry.entities.values()
+                    if e.platform == DOMAIN and e.entity_id.startswith('number.')]
         entities = {'outdoor_entity': ['sensor', 'weather'], 'flow_modulation_entity': ['sensor'],
                     'flow_output_entity': ['number']}
         if user_input is not None:
             cfg = flow.settings(user_input)
+            output = user_input.get('flow_output_entity')
+            state = self.hass.states.get(output) if output else None
             # The load span (20 - gains - design outdoor) must stay wide enough,
             # otherwise the curve is flat or saturates already in mild weather.
             if not (cfg['min_flow'] < cfg['max_flow'] and cfg['design_return'] < cfg['design_flow']
                     and 20 - cfg['gains'] - cfg['design_outdoor'] >= 10):
                 errors['base'] = 'invalid_flow_range'
+            elif output and (output in excluded or not output.startswith('number.') or
+                             (state is not None and state.state not in ('unavailable', 'unknown')
+                              and flow.output_limits(cfg, state.attributes) is None)):
+                errors['base'] = 'invalid_flow_output'
             else:
                 for key in entities:
                     options.pop(key, None)
@@ -399,7 +409,8 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
         schema[vol.Required('flow_learn', default=current['learn'])] = bool
         for key, domains in entities.items():
             schema[vol.Optional(key, description={'suggested_value': values.get(key)})] = selector.EntitySelector(
-                selector.EntitySelectorConfig(domain=domains))
+                selector.EntitySelectorConfig(
+                    domain=domains, exclude_entities=excluded if key == "flow_output_entity" else []))
         return self.async_show_form(step_id='flow', data_schema=vol.Schema(schema), errors=errors)
 
     async def async_step_native(self, user_input=None):

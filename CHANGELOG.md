@@ -2,6 +2,16 @@
 
 0.13.6 ve 0.13.13 sürümleri yayımlanmadı.
 
+## 0.14.3
+
+- Otomatik kombi çıkışı yalnızca yapılandırılan sıcaklık sınırlarıyla cihazın izin verdiği aralık kesişiyorsa çalışır. Yerden ısıtmada 45 °C üst sınırı korunur. Uygun olmayan çıkışta panel uyarı gösterir.
+- Cosa Local tarafından oluşturulan sayı varlıkları kombi çıkışı olarak seçilemez. Önceden yapılandırılmış çıkışlar da yazmadan önce denetlenir.
+- Dış sıcaklık verisi kesildiğinde sabit mod seçimi kaydedilir. Son hesap gösterilirken güncel mod korunur.
+- Çalışma sırasında büyük saat sıçramaları tespit edildiğinde istatistik kaydı ve geçmiş temizliği bekletilir. Hatalı ileri tarihli tekil kayıtlar için toparlanma denetimi eklendi.
+- Cihaz çevrim dışıyken HA programı etkinleştirildiğinde eski manuel tercih temizlenir.
+- Panelde yanıtsız kalan okumalar 15 saniye sonra sonlandırılır. Eski bağlantı yeni sorguları engellemez ve geciken kombi ayarı yanıtları başka bir cihazın ekranını değiştirmez.
+- Son otomatik müdahale, cihaz çevrim dışı olduğunda da Cihaz sekmesinde gösterilir.
+
 ## 0.14.2
 
 - Manuel koruma açıkken son gözlenen manuel profil cihaz bazında saklanır. Program moduna geçildiğinde eski manuel tercih temizlenir.

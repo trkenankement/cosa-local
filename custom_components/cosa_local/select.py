@@ -45,6 +45,9 @@ class BoilerModeSelect(CosaEntity, SelectEntity, RestoreEntity):
     async def async_added_to_hass(self):
         await super().async_added_to_hass()
         last = await self.async_get_last_state()
+        advisor = getattr(self.runtime, 'flow_advisor', None)
+        if getattr(advisor, 'has_stored_mode', False):
+            return
         if last is not None and last.state in BOILER_MODES:
             self.runtime.boiler_mode = last.state
 

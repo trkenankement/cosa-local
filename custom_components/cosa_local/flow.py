@@ -74,6 +74,18 @@ def _limits(cfg):
     return low, high
 
 
+def output_limits(cfg, attrs):
+    """Intersect both sets of limits. An incompatible actuator cannot be used."""
+    low, high = _limits(cfg)
+    if cfg['min_flow'] > high or attrs.get('unit_of_measurement') != '°C':
+        return None
+    lower, upper = attrs.get('min'), attrs.get('max')
+    if not stored_number(lower) or not stored_number(upper):
+        return None
+    low, high = max(low, lower), min(high, upper)
+    return (low, high) if low <= high else None
+
+
 def calculate(cfg, room_target, outdoor, room=None, trim=0.0) -> dict:
     """Recommended flow temperature and every term that produced it."""
     if not all(math.isfinite(x) for x in (room_target, outdoor, trim)):

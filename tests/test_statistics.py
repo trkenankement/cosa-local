@@ -106,3 +106,21 @@ class StatisticsTests(unittest.TestCase):
         for offset in (-86400, -86340, 120, 180):
             restored.observe(self.t + offset, self.on)
         self.assertEqual(sum(row[1] for row in restored.hours.values()), 120)
+
+    def test_isolated_future_record_after_correction(self):
+        for offset in (0, 60, 172800, 172860):
+            self.stats.observe(self.t + offset, self.on)
+        restored = LocalStatistics(self.stats.data(), self.t + 120)
+        for offset in range(120, 481, 60):
+            restored.observe(self.t + offset, self.on)
+        self.assertEqual(restored.through, self.t + 480)
+        self.assertEqual(restored.hours[self.t][1], 120)
+
+    def test_slow_clock_sync_preserves_contiguous_history(self):
+        for offset in range(0, 10801, 60):
+            self.stats.observe(self.t + offset, self.on)
+        restored = LocalStatistics(self.stats.data(), self.t)
+        for offset in range(0, 601, 60):
+            restored.observe(self.t + offset, self.on)
+        self.assertEqual(restored.through, self.t + 10800)
+        self.assertEqual(sum(row[1] for row in restored.hours.values()), 10800)

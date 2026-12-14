@@ -146,7 +146,7 @@ Yoğuşmalı kombiler, [dönüş suyu yaklaşık 54 °C'nin altındayken](https:
 | Kombi modülasyonu | Boş | `%` veren bir sensör |
 | Yazılacak varlık | Boş | Boşken kombiye hiçbir şey yazılmaz |
 
-Yazılacak bir `number` varlığı seçerseniz değer en az 1 °C değiştiğinde ve en sık 10 dakikada bir yazılır, varlığın kendi alt ve üst sınırına uyulur.
+Yazılacak bir `number` varlığı seçerseniz değer en az 1 °C değiştiğinde ve en sık 10 dakikada bir yazılır, hem yapılandırılan sınırlar hem varlığın kendi alt ve üst sınırları uygulanır. Yerden ısıtmada üst sınır 45 °C’dir. Çıkışın birimi °C olmalı ve iki sınırı da belirtilmelidir. Aralıklar kesişmiyorsa veya varlık Cosa Local tarafından sağlanıyorsa komut gönderilmez. Çıkışı başka bir entegrasyonun kombi suyu sıcaklık ayarından seçin.
 
 Dış sıcaklık üç saatten eskiyse ya da cihaz bağlantısı yoksa hesap durur. Eksik veriye varsayılan bir sayı konmaz.
 
