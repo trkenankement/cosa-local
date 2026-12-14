@@ -47,7 +47,7 @@ Home Assistant kombiyi doğrudan sürmez. Hedefi ve modu cihaza bildirir, ısıt
 ## Gerekenler
 
 - Isıtma modunda çalışan bir Cosa v5 kombi kontrol ünitesi ve termostatı
-- Sabit IP'li bir Home Assistant (2026.10 veya üstü)
+- Sabit IP'li bir Home Assistant (2026.12 veya üstü)
 - Cihaz için 2,4 GHz Wi-Fi
 - Cihazın internetini kapatabileceğiniz bir modem ya da router
 - Cihazınıza ait başlangıç dosyası
@@ -106,9 +106,10 @@ Farklı bir cihazınız varsa deneyiminizi [issue](https://github.com/trkenankem
 ```sh
 python3 -m unittest discover -s tests
 
-# Home Assistant Core içinde uçtan uca test
-pip install pytest-homeassistant-custom-component home-assistant-frontend
-pytest tests/ha
+# Home Assistant Core içinde uçtan uca test (Python 3.14.2 veya üstü)
+pip install --no-deps -r requirements_test_ha_harness.txt
+pip install -r requirements_test_ha.txt
+python -m pytest tests/ha
 
 # Panelin tarayıcı testleri
 pip install playwright && playwright install chromium

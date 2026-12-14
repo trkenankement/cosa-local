@@ -1,7 +1,7 @@
 """Repair flows: the Repairs dialog can delete a leftover startup file."""
 from __future__ import annotations
 
-import voluptuous as vol
+import probatio as vol
 
 from homeassistant.components.repairs import ConfirmRepairFlow, RepairsFlow
 from homeassistant.core import HomeAssistant

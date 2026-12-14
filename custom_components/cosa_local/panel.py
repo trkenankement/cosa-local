@@ -7,7 +7,7 @@ attributes, logs, dashboard configuration or unauthenticated endpoints.
 import asyncio
 import json
 from pathlib import Path
-import voluptuous as vol
+import probatio as vol
 from homeassistant.components import frontend, panel_custom, websocket_api
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.core import callback
