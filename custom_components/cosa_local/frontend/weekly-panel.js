@@ -178,7 +178,16 @@ export function nextTransition(rows,zone,now=new Date()){
 // Selector labels: the entry's HA name; equal names get a running number.
 export function entryLabels(entries,t){
   const base=entries.map(e=>typeof e?.title==='string'&&e.title.trim()?e.title.trim().slice(0,80):(e?.simulation?t.simulation:t.device));
-  return base.map((label,i)=>base.filter(x=>x===label).length>1?`${label} (${base.slice(0,i+1).filter(x=>x===label).length})`:label);
+  // Reserve real titles before numbering duplicates, including names like "Salon (1)".
+  const reserved=new Set(base), next=new Map();
+  for(const label of base)next.set(label,next.has(label)?1:0);
+  return base.map(label=>{
+    let n=next.get(label);
+    if(!n)return label;
+    while(reserved.has(`${label} (${n})`))n++;
+    next.set(label,n+1);
+    return `${label} (${n})`;
+  });
 }
 export function draftRowsValid(rows){return Array.isArray(rows)&&rows.length===7&&rows.every(row=>typeof row==='string'&&/^[2345]{96}$/.test(row));}
 export function rebaseRows(base,draft,current){
