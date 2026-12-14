@@ -206,6 +206,9 @@ async def ws_statistics(hass, connection, msg):
         result['recording'] = runtime.statistics_entry.options.get('history_enabled', True)
         result['hours_stored'] = len(stats.hours)
         result['size_bytes'] = await hass.async_add_executor_job(_file_size, runtime.statistics_store.path)
+        if runtime.closed or runtime.statistics is not stats or getattr(runtime, 'clearing', False):
+            connection.send_error(msg['id'], 'history_changed', 'History changed during read')
+            return
         if msg['days'] in (1, 'month'):
             prior = 'yesterday' if msg['days'] == 1 else 'previous'
             other = stats.summary(prior, msg['tolerance'], hass.config.time_zone)

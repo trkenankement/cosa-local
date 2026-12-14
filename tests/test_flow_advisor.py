@@ -242,6 +242,47 @@ class FlowAdvisorTests(unittest.TestCase):
         self.assertEqual(runtime.flow_report['adequacy'], 'short')
         self.assertLessEqual(runtime.flow_report.get('raise_to', 0), 45)
 
+    def test_write_interval_uses_elapsed_time_across_clock_corrections(self):
+        adv, hass, _ = advisor({'flow_output_entity': 'number.boiler'}, boiler=(40, 30, 80), trim=0.)
+        original = flow_ha.monotonic
+        self.addCleanup(setattr, flow_ha, 'monotonic', original)
+        elapsed = 0
+        flow_ha.monotonic = lambda: elapsed
+        self.tick(adv, 1000.)
+        self.assertEqual(len(hass.calls), 1)
+        hass._states['number.boiler'].state = '40'
+        elapsed = 60
+        self.tick(adv, 7200.)
+        self.assertEqual(len(hass.calls), 1)
+        elapsed = flow_ha.WRITE_INTERVAL
+        self.tick(adv, 900.)
+        self.assertEqual(len(hass.calls), 2)
+
+    def test_same_hour_opt_out_keeps_live_low_out_of_persisted_average(self):
+        options = {}
+        adv, _, _ = advisor(options)
+        for t, enabled, value in [(3600, True, 9.), (4200, False, -30.), (4800, True, 8.)]:
+            options['history_outdoor'] = enabled
+            flow_ha.outdoor_observation = lambda *_: value
+            self.tick(adv, t)
+        self.assertEqual(adv.storage_data()['cold'], [[3600, 8., 21.]])
+
+    def test_future_weather_is_never_displayed_as_current_after_clock_rollback(self):
+        adv, _, runtime = advisor({})
+        self.tick(adv, 7200)
+        flow_ha.outdoor_observation = lambda *_: None
+        self.tick(adv, 1800)
+        self.assertIsNone(runtime.flow_report)
+        self.assertEqual(adv._learned_at, 1800)
+
+    def test_malformed_advice_and_oversized_numbers_are_discarded(self):
+        adv, hass, runtime = advisor({})
+        restored = flow_ha.FlowAdvisor(hass, adv.entry, runtime, adv.store,
+                                      {'cold': [[10**400, 1, 20], [3600, 4, 20]], 'advice': [-1, True],
+                                       'trim': 10**400, 'bound': {'low': 10**400}})
+        self.assertEqual(list(restored.cold), [(3600, 4, 20)])
+        self.assertIsNone(restored.advice_since)
+
     def test_future_hours_dropped_after_clock_jump(self):
         adv, _, runtime = advisor({}, trim=0.0)
         flow_ha.outdoor_observation = lambda hass, entry, now: -15.0

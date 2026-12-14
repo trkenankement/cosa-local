@@ -66,3 +66,32 @@ async def test_storage_options_apply_while_running(hass, monkeypatch):
     assert runtime.statistics.last is None
     assert runtime.flow_advisor.storage_data()['cold'] == []
     await statistics_ha.close(runtime)
+
+
+async def test_outdoor_toggle_keeps_disabled_samples_out_of_both_stores(hass, monkeypatch):
+    entry = SimpleNamespace(entry_id='toggle', options={'history_outdoor': False})
+    snap = SimpleNamespace(operation_mode='heating', open_window_state=False, mode='manual',
+                           option='home', target=21.)
+    runtime = SimpleNamespace(simulation=False, closed=False, snapshot=lambda: snap, sensor=lambda _: 20.,
+                              controller=SimpleNamespace(live=SimpleNamespace(health={'combiState': 'on'})))
+    await statistics_ha.attach(hass, entry, runtime)
+    advisor = runtime.flow_advisor = await flow_ha.attach(hass, entry, runtime)
+    now = 3600
+    monkeypatch.setattr(statistics_ha, 'time', lambda: now)
+    monkeypatch.setattr(flow_ha, 'outdoor_observation', lambda *_: -10. if now < 7200 else 12.)
+    for now in (3600, 7140):
+        await advisor.tick(now)
+        statistics_ha.tick(runtime)
+    assert not advisor.storage_data()['cold']
+    entry.options['history_outdoor'] = True
+    now = 7170
+    statistics_ha.tick(runtime)
+    assert statistics_ha._outdoor(runtime, now) is None
+    for now in (7200, 7260):
+        await advisor.tick(now)
+        statistics_ha.tick(runtime)
+    assert runtime.flow_report['cold_outdoor'] == -10.  # live advice still uses memory
+    await statistics_ha.close(runtime)
+    saved = await Store(hass, 1, 'cosa_local_flow.toggle', private=True).async_load()
+    assert saved['cold'] == [[7200, 12., 21.]]
+    assert [row[2] for row in runtime.statistics.hourly(1, 'UTC', now)] == [12.]

@@ -93,7 +93,7 @@ Cosa kontrol ünitesi röleyle bağlıysa su sıcaklığını değiştiremez. O 
 | İstatistik kayıt aralığı | 15, 30, 60, 120 dakika | 15 dakika |
 | Geçmiş | 7, 30, 90, 180, 367 gün | 367 gün |
 
-Kayıt aralığı uzadıkça elektrik kesintisinde kaybolabilecek son ölçümlerin süresi artar. Normal kapanışta bekleyen kayıtlar tamamlanır. Saklama süresini kısaltmadan önce gerekirse CSV indirin. Dış sıcaklık kaydını kapatırsanız yeni ölçümler istatistiklere ve petek suyu geçmiş dosyasına eklenmez. Anlık öneriler bellekte çalışmayı sürdürür. Eski istatistikler saklama süresi dolana veya siz silene kadar kalır. Tasarruf tahmini için en az 24 saatlik dış sıcaklık kaydı gerekir.
+Kayıt aralığı uzadıkça elektrik kesintisinde kaybolabilecek son ölçümlerin süresi artar. Normal kapanışta bekleyen kayıtlar tamamlanır. Saklama süresini kısaltmadan önce gerekirse CSV indirin. Dış sıcaklık kaydını kapatırsanız yeni ölçümler istatistiklere ve petek suyu geçmiş dosyasına eklenmez. Anlık öneriler bellekte çalışmayı sürdürür. Kaydı yeniden açtığınızda kapalı dönemdeki dış ölçümler kayıtlı ortalamalara veya geçmişe eklenmez. Eski istatistikler saklama süresi dolana veya siz silene kadar kalır. Tasarruf tahmini için en az 24 saatlik dış sıcaklık kaydı gerekir.
 
 **İstatistik → Geçmişi yönet** bölümünden seçili dönemi CSV olarak indirebilir veya onay vererek bu cihazın tüm istatistiklerini silebilirsiniz. Silme işlemi petek suyu öğrenme ayarlarını değiştirmez. Özel tarih aralığı iki uç dahil en fazla 367 gündür. Dönemler Home Assistant saat dilimine göre belirlenir. Önceki gün ve önceki ay rakamları tamamlanmış dönemi kapsar.
 

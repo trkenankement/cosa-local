@@ -2,6 +2,13 @@
 
 0.13.6 ve 0.13.13 sürümleri yayımlanmadı.
 
+## 0.14.1
+
+- Dış sıcaklık geçmişi kapalıyken alınan ölçümler, kayıt yeniden açıldığında geçmişe veya kayıtlı ortalamalara eklenmez. Anlık petek suyu önerisi bellekte çalışmayı sürdürür.
+- İstatistik sekmesinde cihaz değişince yeni kayıtlar hemen istenir. Eski cihaz veya dönemden geç gelen yanıtlar ve hatalar yok sayılır. Silme sırasında başlamış bir okuma eski istatistikleri geri getirmez.
+- Sistem saati geri alındığında gelecekte kalan hava raporu kullanılmaz. Petek suyu komutlarının arasındaki bekleme süresi sistem saati düzeltmelerinden etkilenmez.
+- Petek suyu geçmişindeki geçersiz sayısal değerler geçerli kayıtların yüklenmesini engellemez.
+
 ## 0.14.0
 
 - İstatistik ve petek suyu kayıtları kaldırma öncesi tamamlanır. Sistem saati geri alındığında aynı ısıtma aralığı iki kez sayılmaz.

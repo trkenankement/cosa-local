@@ -206,18 +206,18 @@ export function templateRows(kind){
 }
 
 class CosaLocalPanel extends HTMLElement {
-  constructor(){super();this.attachShadow({mode:'open'});this._entries=[];this._entry=null;this._view=null;this._message='';this._busy=false;this._epoch=0;this._selection={day:0,start:24,end:28,profile:'home'};this._tab='general';this._copy={source:0,destination:1};this._editorOpen=false;this._copyOpen=false;this._tempsOpen=false;this._diagnosticsOpen=false;this._poll=null;this._polling=false;this._step=.1;this._tempEdit=null;this._tolerance=.5;this._statsDays=7;this._dates={};this._range={};this._stats=null;this._statsAt=0;this._statsBusy=false;this.resetDraft();}
+  constructor(){super();this.attachShadow({mode:'open'});this._entries=[];this._entry=null;this._view=null;this._message='';this._busy=false;this._epoch=0;this._selection={day:0,start:24,end:28,profile:'home'};this._tab='general';this._copy={source:0,destination:1};this._editorOpen=false;this._copyOpen=false;this._tempsOpen=false;this._diagnosticsOpen=false;this._poll=null;this._polling=false;this._step=.1;this._tempEdit=null;this._tolerance=.5;this._statsDays=7;this._dates={};this._range={};this._stats=null;this._statsAt=0;this._statsRequest=null;this.resetDraft();}
   get t(){return this._hass?.language?.toLowerCase().startsWith('tr')?TEXT.tr:TEXT.en;}
   get d(){return this._hass?.language?.toLowerCase().startsWith('tr')?DASH.tr:DASH.en;}
   get admin(){return this._hass?.user?.is_admin===true;}
   set hass(value){const previous=this._hass;const before=previous?.user?.id;const admin=this.admin;const connection=this._hass?.connection;this._hass=value;
-    if(before!==value?.user?.id||admin!==this.admin||connection!==value?.connection){clearTimeout(this._tempPending?.timer);this._tempPending=null;this._tempSent=null;this._epoch++;this._entries=[];this._entry=null;this._view=null;this._busy=false;this._message='';this._started=false;this._tab='general';this._selection={day:0,start:24,end:28,profile:'home'};this._copy={source:0,destination:1};this._editorOpen=false;this._copyOpen=false;this._tempsOpen=false;this._diagnosticsOpen=false;this.resetDraft();this._stats=null;this._statsAt=0;this._dates={};this._range={};this._statsDays=7;this.render();}
+    if(before!==value?.user?.id||admin!==this.admin||connection!==value?.connection){clearTimeout(this._tempPending?.timer);this._tempPending=null;this._tempSent=null;this._statsRequest=null;this._epoch++;this._entries=[];this._entry=null;this._view=null;this._busy=false;this._message='';this._started=false;this._tab='general';this._selection={day:0,start:24,end:28,profile:'home'};this._copy={source:0,destination:1};this._editorOpen=false;this._copyOpen=false;this._tempsOpen=false;this._diagnosticsOpen=false;this.resetDraft();this._stats=null;this._statsAt=0;this._dates={};this._range={};this._statsDays=7;this.render();}
     const menu=this.shadowRoot.querySelector('ha-menu-button');if(menu){menu.hass=value;menu.narrow=this._narrow;}
     if(this.isConnected&&!this._started&&this.admin){this._started=true;void this.loadEntries();}}
   set narrow(value){if(this._narrow===value)return;this._narrow=value;this.render();}
   set panel(value){this._panel=value;}
   connectedCallback(){this.render();if(this.admin&&!this._started){this._started=true;void this.loadEntries();}if(this._poll===null)this._poll=setInterval(()=>void this.poll(),5000);}
-  disconnectedCallback(){if(this._poll!==null){clearInterval(this._poll);this._poll=null;}clearTimeout(this._tempPending?.timer);this._tempPending=null;this._tempSent=null;this._epoch++;this._view=null;this._entries=[];this._entry=null;this._message='';this._busy=false;this._started=false;this._tab='general';this._selection={day:0,start:24,end:28,profile:'home'};this._copy={source:0,destination:1};this._editorOpen=false;this._copyOpen=false;this._tempsOpen=false;this._diagnosticsOpen=false;this.resetDraft();this._stats=null;this._statsAt=0;this.shadowRoot.replaceChildren();}
+  disconnectedCallback(){if(this._poll!==null){clearInterval(this._poll);this._poll=null;}clearTimeout(this._tempPending?.timer);this._tempPending=null;this._tempSent=null;this._statsRequest=null;this._epoch++;this._view=null;this._entries=[];this._entry=null;this._message='';this._busy=false;this._started=false;this._tab='general';this._selection={day:0,start:24,end:28,profile:'home'};this._copy={source:0,destination:1};this._editorOpen=false;this._copyOpen=false;this._tempsOpen=false;this._diagnosticsOpen=false;this.resetDraft();this._stats=null;this._statsAt=0;this.shadowRoot.replaceChildren();}
   valid(epoch){return this.isConnected&&this.admin&&epoch===this._epoch;}
   async loadEntries(){if(this._busy||!this.admin)return;const epoch=++this._epoch;this._busy=true;this._message='';this.render();
     try{const result=await this._hass.callWS({type:'cosa_local/entries'});if(!this.valid(epoch))return;
@@ -233,6 +233,7 @@ class CosaLocalPanel extends HTMLElement {
     const c=data.control;if(c!==undefined&&(!c||!KEYS.includes(c.option)||!Number.isFinite(c.target)||![15,30,45,60,75,90].includes(c.duration)||!['detection','window_detected','ventilation','heating'].every(k=>typeof c[k]==='boolean')||!c.capabilities||!['normal','ventilation_on','ventilation_off'].every(k=>typeof c.capabilities[k]==='boolean')))throw new Error('invalid control state');
     this._view=data;this.syncDraft();this._readAt=new Date();if(this._message===this.t.unavailable)this._message='';}
   async reload(){if(this._busy||!this.admin)return;if(!this._entry){await this.loadEntries();return;}const epoch=++this._epoch;this._busy=true;this._message='';this._view=null;this.render();
+    if(this._tab==='statistics')void this.readStats();
     try{await this.readView(epoch);}catch(_){if(this.valid(epoch)){this._view=null;this._message=this.t.unavailable;}}finally{if(this.valid(epoch)){this._busy=false;this.render();}}}
   async apply(){if(this._busy||!this.admin||this._view?.editable!==true)return;const {day,start,end,profile}=this._selection;
     let count;try{count=diffCount(this._view.rows[day],start,end,profile);}catch(_){this._message=this.t.invalid;this.render();return;}
@@ -642,16 +643,31 @@ class CosaLocalPanel extends HTMLElement {
       void this.control('pid_window',{low:next.low,high:next.high},tr?`Isıtma aralığı kaydedildi: −${num(next.low)} / +${num(next.high)} °C`:`Heating band saved: −${num(next.low)} / +${num(next.high)} °C`);});
     actions.append(cancel,save);editor.append(actions);out.push(editor);return out;}
   async readStats(){
-    if(!this.admin||!this._entry||this._statsBusy||this._tab!=='statistics')return;
-    const epoch=this._epoch,entry=this._entry,days=this._statsDays,tolerance=this._tolerance,range=this._range;this._statsBusy=true;
-    try{const r=await this._hass.callWS({type:'cosa_local/statistics',entry_id:entry,days,tolerance,...(days==='custom'?range:{})});if(this.valid(epoch)&&entry===this._entry&&range===this._range&&days===this._statsDays&&tolerance===this._tolerance){this._stats=r;this._statsAt=Date.now();}}
-    catch(_){if(this.valid(epoch)){this._stats={available:false};this._statsAt=Date.now();}}
-    finally{this._statsBusy=false;if(this.valid(epoch)&&this._tab==='statistics'){this.render();if(range!==this._range||days!==this._statsDays||tolerance!==this._tolerance)void this.readStats();}}
+    if(!this.admin||!this._entry||this._tab!=='statistics')return;
+    const epoch=this._epoch,entry=this._entry,days=this._statsDays,tolerance=this._tolerance,range=this._range;
+    const previous=this._statsRequest;
+    if(previous&&previous.epoch===epoch&&previous.entry===entry&&previous.days===days&&
+       previous.tolerance===tolerance&&previous.range===range)return;
+    // An earlier device or date range may still be waiting for a WebSocket response.
+    const request={epoch,entry,days,tolerance,range};
+    this._statsRequest=request;
+    const current=()=>this._statsRequest===request&&this.valid(epoch)&&entry===this._entry;
+    try{
+      const r=await this._hass.callWS({type:'cosa_local/statistics',entry_id:entry,days,tolerance,...(days==='custom'?range:{})});
+      if(current()){this._stats=r;this._statsAt=Date.now();}
+    }catch(_){
+      if(current()){this._stats={available:false};this._statsAt=Date.now();}
+    }finally{
+      if(this._statsRequest===request){
+        this._statsRequest=null;
+        if(this.isConnected&&this._tab==='statistics')this.render();
+      }
+    }
   }
   renderStats(main,make){
     const tr=this.tr,r=this._stats,choose=make('div',null,'draftChips');for(const [days,label] of [[1,tr?'Bugün':'Today'],['yesterday',tr?'Dün':'Yesterday'],[7,tr?'7 gün':'7 days'],['month',tr?'Bu ay':'This month'],['previous',tr?'Geçen ay':'Last month'],[30,tr?'30 gün':'30 days'],[365,tr?'365 gün':'365 days']]){
       const b=make('button',label);b.id='stats-'+days;b.setAttribute('aria-pressed',String(this._statsDays===days));b.addEventListener('click',()=>{this._statsDays=days;this._stats=null;this._statsAt=0;this.render();void this.readStats();});choose.append(b);}
-    const refresh=make('button',null,'refresh statsRefresh');refresh.id='stats-refresh';refresh.append(glyph('refresh'));refresh.setAttribute('aria-label',tr?'İstatistikleri yenile':'Refresh statistics');refresh.title=tr?'Yenile':'Refresh';refresh.disabled=this._statsBusy===true;refresh.addEventListener('click',()=>void this.readStats());choose.append(refresh);main.append(choose);
+    const refresh=make('button',null,'refresh statsRefresh');refresh.id='stats-refresh';refresh.append(glyph('refresh'));refresh.setAttribute('aria-label',tr?'İstatistikleri yenile':'Refresh statistics');refresh.title=tr?'Yenile':'Refresh';refresh.disabled=Boolean(this._statsRequest);refresh.addEventListener('click',()=>void this.readStats());choose.append(refresh);main.append(choose);
     const dates=this.compact(make,tr?'Özel tarih aralığı':'Custom date range','_datesOpen');
     const fields=make('div',null,'draftChips');
     for(const key of ['start','end']){
@@ -705,7 +721,7 @@ class CosaLocalPanel extends HTMLElement {
       const url=URL.createObjectURL(new Blob([rows.map(row=>row.join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
       const a=document.createElement('a');a.href=url;a.download='cosa-'+this._statsDays+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     });
-    const clear=make('button',tr?'İstatistikleri sil':'Clear statistics');clear.id='stats-clear';clear.disabled=this._busy||this._statsBusy;
+    const clear=make('button',tr?'İstatistikleri sil':'Clear statistics');clear.id='stats-clear';clear.disabled=this._busy||Boolean(this._statsRequest);
     clear.addEventListener('click',async()=>{
       if(!window.confirm(tr?'Bu cihazın tüm dönemlerine ait istatistikleri silinsin mi? Bu işlem geri alınamaz. Petek suyu öğrenme verisi korunur.':'Permanently erase statistics for every period of this entry? Radiator learning data is kept.'))return;
       const entry=this._entry,epoch=++this._epoch;this._busy=true;this.render();

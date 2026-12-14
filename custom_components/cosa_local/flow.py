@@ -95,6 +95,11 @@ def calculate(cfg, room_target, outdoor, room=None, trim=0.0) -> dict:
     }
 
 
+def stored_number(value):
+    """JSON integers can be too large even for math.isfinite to convert."""
+    return type(value) in (int, float) and -1e15 <= value <= 1e15
+
+
 class OutdoorAverage:
     """Exponential average: the building reacts to hours, not to minutes."""
 
@@ -128,7 +133,7 @@ class Trim:
     LIMIT = 10.0
 
     def __init__(self, value=0.0):
-        valid = isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+        valid = stored_number(value)
         self.value = clamp(float(value), -self.LIMIT, self.LIMIT) if valid else 0.0
         self.reset()
 
@@ -221,7 +226,7 @@ class BoundTrim:
 
         def num(key, default):
             v = stored.get(key)
-            ok = isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+            ok = stored_number(v)
             return float(v) if ok else default
         self.value = clamp(num('value', 0.0), -self.LIMIT, self.LIMIT)
         self.low = num('low', -math.inf)

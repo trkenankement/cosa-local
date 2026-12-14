@@ -28,7 +28,7 @@ async def attach(hass, entry, runtime):
 
 def _outdoor(runtime, now):
     """The flow advisor's smoothed outdoor temperature if it is current."""
-    average = getattr(getattr(runtime, 'flow_advisor', None), 'outdoor', None)
+    average = getattr(getattr(runtime, 'flow_advisor', None), 'recorded_outdoor', None)
     at = getattr(average, 'at', None)
     return average.value if at is not None and 0 <= now - at <= 600 else None
 
@@ -54,7 +54,7 @@ def tick(runtime):
             stats.last = stats.cycle_start = None
             advisor = getattr(runtime, 'flow_advisor', None)
             if advisor is not None:
-                advisor._save()
+                advisor.stop_recording()
         runtime.history_outdoor = outdoor
         stats.observe(now, sample if enabled else None, _outdoor(runtime, now) if outdoor else None)
         clock = monotonic()

@@ -326,6 +326,44 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(self.page.evaluate("requests.filter(r=>r.operation==='manual_target').map(r=>r.entry_id)"),
                          ['fixture-entry', 'second'])
 
+    def test_old_statistics_error_cannot_replace_new_period(self):
+        self.page.evaluate("""() => {
+          const original=fakeHass.callWS;
+          fakeHass.callWS=async msg=>{
+            if(msg.type!=='cosa_local/statistics')return original(msg);
+            if(msg.days===1)return {available:true,heat:3600,series:[]};
+            return new Promise((resolve,reject)=>{window.failOld=()=>reject(Error('offline'));});
+          };
+        }""")
+        self.tab('İstatistik')
+        self.page.locator('#stats-1').click()
+        value = self.page.locator('.statHero .statVal')
+        expect(value).to_have_text('1 sa 0 dk', timeout=2000)
+        self.page.evaluate('failOld()')
+        expect(value).to_have_text('1 sa 0 dk')
+
+    def test_switch_while_stats_request_pending_and_selector_focused(self):
+        self.page.evaluate("""() => {
+          const panel=document.querySelector('cosa-local-panel');
+          clearInterval(panel._poll);
+          panel._entries.push({entry_id:'B',simulation:true,title:'Second'});
+          const original=fakeHass.callWS;
+          fakeHass.callWS=async msg=>{
+            if(msg.type!=='cosa_local/statistics')return original(msg);
+            if(msg.entry_id==='B')return {available:true,heat:7200,series:[]};
+            return new Promise(resolve=>{window.finishOld=()=>resolve({available:true,heat:60,series:[]});});
+          };
+          panel.render();
+        }""")
+        self.tab('İstatistik')
+        selector = self.page.locator('.entrySelector select')
+        selector.focus()
+        selector.select_option('B')
+        value = self.page.locator('.statHero .statVal')
+        expect(value).to_have_text('2 sa 0 dk', timeout=2000)
+        self.page.evaluate('finishOld()')
+        expect(value).to_have_text('2 sa 0 dk')
+
     def test_month_range_csv_and_cancel_clear(self):
         self.page.evaluate("""window.stats={available:true,heat:60,ratio:1,coverage:1,starts:1,
             comparison:{heat:120,coverage:1},series:[{label:'2026-11-01',seconds:60,valid:60,room:20,target:21}]}""")

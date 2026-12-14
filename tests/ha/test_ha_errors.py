@@ -150,3 +150,36 @@ async def test_history_ranges_and_explicit_clear(hass, hass_ws_client, simulatio
         assert cleared['success'] and not runtime.statistics.hours
     finally:
         entries[key] = original
+
+
+async def test_cleared_history_is_not_returned_by_inflight_read(hass, hass_ws_client, simulation, monkeypatch):
+    import asyncio
+    import threading
+    from types import SimpleNamespace
+    from custom_components.cosa_local import panel, statistics_ha
+    client = await hass_ws_client(hass)
+    key = simulation.entry_id
+    runtime = SimpleNamespace(simulation=False, closed=False, snapshot=lambda: None)
+    await statistics_ha.attach(hass, simulation, runtime)
+    entries = hass.data[DOMAIN]['entries']
+    original = entries[key]
+    started, release = asyncio.Event(), threading.Event()
+
+    def pending_size(path):
+        hass.loop.call_soon_threadsafe(started.set)
+        release.wait(5)
+        return 32
+
+    monkeypatch.setattr(panel, '_file_size', pending_size)
+    entries[key] = runtime
+    try:
+        await client.send_json({'id': 1, 'entry_id': key, 'type': 'cosa_local/statistics',
+                                'days': 7, 'tolerance': 0.5})
+        await asyncio.wait_for(started.wait(), 3)
+        await statistics_ha.clear(runtime)
+        release.set()
+        result = await client.receive_json()
+        assert not result['success'] and result['error']['code'] == 'history_changed'
+    finally:
+        release.set()
+        entries[key] = original

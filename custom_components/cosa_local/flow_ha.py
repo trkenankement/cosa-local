@@ -5,7 +5,7 @@ import asyncio
 import logging
 import math
 from collections import deque
-from time import time
+from time import monotonic, time
 
 from homeassistant.const import UnitOfTemperature
 from homeassistant.helpers.storage import Store
@@ -76,8 +76,7 @@ def _hours(stored):
     out = []
     for item in stored if isinstance(stored, list) else []:
         if (isinstance(item, list) and len(item) == 3
-                and all(isinstance(v, (int, float)) and not isinstance(v, bool)
-                        and math.isfinite(v) for v in item)
+                and all(flow.stored_number(v) for v in item)
                 and -50 <= item[1] <= 45 and 5 <= item[2] <= 35):
             out.append(tuple(float(v) for v in item))
     return sorted(out)[-(7 * 24 + 2):]
@@ -111,6 +110,10 @@ class FlowAdvisor:
         # Hourly (hour start, coldest smoothed outdoor, highest target) of the
         # last week; stored, so a restart does not forget the cold nights.
         self.cold = deque(_hours(stored.get('cold')) if getattr(entry, 'options', {}).get('history_outdoor', True) else [])
+        # The live recommendation can use private samples. Neither its hourly
+        # minima nor its exponential average may feed the persistent history.
+        self.recorded_cold = self.cold.copy()
+        self.recorded_outdoor = flow.OutdoorAverage()
         # Kept here too, so a disabled or unrestored select does not fall back
         # to 'follow' (which would write to an output entity again).
         if stored.get('mode') in ('follow', 'fixed'):
@@ -123,13 +126,12 @@ class FlowAdvisor:
         self.advice_sign = 0
         advice = stored.get('advice')
         if (isinstance(advice, list) and len(advice) == 2 and advice[0] in (-1, 1)
-                and isinstance(advice[1], (int, float)) and not isinstance(advice[1], bool)
-                and math.isfinite(advice[1])):
+                and type(advice[0]) is int and flow.stored_number(advice[1])):
             # The 'lower' wait survives a restart instead of starting over.
             self.advice_sign, self.advice_since = int(advice[0]), float(advice[1])
         self.evidence = deque()      # (time, heating, target - room), undisturbed only
         self.evidence_target = None
-        self.written_at = 0.0
+        self.written_at = None
         self.limit = None
         self.last_flow = None
         self.written_value = None
@@ -153,6 +155,16 @@ class FlowAdvisor:
 
     async def _tick(self, now, write=True) -> None:
         runtime = self.runtime
+        recording = self.entry.options.get('history_outdoor', True)
+        if not recording:
+            self.stop_recording()
+        if self._learned_at is not None and now < self._learned_at:
+            self._learned_at = self.last_report = None
+            self.evidence.clear()
+            self.trim.reset()
+            self.bound.reset()
+        if self.advice_since is not None and self.advice_since > now:
+            self.advice_sign, self.advice_since = 0, None
         # A recompute between minute ticks refreshes the report but must not
         # feed the learners a second sample for the same minute.
         learn = self._learned_at is None or now - self._learned_at >= 50
@@ -165,7 +177,7 @@ class FlowAdvisor:
         snap = runtime.snapshot()
         sample = outdoor_observation(self.hass, self.entry, now)
         if (sample is None and snap is not None and snap.operation_mode == 'heating'
-                and self.last_report is not None and now - self.last_report[0] <= MAX_WEATHER_AGE):
+                and self.last_report is not None and 0 <= now - self.last_report[0] <= MAX_WEATHER_AGE):
             # Weather briefly missing: keep the last result, marked stale.
             runtime.flow_report = {**self.last_report[1], 'stale': True}
             self.trim.reset()
@@ -179,21 +191,11 @@ class FlowAdvisor:
             self.evidence.clear()
             return
         outdoor = self.outdoor.update(now, sample)
-        hour = now - now % 3600
-        if self.cold and self.cold[-1][0] > hour:
-            # The clock jumped back from the future: drop those hours.
-            self.cold = deque(h for h in self.cold if h[0] <= hour)
-            self._save_cold()
-        if self.cold and self.cold[-1][0] == hour:
-            _h, x, g = self.cold[-1]
-            if outdoor < x or snap.target > g:
-                self.cold[-1] = (hour, min(x, outdoor), max(g, snap.target))
-                self._save_cold()
-        else:
-            self.cold.append((hour, outdoor, snap.target))
-            self._save_cold()
-        while self.cold and now - self.cold[0][0] > COLD_SPAN + 3600:
-            self.cold.popleft()
+        self._observe_hour(self.cold, now, outdoor, snap.target)
+        if recording:
+            recorded_sample = self.recorded_outdoor.update(now, sample)
+            if self._observe_hour(self.recorded_cold, now, recorded_sample, snap.target):
+                self._save()
         room = runtime.sensor('temperature')
         heat = runtime.controller.live.health.get('combiState')
         modulation = _number(self.hass, self.entry.options.get('flow_modulation_entity'))
@@ -265,7 +267,7 @@ class FlowAdvisor:
         self.limit = report['limit'] or ('high' if bounded < report['flow'] else
                                          'low' if bounded > report['flow'] else None)
         if write and not disturbed and not fixed:
-            await self._write(now, report['flow'])
+            await self._write(report['flow'])
 
     def _advice(self, now, delta):
         """'raise' at once, 'lower' after it held for hours; None below 2 K."""
@@ -311,10 +313,30 @@ class FlowAdvisor:
             return 'ample'
         return 'ok'
 
-    def _save_cold(self):
-        # Live recommendations still work without persisting weather samples.
-        if self.entry.options.get('history_outdoor', True):
+    def stop_recording(self):
+        if self.recorded_cold or self.recorded_outdoor.at is not None:
+            self.recorded_outdoor = flow.OutdoorAverage()
+            self.recorded_cold.clear()
             self._save()
+
+    @staticmethod
+    def _observe_hour(hours, now, outdoor, target):
+        hour = now - now % 3600
+        changed = False
+        while hours and hours[-1][0] > hour:
+            hours.pop()
+            changed = True
+        while hours and now - hours[0][0] > COLD_SPAN + 3600:
+            hours.popleft()
+            changed = True
+        if not hours or hours[-1][0] != hour:
+            hours.append((hour, outdoor, target))
+            return True
+        _, low, high = hours[-1]
+        if outdoor < low or target > high:
+            hours[-1] = (hour, min(low, outdoor), max(high, target))
+            changed = True
+        return changed
 
     def _save(self):
         if getattr(self.runtime, 'statistics_closing', False):
@@ -325,7 +347,7 @@ class FlowAdvisor:
     def storage_data(self):
         return {
             'trim': self.trim.value, 'bound': self.bound.to_json(),
-            'cold': [list(h) for h in self.cold] if self.entry.options.get('history_outdoor', True) else [],
+            'cold': [list(h) for h in self.recorded_cold] if self.entry.options.get('history_outdoor', True) else [],
             'mode': getattr(self.runtime, 'boiler_mode', 'follow'),
             'advice': ([self.advice_sign, self.advice_since]
                        if self.advice_sign and self.advice_since is not None else None)}
@@ -335,10 +357,12 @@ class FlowAdvisor:
         _current, low, high = out
         return flow.clamp(value, value if low is None else low, value if high is None else high)
 
-    async def _write(self, now, value) -> None:
+    async def _write(self, value) -> None:
         """Optional: set a boiler ``number`` entity (OpenTherm, eBUS, ESPHome...)."""
         out = self._output()
-        if out is None or now - self.written_at < WRITE_INTERVAL:
+        # Wall clock corrections must neither bypass nor prolong the cooldown.
+        now = monotonic()
+        if out is None or (self.written_at is not None and now - self.written_at < WRITE_INTERVAL):
             return
         value = self._bounded(value, out)
         if abs(value - out[0]) < WRITE_STEP:
