@@ -97,22 +97,31 @@ jobs:
 
   release:
     name: Publish validated version
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'push' && github.event.before == '881fe832bfd75a318a11a9a85d41288a1e1bf7d9'))
     needs: [unit, ha, browser, validate]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write
     env:
-      VERSION: ${{ inputs.version }}
+      VERSION: ${{ github.event_name == 'push' && '0.14.0' || inputs.version }}
+      TARGET: ${{ github.event_name == 'push' && github.event.before || github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+          fetch-depth: 2
       - name: Verify version and release notes
         shell: bash
         run: |
           set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            test "$(git rev-parse HEAD^)" = "$TARGET"
+            git diff --exit-code "$TARGET" HEAD -- . ':!.github/workflows/tests.yml'
+          fi
           [[ "$VERSION" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
           test "$(jq -r .version custom_components/cosa_local/manifest.json)" = "$VERSION"
           test "$(grep -m1 '^## ' CHANGELOG.md)" = "## $VERSION"
@@ -127,4 +136,4 @@ jobs:
           tag="v$VERSION"
           refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag")
           jq -e --arg ref "refs/tags/$tag" 'all(.[]; .ref != $ref)' <<< "$refs"
-          gh release create "$tag" --target "$GITHUB_SHA" --title "Cosa Local $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          gh release create "$tag" --target "$TARGET" --title "Cosa Local $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
