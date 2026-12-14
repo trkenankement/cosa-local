@@ -310,6 +310,41 @@ class DashboardTests(unittest.TestCase):
         expect(self.page.locator('[data-cell="192"]')).to_have_attribute('aria-pressed','false')
         expect(self.page.get_by_role('button',name='Kaydet',exact=True)).to_be_enabled()
         self.assertFalse(self.page.evaluate('requests.some(r=>r.type.endsWith("/draft"))'))
+    def test_pending_target_protects_entry_switch(self):
+        self.page.evaluate("""() => {
+            const panel=document.querySelector('cosa-local-panel');
+            panel._entries.push({entry_id:'second',title:'Second',simulation:true});
+            panel.render();
+        }""")
+        self.page.locator('#target-inc').click()
+        select = self.page.locator('.entrySelector select')
+        expect(select).to_be_disabled()
+        expect(select).to_be_enabled()
+        select.select_option('second')
+        self.page.locator('#target-inc').click()
+        expect(select).to_be_enabled()
+        self.assertEqual(self.page.evaluate("requests.filter(r=>r.operation==='manual_target').map(r=>r.entry_id)"),
+                         ['fixture-entry', 'second'])
+
+    def test_month_range_csv_and_cancel_clear(self):
+        self.page.evaluate("""window.stats={available:true,heat:60,ratio:1,coverage:1,starts:1,
+            comparison:{heat:120,coverage:1},series:[{label:'2026-11-01',seconds:60,valid:60,room:20,target:21}]}""")
+        self.tab('İstatistik')
+        self.page.locator('#stats-month').click()
+        expect(self.page.get_by_text('Geçen ay · 0 sa 2 dk', exact=False)).to_be_visible()
+        self.page.get_by_text('Özel tarih aralığı', exact=True).click()
+        self.page.locator('#stats-start').fill('2025-11-01')
+        self.page.locator('#stats-end').fill('2025-11-03')
+        self.page.locator('#stats-custom').click()
+        expect(self.page.get_by_text('2025-11-01 – 2025-11-03')).to_be_visible()
+        self.page.get_by_text('Geçmişi yönet', exact=True).click()
+        with self.page.expect_download() as download:
+            self.page.locator('#stats-csv').click()
+        self.assertIn('2026-11-01,60,60,20,21', download.value.path().read_text())
+        self.page.once('dialog', lambda d: d.dismiss())
+        self.page.locator('#stats-clear').click()
+        self.assertFalse(self.page.evaluate('requests.some(r=>r.type.endsWith("/clear"))'))
+
     def test_statistics_no_fake_history(self):
         self.tab('İstatistik')
         expect(self.page.get_by_text('Simülasyon geçmişi gerçek istatistik değildir.')).to_be_visible()

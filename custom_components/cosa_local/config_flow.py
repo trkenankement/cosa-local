@@ -273,7 +273,7 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
             return self.async_abort(reason='entry_unavailable')
         runtime = entry.runtime_data
         if getattr(runtime, 'auto', None) is not None:
-            return self.async_show_menu(step_id='init', menu_options=['native', 'pair', 'services', 'control', 'flow'],
+            return self.async_show_menu(step_id='init', menu_options=['native', 'pair', 'services', 'control', 'flow', 'history'],
                                         description_placeholders={'connection': _word(self.hass, self._connection(runtime))})
         return await self.async_step_legacy(user_input)
 
@@ -341,6 +341,17 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
             vol.Optional('device_ip', default=(svc['clients'] or [''])[0]): str,
             vol.Required('dns', default=svc['dns']): bool,
             vol.Required('clock', default=svc['clock']): bool}))
+
+    async def async_step_history(self, user_input=None):
+        options = dict(self.config_entry.options)
+        if user_input is not None:
+            return self.async_create_entry(data={**options, **user_input})
+        return self.async_show_form(step_id='history', data_schema=vol.Schema({
+            vol.Required('history_enabled', default=options.get('history_enabled', True)): bool,
+            vol.Required('history_outdoor', default=options.get('history_outdoor', True)): bool,
+            vol.Required('history_minutes', default=options.get('history_minutes', 15)): vol.In([15, 30, 60, 120]),
+            vol.Required('history_days', default=options.get('history_days', 367)): vol.In([7, 30, 90, 180, 367]),
+        }))
 
     async def async_step_control(self, user_input=None):
         """HA-side control authority (opt-in). Takes effect without a reload."""

@@ -9,6 +9,8 @@ All methods run on the same asyncio event loop (HA's loop).
 from __future__ import annotations
 
 import asyncio
+from collections import deque
+from time import time
 import hashlib
 import json
 import logging
@@ -245,6 +247,10 @@ class Controller:
         self.auto_reconcile = auto_reconcile
         self.combi_fallback = None  # () -> startup combiSettings (HA layer)
         self.session: str | None = None
+        self.connected_at = self.connected_clock = None
+        self.last_confirmed_at = self.last_latency_ms = None
+        self.last_problem = self.problem_at = None
+        self.disconnects = deque(maxlen=86400)
         self.live = LiveState(identity)
         self.sequence = 0
         self.last_seen: float | None = None
@@ -273,6 +279,7 @@ class Controller:
 
     def connected(self) -> str:
         """Called only by a transport after authenticating the peer."""
+        self.connected_at, self.connected_clock = int(time()), self.clock()
         self.session = uuid4().hex
         self.live = LiveState(self.identity)
         self.sequence = 0
@@ -283,11 +290,23 @@ class Controller:
 
     def disconnected(self, session: str) -> None:
         if self.session == session:
+            self.disconnects.append(self.clock())
+            self.last_problem, self.problem_at = 'disconnected', int(time())
             self.session = None
             self.last_seen = None
             self.last_control_seen = self.last_receiver_seen = self.last_temperature_seen = self.last_humidity_seen = None
             self.live = LiveState(self.identity)
             self._changed.set()
+
+    def health_summary(self):
+        """Current runtime only. No device identifiers or raw exceptions."""
+        now = self.clock()
+        while self.disconnects and now - self.disconnects[0] >= 86400:
+            self.disconnects.popleft()
+        return dict(connected_at=self.connected_at,
+                    uptime=int(max(0, now-self.connected_clock)) if self.session else None,
+                    disconnects=len(self.disconnects), last_confirmed_at=self.last_confirmed_at,
+                    latency_ms=self.last_latency_ms, problem=self.last_problem, problem_at=self.problem_at)
 
     def touch(self, session: str) -> None:
         """Authenticated transport heartbeat, not a source of control data."""
@@ -634,12 +653,15 @@ class Controller:
             self._wire_base = base
             self._changed.clear()
             async with asyncio.timeout(self.timeout):
+                sent = self.clock()
                 await self.transport.publish(session, self.identity.control_topic, command.payload)
                 while True:
                     if self.session != session:
                         raise UncertainWrite('connection changed; no retry')
                     current = self.snapshot()
                     if self._confirmation.complete and current is not None and matches(current, command, self.live.combi):
+                        self.last_latency_ms = round((self.clock() - sent) * 1000)
+                        self.last_confirmed_at = int(time())
                         result = Result('confirmed', self._confirmation.timer_delta_seconds if command.kind == 'ventilation_on' else None)
                         break
                     await self._changed.wait()
@@ -651,6 +673,7 @@ class Controller:
         except asyncio.CancelledError:
             raise
         except Exception as exc:
+            self.last_problem, self.problem_at = "unconfirmed", int(time())
             # No raw exception payload (may contain transport secrets).
             if isinstance(exc, UncertainWrite):
                 raise

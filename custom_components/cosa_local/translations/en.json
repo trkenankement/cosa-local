@@ -78,7 +78,8 @@
           "pair": "Re-pair device login",
           "services": "Local DNS / clock services",
           "control": "HA-run control (manual guard / schedule)",
-          "flow": "Boiler flow temperature"
+          "flow": "Boiler flow temperature",
+          "history": "Statistics and storage"
         }
       },
       "native": {
@@ -149,6 +150,16 @@
         "description": "No Cosa IPv4 is set under Local DNS / clock services. While the 10-minute window is open, the first device that logs in with this endpoint id is trusted, from any address on your network. To accept only your Cosa, set its IPv4 there first. If you go on, the next login within 10 minutes is accepted and stored; without a new login the current pairing stays.",
         "data": {
           "confirm": "Re-pair and trust the first device that logs in"
+        }
+      },
+      "history": {
+        "title": "Statistics and storage",
+        "description": "Shorter retention removes older records. Disabling outdoor history stops new outdoor readings from being stored on disk. Clear existing statistics in the panel.",
+        "data": {
+          "history_enabled": "Collect statistics",
+          "history_outdoor": "Store outdoor temperature history",
+          "history_minutes": "Save interval (minutes)",
+          "history_days": "Retention (days)"
         }
       }
     },

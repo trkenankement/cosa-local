@@ -80,7 +80,13 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
 
     # Options menu for an automatic entry.
     menu = await hass.config_entries.options.async_init(entry.entry_id)
-    assert menu['type'] is FlowResultType.MENU and set(menu['menu_options']) == {'native', 'pair', 'services', 'control', 'flow'}
+    assert menu['type'] is FlowResultType.MENU and set(menu['menu_options']) == {'native', 'pair', 'services', 'control', 'flow', 'history'}
+    history = await hass.config_entries.options.async_configure(menu['flow_id'], {'next_step_id': 'history'})
+    assert history['step_id'] == 'history'
+    await hass.config_entries.options.async_configure(history['flow_id'], {
+        'history_minutes': 60, 'history_days': 90, 'history_enabled': True, 'history_outdoor': False})
+    assert entry.options['history_minutes'] == 60 and not entry.options['history_outdoor']
+    menu = await hass.config_entries.options.async_init(entry.entry_id)
     # No device IP: the pairing step carries the "first device is trusted" warning.
     pair = await hass.config_entries.options.async_configure(menu['flow_id'], {'next_step_id': 'pair'})
     assert pair['step_id'] == 'pair_unbound'

@@ -78,7 +78,8 @@
           "pair": "Cihaz girişini yeniden eşleştir",
           "services": "Yerel DNS / saat servisleri",
           "control": "HA denetimli kontrol (manuel koruması / program)",
-          "flow": "Petek suyu sıcaklığı"
+          "flow": "Petek suyu sıcaklığı",
+          "history": "İstatistik ve depolama"
         }
       },
       "native": {
@@ -149,6 +150,16 @@
         "description": "Yerel DNS / saat servislerinde Cosa IPv4 adresi girilmemiş. 10 dakikalık süre açıkken bu endpoint kimliğiyle giriş yapan ilk cihaz, ağınızdaki hangi adresten gelirse gelsin güvenilir kabul edilir. Yalnızca kendi Cosa'nızı kabul etmek için önce oradan IPv4 adresini girin. Devam ederseniz 10 dakika içindeki bir sonraki giriş kabul edilir ve kaydedilir; yeni giriş olmazsa mevcut eşleşme korunur.",
         "data": {
           "confirm": "Yeniden eşleştir ve giriş yapan ilk cihaza güven"
+        }
+      },
+      "history": {
+        "title": "İstatistik ve depolama",
+        "description": "Süreyi kısaltmak eski kayıtları siler. Dış sıcaklık kapatıldığında yeni dış ölçümler diske yazılmaz. Önceki istatistikleri panelden temizleyebilirsiniz.",
+        "data": {
+          "history_enabled": "İstatistik topla",
+          "history_outdoor": "Dış sıcaklık geçmişini sakla",
+          "history_minutes": "Kayıt aralığı (dakika)",
+          "history_days": "Saklama süresi (gün)"
         }
       }
     },

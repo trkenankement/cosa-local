@@ -82,6 +82,32 @@ Dışarısı ılıkken peteklere 70 °C su göndermek gereksizdir. Yoğuşmalı 
 
 Cosa kontrol ünitesi röleyle bağlıysa su sıcaklığını değiştiremez. O durumda öneriyi kombinin üzerinden elle uygularsınız. Kombinizi Home Assistant'a başka bir yoldan (OpenTherm ağ geçidi, eBUS, ESPHome) bağladıysanız o `number` varlığını seçin, değer otomatik yazılsın.
 
+## İstatistik ve depolama
+
+**Ayarlar → Cihazlar ve hizmetler → Cosa Local → Yapılandır → İstatistik ve depolama** menüsünden fiziksel cihazın kayıtlarını yönetebilirsiniz. Bu menü otomatik kurulan cihazlarda bulunur.
+
+| Ayar | Seçenekler | Varsayılan |
+|---|---|---|
+| İstatistik toplama | Açık / kapalı | Açık |
+| Dış sıcaklık geçmişi | Açık / kapalı | Açık |
+| İstatistik kayıt aralığı | 15, 30, 60, 120 dakika | 15 dakika |
+| Geçmiş | 7, 30, 90, 180, 367 gün | 367 gün |
+
+Kayıt aralığı uzadıkça elektrik kesintisinde kaybolabilecek son ölçümlerin süresi artar. Normal kapanışta bekleyen kayıtlar tamamlanır. Saklama süresini kısaltmadan önce gerekirse CSV indirin. Dış sıcaklık kaydını kapatırsanız yeni ölçümler istatistiklere ve petek suyu geçmiş dosyasına eklenmez. Anlık öneriler bellekte çalışmayı sürdürür. Eski istatistikler saklama süresi dolana veya siz silene kadar kalır. Tasarruf tahmini için en az 24 saatlik dış sıcaklık kaydı gerekir.
+
+**İstatistik → Geçmişi yönet** bölümünden seçili dönemi CSV olarak indirebilir veya onay vererek bu cihazın tüm istatistiklerini silebilirsiniz. Silme işlemi petek suyu öğrenme ayarlarını değiştirmez. Özel tarih aralığı iki uç dahil en fazla 367 gündür. Dönemler Home Assistant saat dilimine göre belirlenir. Önceki gün ve önceki ay rakamları tamamlanmış dönemi kapsar.
+
+Panel, termostatın ısı talebi süresini gösterir. Brülör süresi ve doğal gaz tüketimi ayrı ölçülmelidir. Cihaz sekmesindeki bağlantı sayaçları entegrasyon yüklenirken sıfırlanır. Kesinti sayısı en fazla son 24 saati kapsar.
+
+## Cihaz uyumluluğu
+
+| Cihaz | Donanım | Yazılım | Doğrulama |
+|---|---|---|---|
+| Cosa v5 | KKU1_230V | 3.4.0 | Önceki fiziksel deneme, Home Assistant 2026.12.0 |
+| Diğer sürümler ve modeller | — | — | Doğrulanmadı |
+
+Yeni sürüm için fiziksel Wi-Fi kesintisi testi ve uzun süreli saha doğrulaması bekleniyor. Simülasyon bu testleri karşılamaz.
+
 ## Belgeler
 
 - [Kurulum ve güncelleme](docs/kurulum.md)
@@ -117,6 +143,10 @@ python3 tests/browser/test_weekly_panel.py
 ```
 
 Testler gerçek cihaza ya da buluta bağlanmaz.
+
+## Sürüm yayımlama
+
+Normal gönderimler ve çekme istekleri yalnızca testleri çalıştırır. Yayın için GitHub Actions altında **Tests → Run workflow** ile `main` dalını seçin ve manifestteki sürümü `v` öneki olmadan girin. İlk sürüm notu başlığı sürümle eşleşmeli ve dört doğrulama işi geçmelidir. İş akışı ana dal ilerlediyse veya etiket zaten varsa durur.
 
 ## Sorumluluk reddi
 

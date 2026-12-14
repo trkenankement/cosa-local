@@ -122,3 +122,31 @@ async def test_panel_entries_carry_the_entry_title(hass, hass_ws_client, simulat
     msg = await client.receive_json()
     assert msg['success']
     assert msg['result'] == [{'entry_id': simulation.entry_id, 'simulation': True, 'title': 'Salon'}]
+
+
+async def test_history_ranges_and_explicit_clear(hass, hass_ws_client, simulation):
+    from types import SimpleNamespace
+    from custom_components.cosa_local import statistics_ha
+    client = await hass_ws_client(hass)
+    key = simulation.entry_id
+    runtime = SimpleNamespace(simulation=False, closed=False, snapshot=lambda: None)
+    await statistics_ha.attach(hass, simulation, runtime)
+    runtime.statistics.hours[0] = [0.0] * 23
+    entries = hass.data[DOMAIN]['entries']
+    original = entries[key]
+    entries[key] = runtime
+    try:
+        async def request(idx, kind='statistics', **data):
+            await client.send_json({'id': idx, 'entry_id': key, 'type': f'cosa_local/{kind}', **data})
+            return await client.receive_json()
+
+        month = await request(1, days='month', tolerance=0.5)
+        assert month['success'] and month['result']['comparison']['heat'] is None
+        invalid = await request(2, days='custom', tolerance=0.5, start='2026-01-02', end='2026-01-01')
+        assert not invalid['success']
+        refused = await request(3, 'statistics/clear', confirm=False)
+        assert not refused['success'] and runtime.statistics.hours
+        cleared = await request(4, 'statistics/clear', confirm=True)
+        assert cleared['success'] and not runtime.statistics.hours
+    finally:
+        entries[key] = original

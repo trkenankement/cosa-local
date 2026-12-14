@@ -3,6 +3,12 @@ name: Tests
 on:
   push:
   pull_request:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Publish this exact manifest version from main (for example 0.14.0)'
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -56,10 +62,9 @@ jobs:
         run: python -m pytest -q tests/ha
 
   browser:
-    name: Panel browser tests (optional)
+    name: Panel browser tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    continue-on-error: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before == '2bb6e1860c69d5dd08a59b4811ee064f2a0c57ce') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -90,34 +95,36 @@ jobs:
           category: integration
           ignore: brands
 
-  release_01318:
-    name: Publish Cosa Local v0.13.18
-    if: >-
-      github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before == '2bb6e1860c69d5dd08a59b4811ee064f2a0c57ce'
+  release:
+    name: Publish validated version
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: [unit, ha, browser, validate]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write
+    env:
+      VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-          fetch-depth: 2
-      - name: Verify tested source and extract release notes
+      - name: Verify version and release notes
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = "2bb6e1860c69d5dd08a59b4811ee064f2a0c57ce"
-          git diff --exit-code HEAD^ HEAD -- . ':!.github/workflows/tests.yml'
-          test "$(jq -r .version custom_components/cosa_local/manifest.json)" = "0.13.18"
-          awk '/^## / {if (found) exit; found=($0=="## 0.13.18"); next} found' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          [[ "$VERSION" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
+          test "$(jq -r .version custom_components/cosa_local/manifest.json)" = "$VERSION"
+          test "$(grep -m1 '^## ' CHANGELOG.md)" = "## $VERSION"
+          awk -v title="## $VERSION" '/^## / {if (found) exit; found=($0==title); next} found' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
           grep -q '^-' "$RUNNER_TEMP/notes.md"
-      - name: Create tag and release at the validated commit
+      - name: Publish only a new tag on the tested main commit
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v0.13.18" --jq 'length')" = 0
-          gh release create v0.13.18 --target "$GITHUB_SHA" --title "Cosa Local 0.13.18" --notes-file "$RUNNER_TEMP/notes.md"
+          tag="v$VERSION"
+          refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag")
+          jq -e --arg ref "refs/tags/$tag" 'all(.[]; .ref != $ref)' <<< "$refs"
+          gh release create "$tag" --target "$GITHUB_SHA" --title "Cosa Local $VERSION" --notes-file "$RUNNER_TEMP/notes.md"

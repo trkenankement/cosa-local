@@ -55,6 +55,17 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.session = self.c.connected()
         self.seed()
 
+    async def test_health_resets_uptime_and_expires_disconnects(self):
+        self.time = 45
+        self.assertEqual(self.c.health_summary()['uptime'], 45)
+        self.c.disconnected(self.session)
+        self.c.disconnected(self.session)
+        self.assertIsNone(self.c.health_summary()['uptime'])
+        self.c.connected()
+        self.assertEqual(self.c.health_summary()['disconnects'], 1)
+        self.time += 86400
+        self.assertEqual(self.c.health_summary()['disconnects'], 0)
+
     def receive(self, data, *, action='telemetries', session=None, topic=None, retained=False):
         return self.c.receive(session or self.session,topic or ID.telemetry_topic,action,data,retained=retained)
 
@@ -127,6 +138,8 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
     async def test_default_does_not_write_on_connection(self):
         self.receiver(openWindowDuration=30)
         self.assertEqual(self.c.snapshot().open_window_duration,30)
+        self.assertIsNone(self.c.health_summary()['last_confirmed_at'])
+        self.assertIsNone(self.c.health_summary()['latency_ms'])
         self.assertEqual(self.transport.sent,[])
         self.assertEqual(self.store.history,[])
 
@@ -137,6 +150,8 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.store.history,[True,False])
         self.assertEqual(self.transport.sent[0][2],{'action':'updates','updates':{'openWindowDuration':30}})
         self.assertEqual(self.transport.sent[0][1],ID.control_topic)
+        self.assertIsNotNone(self.c.health_summary()['last_confirmed_at'])
+        self.assertEqual(self.c.health_summary()['latency_ms'], 0)
         self.assertEqual(self.c.snapshot().open_window_duration,30)
 
     async def test_pid_window_confirmed_by_echo(self):

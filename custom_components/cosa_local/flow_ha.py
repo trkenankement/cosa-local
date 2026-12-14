@@ -110,7 +110,7 @@ class FlowAdvisor:
         self.steady = flow.Steady()
         # Hourly (hour start, coldest smoothed outdoor, highest target) of the
         # last week; stored, so a restart does not forget the cold nights.
-        self.cold = deque(_hours(stored.get('cold')))
+        self.cold = deque(_hours(stored.get('cold')) if getattr(entry, 'options', {}).get('history_outdoor', True) else [])
         # Kept here too, so a disabled or unrestored select does not fall back
         # to 'follow' (which would write to an output entity again).
         if stored.get('mode') in ('follow', 'fixed'):
@@ -183,15 +183,15 @@ class FlowAdvisor:
         if self.cold and self.cold[-1][0] > hour:
             # The clock jumped back from the future: drop those hours.
             self.cold = deque(h for h in self.cold if h[0] <= hour)
-            self._save()
+            self._save_cold()
         if self.cold and self.cold[-1][0] == hour:
             _h, x, g = self.cold[-1]
             if outdoor < x or snap.target > g:
                 self.cold[-1] = (hour, min(x, outdoor), max(g, snap.target))
-                self._save()
+                self._save_cold()
         else:
             self.cold.append((hour, outdoor, snap.target))
-            self._save()
+            self._save_cold()
         while self.cold and now - self.cold[0][0] > COLD_SPAN + 3600:
             self.cold.popleft()
         room = runtime.sensor('temperature')
@@ -311,13 +311,24 @@ class FlowAdvisor:
             return 'ample'
         return 'ok'
 
+    def _save_cold(self):
+        # Live recommendations still work without persisting weather samples.
+        if self.entry.options.get('history_outdoor', True):
+            self._save()
+
     def _save(self):
-        self.store.async_delay_save(lambda: {
+        if getattr(self.runtime, 'statistics_closing', False):
+            return
+        self.save_pending = True
+        self.store.async_delay_save(self.storage_data, 1)
+
+    def storage_data(self):
+        return {
             'trim': self.trim.value, 'bound': self.bound.to_json(),
-            'cold': [list(h) for h in self.cold],
+            'cold': [list(h) for h in self.cold] if self.entry.options.get('history_outdoor', True) else [],
             'mode': getattr(self.runtime, 'boiler_mode', 'follow'),
             'advice': ([self.advice_sign, self.advice_since]
-                       if self.advice_sign and self.advice_since is not None else None)}, 1)
+                       if self.advice_sign and self.advice_since is not None else None)}
 
     @staticmethod
     def _bounded(value, out):

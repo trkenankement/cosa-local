@@ -206,12 +206,12 @@ export function templateRows(kind){
 }
 
 class CosaLocalPanel extends HTMLElement {
-  constructor(){super();this.attachShadow({mode:'open'});this._entries=[];this._entry=null;this._view=null;this._message='';this._busy=false;this._epoch=0;this._selection={day:0,start:24,end:28,profile:'home'};this._tab='general';this._copy={source:0,destination:1};this._editorOpen=false;this._copyOpen=false;this._tempsOpen=false;this._diagnosticsOpen=false;this._poll=null;this._polling=false;this._step=.1;this._tempEdit=null;this._tolerance=.5;this._statsDays=7;this._stats=null;this._statsAt=0;this._statsBusy=false;this.resetDraft();}
+  constructor(){super();this.attachShadow({mode:'open'});this._entries=[];this._entry=null;this._view=null;this._message='';this._busy=false;this._epoch=0;this._selection={day:0,start:24,end:28,profile:'home'};this._tab='general';this._copy={source:0,destination:1};this._editorOpen=false;this._copyOpen=false;this._tempsOpen=false;this._diagnosticsOpen=false;this._poll=null;this._polling=false;this._step=.1;this._tempEdit=null;this._tolerance=.5;this._statsDays=7;this._dates={};this._range={};this._stats=null;this._statsAt=0;this._statsBusy=false;this.resetDraft();}
   get t(){return this._hass?.language?.toLowerCase().startsWith('tr')?TEXT.tr:TEXT.en;}
   get d(){return this._hass?.language?.toLowerCase().startsWith('tr')?DASH.tr:DASH.en;}
   get admin(){return this._hass?.user?.is_admin===true;}
   set hass(value){const previous=this._hass;const before=previous?.user?.id;const admin=this.admin;const connection=this._hass?.connection;this._hass=value;
-    if(before!==value?.user?.id||admin!==this.admin||connection!==value?.connection){this._epoch++;this._entries=[];this._entry=null;this._view=null;this._busy=false;this._message='';this._started=false;this._tab='general';this._selection={day:0,start:24,end:28,profile:'home'};this._copy={source:0,destination:1};this._editorOpen=false;this._copyOpen=false;this._tempsOpen=false;this._diagnosticsOpen=false;this.resetDraft();this._stats=null;this._statsAt=0;this.render();}
+    if(before!==value?.user?.id||admin!==this.admin||connection!==value?.connection){clearTimeout(this._tempPending?.timer);this._tempPending=null;this._tempSent=null;this._epoch++;this._entries=[];this._entry=null;this._view=null;this._busy=false;this._message='';this._started=false;this._tab='general';this._selection={day:0,start:24,end:28,profile:'home'};this._copy={source:0,destination:1};this._editorOpen=false;this._copyOpen=false;this._tempsOpen=false;this._diagnosticsOpen=false;this.resetDraft();this._stats=null;this._statsAt=0;this._dates={};this._range={};this._statsDays=7;this.render();}
     const menu=this.shadowRoot.querySelector('ha-menu-button');if(menu){menu.hass=value;menu.narrow=this._narrow;}
     if(this.isConnected&&!this._started&&this.admin){this._started=true;void this.loadEntries();}}
   set narrow(value){if(this._narrow===value)return;this._narrow=value;this.render();}
@@ -227,7 +227,7 @@ class CosaLocalPanel extends HTMLElement {
     }catch(_){if(this.valid(epoch)){this._view=null;this._message=this.t.unavailable;}}
     finally{if(this.valid(epoch)){this._busy=false;this.render();}}}
   async readView(epoch){const data=await this._hass.callWS({type:'cosa_local/program/get',entry_id:this._entry});if(!this.valid(epoch))return;
-    if(!data||data.available!==true){this._view=data&&typeof data==='object'?{available:false,simulation:data.simulation===true,status:data.status||{},room:data.room||{},cooling:data.cooling}:null;this._message=this.t.unavailable;return;}
+    if(!data||data.available!==true){this._view=data&&typeof data==='object'?{available:false,simulation:data.simulation===true,status:data.status||{},room:data.room||{},cooling:data.cooling,health:data.health}:null;this._message=this.t.unavailable;return;}
     if(!Array.isArray(data.rows)||data.rows.length!==7||!data.rows.every(r=>typeof r==='string'&&/^\d{96}$/.test(r))||
       typeof data.revision!=='string'||!/^[a-f0-9]{64}$/.test(data.revision)||!KEYS.every(k=>typeof data.profiles?.[k]==='number'&&Number.isFinite(data.profiles[k])))throw new Error('invalid program');
     const c=data.control;if(c!==undefined&&(!c||!KEYS.includes(c.option)||!Number.isFinite(c.target)||![15,30,45,60,75,90].includes(c.duration)||!['detection','window_detected','ventilation','heating'].every(k=>typeof c[k]==='boolean')||!c.capabilities||!['normal','ventilation_on','ventilation_off'].every(k=>typeof c.capabilities[k]==='boolean')))throw new Error('invalid control state');
@@ -309,13 +309,16 @@ class CosaLocalPanel extends HTMLElement {
   // Temperature steppers: the shown value changes at once, ONE write goes ~800 ms
   // after the last press. The revision is taken at the first press, so a device
   // change in between still makes the write stale (same safety as before).
-  shownTemp(key,value){const p=[this._tempPending,this._tempSent].find(x=>x&&x.key===key);return p?p.value:value;}
-  tempSending(key){return [this._tempPending,this._tempSent].some(x=>x&&x.key===key);}
+  shownTemp(key,value){const p=[this._tempPending,this._tempSent].find(x=>x&&x.entry===this._entry&&x.key===key);return p?p.value:value;}
+  tempSending(key){return [this._tempPending,this._tempSent].some(x=>x&&x.entry===this._entry&&x.key===key);}
   nudgeButton(make,label,key,operation,params,next,allowed){
     const b=make('button',label);b.disabled=this._busy||!allowed||!(next>=5&&next<=32);
     b.addEventListener('click',()=>this.nudge(key,operation,params,next));return b;}
   nudge(key,operation,params,value){
     if(this._busy||!this.admin||!this._view?.available||!this._view?.control)return;
+    if(this._tempPending&&this._tempPending.entry!==this._entry){
+      clearTimeout(this._tempPending.timer);this._tempPending=null;
+    }
     const old=this._tempPending;
     if(old&&old.key!==key){clearTimeout(old.timer);this._tempPending=null;void this.flushTemp(old);}
     const p=this._tempPending||{key,operation,params,revision:this._busy?null:this._view.revision,entry:this._entry};
@@ -482,6 +485,22 @@ class CosaLocalPanel extends HTMLElement {
     main.append(grid);
     if(banner&&settings)for(const el of settings.querySelectorAll('button:disabled,select:disabled'))el.setAttribute('aria-describedby','lockReason');
     this.renderPreferences(main,make,v);
+    if(v?.health){
+      const h=v.health,clock=ts=>ts?new Date(ts*1000).toLocaleString(tr?'tr-TR':'en-GB',{timeZone:this._hass.config?.time_zone}):'—';
+      const info=make('section',null,'surface');
+      info.append(make('h2',tr?'Bağlantı sağlığı':'Connection health'));
+      const problem=h.problem==='disconnected'?(tr?'Bağlantı kesildi':'Disconnected'):(tr?'Komut doğrulanamadı':'Command unconfirmed');
+      for(const [label,value] of [
+        [tr?'Son bağlantı':'Last connection',clock(h.connected_at)],
+        [tr?'Kesintisiz bağlantı':'Connected for',h.uptime==null?'—':Math.floor(h.uptime/60)+(tr?' dk':' min')],
+        [tr?'Kesinti (son 24 saat)':'Disconnects (24 h)',String(h.disconnects)],
+        [tr?'Son doğrulanan komut':'Last confirmed command',clock(h.last_confirmed_at)],
+        [tr?'Yanıt süresi':'Response time',h.latency_ms==null?'—':h.latency_ms+' ms'],
+        [tr?'Son sorun':'Last issue',h.problem?problem+' · '+clock(h.problem_at):'—'],
+        [tr?'Alıcı / termostat yazılımı':'Receiver / thermostat firmware',(h.receiver_firmware||'—')+' / '+(h.thermostat_firmware||'—')]
+      ])info.append(this.row(make,'info',label,value));
+      info.append(make('p',tr?'Sayaçlar entegrasyon yüklendiğinde sıfırlanır.':'Counters reset when the integration loads.','small'));main.append(info);
+    }
     // 4) Advanced, folded.
     const details=this.compact(make,tr?'Gelişmiş':'Advanced','_diagnosticsOpen'),drows=make('div',null,'deviceRows');drows.append(...this.diagnosticRows(make,v));details.append(drows,make('p',d.localNote));if(v&&!v.simulation)details.append(make('div',d.physicalWarning,'notice'));main.append(details);
   }
@@ -520,7 +539,7 @@ class CosaLocalPanel extends HTMLElement {
     if(sim&&this.admin)main.append(make('p',d.simNotice,'notice simNotice'));
     if(!this.admin){main.append(make('p',t.denied));return;}
     const refresh=make('button',null,'refresh');refresh.id='refresh';refresh.setAttribute('aria-label',t.refresh);refresh.title=t.refresh;refresh.append(glyph('refresh'));refresh.disabled=this._busy;refresh.addEventListener('click',()=>void this.reload());right.append(refresh);
-    if(this._entries.length>1){const label=make('label',t.choose,'entrySelector');const select=make('select',null);const names=entryLabels(this._entries,t);this._entries.forEach((e,i)=>{const o=make('option',names[i]);o.value=e.entry_id;select.append(o);});select.value=this._entry;select.disabled=this._busy;select.addEventListener('change',()=>{if(this.draftDirty()&&!window.confirm(this.tr?'Kaydedilmemiş taslak silinsin mi?':'Discard unsaved draft?')){select.value=this._entry;return;}this._entry=select.value;this.resetDraft();this._stats=null;this._statsAt=0;void this.reload();});label.append(select);main.append(label);}
+    if(this._entries.length>1){const label=make('label',t.choose,'entrySelector');const select=make('select',null);const names=entryLabels(this._entries,t);this._entries.forEach((e,i)=>{const o=make('option',names[i]);o.value=e.entry_id;select.append(o);});select.value=this._entry;select.disabled=this._busy||Boolean(this._tempPending||this._tempSent);select.addEventListener('change',()=>{if(this.draftDirty()&&!window.confirm(this.tr?'Kaydedilmemiş taslak silinsin mi?':'Discard unsaved draft?')){select.value=this._entry;return;}this._entry=select.value;this.resetDraft();this._stats=null;this._statsAt=0;void this.reload();});label.append(select);main.append(label);}
     const tabs=make('div',null,'tabs');tabs.setAttribute('role','tablist');for(const [key,label] of [['general',d.general],['program',d.program],['statistics',this.tr?'İstatistik':'Statistics'],['device',d.deviceTab]]){const b=make('button',label);b.setAttribute('role','tab');b.id='tab-'+key;b.setAttribute('aria-controls','tabpanel');b.setAttribute('aria-selected',String(this._tab===key));b.tabIndex=this._tab===key?0:-1;b.addEventListener('click',()=>this.go(key));b.addEventListener('keydown',event=>{const order=['general','program','statistics','device'];let next;if(event.key==='ArrowRight')next=order[(order.indexOf(key)+1)%4];else if(event.key==='ArrowLeft')next=order[(order.indexOf(key)+3)%4];else if(event.key==='Home')next=order[0];else if(event.key==='End')next=order[3];if(next){event.preventDefault();this.go(next,true);}});tabs.append(b);}main.append(tabs);
     // The device tab banner already explains offline and loading states.
     const generalWaiting=(this._tab==='general'&&(!v?.available||!v?.control))||this._tab==='device';const shown=(generalWaiting&&this._message===t.unavailable?'':this._message)||(!v&&this._busy&&!generalWaiting?t.loading:''),tone=this.isFailure(shown)?' error':this.isSuccess(shown)?' ok':'';const state=make('div',shown,'status'+tone);state.id='panelStatus';state.setAttribute('aria-hidden','true');main.append(state);
@@ -624,23 +643,46 @@ class CosaLocalPanel extends HTMLElement {
     actions.append(cancel,save);editor.append(actions);out.push(editor);return out;}
   async readStats(){
     if(!this.admin||!this._entry||this._statsBusy||this._tab!=='statistics')return;
-    const epoch=this._epoch,entry=this._entry,days=this._statsDays,tolerance=this._tolerance;this._statsBusy=true;
-    try{const r=await this._hass.callWS({type:'cosa_local/statistics',entry_id:entry,days,tolerance});if(this.valid(epoch)&&entry===this._entry&&days===this._statsDays&&tolerance===this._tolerance){this._stats=r;this._statsAt=Date.now();}}
+    const epoch=this._epoch,entry=this._entry,days=this._statsDays,tolerance=this._tolerance,range=this._range;this._statsBusy=true;
+    try{const r=await this._hass.callWS({type:'cosa_local/statistics',entry_id:entry,days,tolerance,...(days==='custom'?range:{})});if(this.valid(epoch)&&entry===this._entry&&range===this._range&&days===this._statsDays&&tolerance===this._tolerance){this._stats=r;this._statsAt=Date.now();}}
     catch(_){if(this.valid(epoch)){this._stats={available:false};this._statsAt=Date.now();}}
-    finally{this._statsBusy=false;if(this.valid(epoch)&&this._tab==='statistics'){this.render();if(days!==this._statsDays||tolerance!==this._tolerance)void this.readStats();}}
+    finally{this._statsBusy=false;if(this.valid(epoch)&&this._tab==='statistics'){this.render();if(range!==this._range||days!==this._statsDays||tolerance!==this._tolerance)void this.readStats();}}
   }
   renderStats(main,make){
-    const tr=this.tr,r=this._stats,choose=make('div',null,'draftChips');for(const [days,label] of [[1,tr?'Bugün':'Today'],[7,tr?'7 gün':'7 days'],[30,tr?'30 gün':'30 days'],[365,tr?'365 gün':'365 days']]){
+    const tr=this.tr,r=this._stats,choose=make('div',null,'draftChips');for(const [days,label] of [[1,tr?'Bugün':'Today'],['yesterday',tr?'Dün':'Yesterday'],[7,tr?'7 gün':'7 days'],['month',tr?'Bu ay':'This month'],['previous',tr?'Geçen ay':'Last month'],[30,tr?'30 gün':'30 days'],[365,tr?'365 gün':'365 days']]){
       const b=make('button',label);b.id='stats-'+days;b.setAttribute('aria-pressed',String(this._statsDays===days));b.addEventListener('click',()=>{this._statsDays=days;this._stats=null;this._statsAt=0;this.render();void this.readStats();});choose.append(b);}
     const refresh=make('button',null,'refresh statsRefresh');refresh.id='stats-refresh';refresh.append(glyph('refresh'));refresh.setAttribute('aria-label',tr?'İstatistikleri yenile':'Refresh statistics');refresh.title=tr?'Yenile':'Refresh';refresh.disabled=this._statsBusy===true;refresh.addEventListener('click',()=>void this.readStats());choose.append(refresh);main.append(choose);
+    const dates=this.compact(make,tr?'Özel tarih aralığı':'Custom date range','_datesOpen');
+    const fields=make('div',null,'draftChips');
+    for(const key of ['start','end']){
+      const label=make('label',key==='start'?(tr?'Başlangıç':'Start'):(tr?'Bitiş':'End'));
+      const input=make('input',null);input.type='date';input.id='stats-'+key;input.value=this._dates[key]||'';
+      input.addEventListener('input',()=>{this._dates[key]=input.value;});label.append(input);fields.append(label);
+    }
+    const apply=make('button',tr?'Göster':'Show');apply.id='stats-custom';
+    apply.addEventListener('click',()=>{
+      const {start,end}=this._dates,span=(Date.parse(end)-Date.parse(start))/86400000;
+      const today=new Intl.DateTimeFormat('sv-SE',{timeZone:this._hass.config?.time_zone}).format(new Date());
+      if(!Number.isFinite(span)||span<0||span>=367||end>today){
+        window.alert(tr?'Geçmişten en fazla 367 gün seçin.':'Select up to 367 days through today.');return;
+      }
+      this._range={start,end};this._statsDays='custom';this._stats=null;this.render();void this.readStats();
+    });
+    fields.append(apply);dates.append(fields);main.append(dates);
+    if(this._statsDays==='custom')main.append(make('p',this._range.start+' – '+this._range.end,'small'));
     if(!r?.available){main.append(make('p',r?.simulation?(tr?'Simülasyon geçmişi gerçek istatistik değildir.':'Simulation is not real statistics.'):(r?(tr?'Yerel istatistik verisi henüz alınamadı.':'Local statistics unavailable.'):(tr?'Yerel kayıtlar okunuyor…':'Reading local records…')),'notice'));return;}
     const dur=x=>typeof x==='number'&&Number.isFinite(x)?Math.floor(x/3600)+(tr?' sa ':' h ')+Math.floor(x%3600/60)+(tr?' dk':' min'):'—',pct=x=>typeof x==='number'&&Number.isFinite(x)?(tr?'%'+String(this.format(x*100,'',0)).trim():this.format(x*100,'%',0)):'—',tol=this.format(this._tolerance,'°C');
     // 1. What a homeowner asks first: how long did the boiler run?
-    const hero=make('section',null,'surface statHero');hero.append(make('div',tr?'Kombi çalışma süresi':'Boiler run time','label'),make('div',dur(r.heat),'statVal'),
-      make('p',tr?`Sürenin ${pct(r.ratio)} kadarı · ${this.format(r.starts,'',0)} kez çalıştı`:`${pct(r.ratio)} of the time · started ${this.format(r.starts,'',0)} times`));main.append(hero);
+    const hero=make('section',null,'surface statHero');hero.append(make('div',tr?'Isıtma talebi süresi':'Heating demand duration','label'),make('div',dur(r.heat),'statVal'),
+      make('p',tr?`Sürenin ${pct(r.ratio)} kadarı · ${this.format(r.starts,'',0)} kez ısı talebi başladı`:`${pct(r.ratio)} of the time · started ${this.format(r.starts,'',0)} times`));main.append(hero);
     if(typeof r.coverage==='number'&&r.coverage<.9)main.append(make('p',tr?`Bu dönemin ${pct(r.coverage)} kadarı kayıtlı; eksik süreler hesaba katılmadı.`:`${pct(r.coverage)} of this period is recorded; missing time is not counted.`,'notice'));
+    if(r.recording===false)main.append(make('p',tr?'İstatistik kaydı kapalı.':'Recording is disabled.','notice'));
+    if(r.comparison){
+      const period=this._statsDays===1?(tr?'Dün':'Yesterday'):(tr?'Geçen ay':'Previous month');
+      hero.append(make('p',period+' · '+dur(r.comparison.heat)+' · '+(tr?'Kayıt kapsamı ':'Coverage ')+pct(r.comparison.coverage),'small'));
+    }
     // 2. Per-day run time with room / target on the same row
-    const chart=make('section',null,'surface');chart.append(make('h2',tr?'Günlük çalışma':'Daily run time'));const series=Array.isArray(r.series)?r.series.filter(x=>x&&typeof x.label==='string'&&Number.isFinite(x.seconds)&&x.valid>0):[],max=Math.max(1,...series.map(x=>x.seconds));const list=make('div',null,'statRows');
+    const chart=make('section',null,'surface');chart.append(make('h2',tr?'Döneme göre ısıtma talebi':'Heating demand by period'));const series=Array.isArray(r.series)?r.series.filter(x=>x&&typeof x.label==='string'&&Number.isFinite(x.seconds)&&x.valid>0):[],max=Math.max(1,...series.map(x=>x.seconds));const list=make('div',null,'statRows');
     for(const x of series){const line=make('div',null,'statRow'),b=make('div',null,'statBar'),i=make('i',null),val=make('span',null,'statRowVal');i.style.width=(100*Math.max(0,Math.min(1,x.seconds/max)))+'%';b.append(i);val.append(make('b',dur(x.seconds)),make('small',this.format(x.room,'°C')+' / '+this.format(x.target,'°C')));line.append(make('span',x.label),b,val);list.append(line);}
     if(!series.length)list.append(make('p',tr?'Bu dönem için kayıt yok.':'No records for this period.','small'));
     chart.append(list,make('p',tr?'Sağdaki küçük değerler: ortalama oda / hedef.':'Small values: mean room / target.','small'));main.append(chart);
@@ -652,9 +694,27 @@ class CosaLocalPanel extends HTMLElement {
     this.renderEfficiency(main,make,r.efficiency);
     // 5. Technical numbers folded
     const more=this.compact(make,tr?'Ayrıntılar':'Details','_statsMoreOpen');
-    for(const [label,val] of [[tr?'Hedefin altında kalma':'Below target',this.format(r.cold,tr?'°C·sa':'°C·h',2)],[tr?'Hedefin üstüne çıkma':'Above target',this.format(r.hot,tr?'°C·sa':'°C·h',2)],[tr?'Ortalama sapma':'Mean deviation',this.format(r.mae,'°C',2)],[tr?'Ortalama çalışma döngüsü':'Mean cycle',dur(r.cycle)],[tr?'Kayıtlı süre':'Recorded time',pct(r.coverage)+' · '+dur(r.valid)]])more.append(this.row(make,'info',label,val));
+    for(const [label,val] of [[tr?'Hedefin altında kalma':'Below target',this.format(r.cold,tr?'°C·sa':'°C·h',2)],[tr?'Hedefin üstüne çıkma':'Above target',this.format(r.hot,tr?'°C·sa':'°C·h',2)],[tr?'Ortalama sapma':'Mean deviation',this.format(r.mae,'°C',2)],[tr?'Ortalama ısıtma talebi süresi':'Mean demand cycle',dur(r.cycle)],[tr?'Kayıtlı süre':'Recorded time',pct(r.coverage)+' · '+dur(r.valid)]])more.append(this.row(make,'info',label,val));
     more.append(make('p',tr?'Dışarıda, havalandırma ve kaydı olmayan süreler konfor hesabına katılmaz.':'Away, ventilation and unrecorded time are left out of comfort.','small'));main.append(more);
-    main.append(make('p',tr?'Gaz tüketimi değil; kombinin çalıştığı süredir.':'Not gas use; this is boiler run time.','small'));
+    main.append(make('p',tr?'Süre, termostatın ısı talebini gösterir. Brülör süresi ve gaz tüketimi ayrıca ölçülmelidir.':'Duration measures thermostat demand. Burner time and gas use require separate measurements.','small'));
+    const storage=this.compact(make,tr?'Geçmişi yönet':'Manage history','_storageOpen');
+    if(Number.isFinite(r.size_bytes))storage.append(make('p',(tr?'İstatistik dosyası · ':'Statistics file · ')+this.format(r.size_bytes/1024,' KiB',1),'small'));
+    const download=make('button',tr?'CSV indir':'Download CSV');download.id='stats-csv';download.disabled=!series.length;
+    download.addEventListener('click',()=>{
+      const rows=[['period','demand_seconds','observed_seconds','room_c','target_c'],...series.map(x=>[x.label,x.seconds,x.valid,x.room,x.target])];
+      const url=URL.createObjectURL(new Blob([rows.map(row=>row.join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+      const a=document.createElement('a');a.href=url;a.download='cosa-'+this._statsDays+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    });
+    const clear=make('button',tr?'İstatistikleri sil':'Clear statistics');clear.id='stats-clear';clear.disabled=this._busy||this._statsBusy;
+    clear.addEventListener('click',async()=>{
+      if(!window.confirm(tr?'Bu cihazın tüm dönemlerine ait istatistikleri silinsin mi? Bu işlem geri alınamaz. Petek suyu öğrenme verisi korunur.':'Permanently erase statistics for every period of this entry? Radiator learning data is kept.'))return;
+      const entry=this._entry,epoch=++this._epoch;this._busy=true;this.render();
+      try{await this._hass.callWS({type:'cosa_local/statistics/clear',entry_id:entry,confirm:true});
+        if(this.valid(epoch)){this._stats=null;this._statsAt=0;await this.readStats();}
+      }catch(_){if(this.valid(epoch))window.alert(tr?'İstatistikler silinemedi.':'Could not clear statistics.');}
+      finally{if(this.valid(epoch)){this._busy=false;this.render();}}
+    });
+    storage.append(download,clear);main.append(storage);
   }
   renderEfficiency(main,make,e){
     const tr=this.tr,num=x=>typeof x==='number'&&Number.isFinite(x),p1=x=>num(x)?(tr?'%'+String(this.format(x,'',1)).trim():this.format(x,'%',1)):'—';

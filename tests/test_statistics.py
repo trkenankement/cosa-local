@@ -61,3 +61,40 @@ class StatisticsTests(unittest.TestCase):
         self.assertEqual(r['valid'], 60)
         self.assertIsNone(r['comfort'])
         self.assertEqual(r['heat'], 0)
+
+    def test_clock_rewind_does_not_duplicate_or_drop_history(self):
+        stats = self.stats
+        for second in range(0, 3601, 60):
+            stats.observe(self.t + second, self.on)
+        for second in range(3000, 3601, 60):
+            stats.observe(self.t + second, self.on)
+        self.assertEqual(stats.summary(1, .5, 'UTC', self.t+3600)['heat'], 3600)
+        saved = LocalStatistics(stats.data(), self.t+3600)
+        self.assertEqual(saved.summary(1, .5, 'UTC', self.t+3600)['heat'], 3600)
+        saved.observe(self.t+3600, self.on)
+        saved.observe(self.t+3660, self.on)
+        self.assertEqual(saved.summary(1, .5, 'UTC', self.t+3660)['heat'], 3660)
+
+    def test_month_custom_dates_and_retention(self):
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        zone = 'Europe/Istanbul'
+        t = datetime(2026, 12, 1, tzinfo=ZoneInfo(zone)).timestamp()
+        s = LocalStatistics(now=t-60)
+        for at in (t-60, t, t+60):
+            s.observe(at, self.on)
+        for days in ('month', 'previous', 'yesterday'):
+            self.assertEqual(s.summary(days, .5, zone, t+60)['heat'], 60)
+        self.assertEqual(s.summary('custom', .5, zone, t+60, start='2026-11-30', end='2026-12-01')['heat'], 120)
+        with self.assertRaises(ValueError):
+            s.summary('custom', .5, zone, t+60, start='2026-12-02', end='2026-12-01')
+        s.prune(t+86400*9, 7)
+        self.assertEqual(s.hours, {})
+
+    def test_restart_while_clock_behind_preserves_next_bucket(self):
+        s = self.stats
+        for delta in (3540, 3600, 3660):
+            s.observe(self.t+delta, self.on)
+        restored = LocalStatistics(s.data(), self.t+3500)
+        restored.observe(self.t+3590, self.off)
+        self.assertEqual(restored.summary(1, .5, 'UTC', self.t+3660)['heat'], 120)

@@ -37,7 +37,7 @@ async def setup(hass):
         StaticPathConfig(ASSET_URL, str(Path(__file__).parent / 'frontend' / 'weekly-panel.js'), False)
     ])
     hass.data[DOMAIN] = {'entries': {}, 'panel_registered': False, 'panel_lock': asyncio.Lock()}
-    for command in (ws_entries, ws_program, ws_apply, ws_control, ws_copy_day, ws_draft, ws_statistics):
+    for command in (ws_entries, ws_program, ws_apply, ws_control, ws_copy_day, ws_draft, ws_statistics, ws_clear_statistics):
         websocket_api.async_register_command(hass, command)
 
 
@@ -88,6 +88,8 @@ def ws_program(hass, connection, msg):
         return
     view = panel_view(runtime)
     view['version'] = VERSION
+    if not runtime.simulation:
+        view['health'] = {**runtime.controller.health_summary(), **runtime.diagnostic_details()}
     if getattr(runtime, 'flow_report', None) is not None:
         view['flow'] = runtime.flow_report
         registry = er.async_get(hass)
@@ -187,29 +189,46 @@ async def ws_draft(hass, connection, msg):
 @websocket_api.require_admin
 @websocket_api.websocket_command({vol.Required('type'): 'cosa_local/statistics',
     vol.Required('entry_id'): vol.All(str, vol.Length(min=1, max=128)),
-    vol.Required('days'): vol.In([1, 7, 30, 365]),
+    vol.Required('days'): vol.In([1, 7, 30, 365, 'month', 'previous', 'yesterday', 'custom']),
+    vol.Optional('start'): vol.All(str, vol.Length(min=10, max=10)),
+    vol.Optional('end'): vol.All(str, vol.Length(min=10, max=10)),
     vol.Required('tolerance'): vol.In([0.3, 0.5, 0.7, 1.0])})
-@callback
-def ws_statistics(hass, connection, msg):
+@websocket_api.async_response
+async def ws_statistics(hass, connection, msg):
     runtime = _runtime(hass, msg['entry_id'])
     stats = getattr(runtime, 'statistics', None) if runtime and not runtime.closed else None
     if stats is None:
         connection.send_result(msg['id'], {'available': False, 'simulation': bool(runtime and runtime.simulation)})
         return
     try:
-        result = stats.summary(msg['days'], msg['tolerance'], hass.config.time_zone)
+        dates = {'start': msg.get('start'), 'end': msg.get('end')}
+        result = stats.summary(msg['days'], msg['tolerance'], hass.config.time_zone, **dates)
+        result['recording'] = runtime.statistics_entry.options.get('history_enabled', True)
+        result['hours_stored'] = len(stats.hours)
+        result['size_bytes'] = await hass.async_add_executor_job(_file_size, runtime.statistics_store.path)
+        if msg['days'] in (1, 'month'):
+            prior = 'yesterday' if msg['days'] == 1 else 'previous'
+            other = stats.summary(prior, msg['tolerance'], hass.config.time_zone)
+            result['comparison'] = {k: other[k] for k in ('heat', 'coverage', 'room', 'target')}
     except (ValueError, TypeError, OverflowError):
         connection.send_error(msg['id'], 'invalid_format', 'Invalid statistics range')
         return
     entry = hass.config_entries.async_get_entry(msg['entry_id'])
     try:
-        result['efficiency'] = _efficiency(runtime, entry, stats, msg['days'], hass.config.time_zone, result)
+        result['efficiency'] = _efficiency(runtime, entry, stats, msg['days'], hass.config.time_zone, result, dates)
     except (ValueError, TypeError, ZeroDivisionError, OverflowError, KeyError):
         result['efficiency'] = {'available': False, 'reason': 'error'}
     connection.send_result(msg['id'], result)
 
 
-def _efficiency(runtime, entry, stats, days, zone, summary):
+def _file_size(path):
+    try:
+        return Path(path).stat().st_size
+    except OSError:
+        return 0
+
+
+def _efficiency(runtime, entry, stats, days, zone, summary, dates):
     """Estimated savings for the statistics range (docs/verim-ve-tasarruf.md)."""
     from . import efficiency, flow
     if entry is None:
@@ -222,5 +241,24 @@ def _efficiency(runtime, entry, stats, days, zone, summary):
     # The hand value is the boiler's own flow only without an output entity.
     current = None if entry.options.get('flow_output_entity') else getattr(runtime, 'boiler_set', None)
     return efficiency.estimate(
-        stats.hourly(days, zone), cfg, lambda room, out: flow.calculate(cfg, room, out, None, offset)['flow'],
+        stats.hourly(days, zone, **dates), cfg, lambda room, out: flow.calculate(cfg, room, out, None, offset)['flow'],
         comfort, current, summary.get('cycle'))
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required('type'): 'cosa_local/statistics/clear',
+    vol.Required('entry_id'): vol.All(str, vol.Length(min=1, max=128)),
+    vol.Required('confirm'): vol.All(bool, True)})
+@websocket_api.async_response
+async def ws_clear_statistics(hass, connection, msg):
+    from .statistics_ha import clear
+    runtime = _runtime(hass, msg['entry_id'])
+    if not runtime or runtime.closed or getattr(runtime, 'statistics', None) is None:
+        connection.send_error(msg['id'], 'not_found', 'Statistics unavailable')
+        return
+    try:
+        await clear(runtime)
+    except (OSError, RuntimeError):
+        connection.send_error(msg['id'], 'clear_failed', 'Statistics could not be cleared')
+        return
+    connection.send_result(msg['id'], {'cleared': True})

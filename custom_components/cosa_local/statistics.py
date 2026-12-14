@@ -1,7 +1,7 @@
 """Bounded local heating-demand observations; no synthetic history or network."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 TOLERANCES = (0.3, 0.5, 0.7, 1.0)
@@ -32,19 +32,26 @@ class LocalStatistics:
     def __init__(self, stored=None, now=None):
         now = datetime.now(timezone.utc).timestamp() if now is None else now
         self.hours = {}
+        self.retention = RETENTION
+        self.pruned_hour = None
+        self.through = None
         self.last = None
         self.cycle_start = None
-        self.last_save_request = now
         self.dirty = False
         version = stored.get('version') if isinstance(stored, dict) else None
         if version in (1, 2) and isinstance(stored.get('hours'), dict):
+            # A restart during a small backwards clock correction must not
+            # discard the already observed part of the next UTC bucket.
+            if numeric(stored.get('through'), now - RETENTION, now + 86400):
+                self.through = stored['through']
+            upper = max(now, self.through or now)
             for key, row in stored['hours'].items():
                 if version == 1 and isinstance(row, list) and len(row) == SIZE_V1:
                     row = row + [0.0, 0.0]   # no outdoor record before version 2
                 if not isinstance(key, str) or len(key) > 12 or not key.isascii() or not key.isdecimal():
                     continue
                 hour = int(key)
-                if (hour % 3600 or not now - RETENTION <= hour <= now
+                if (hour % 3600 or not now - RETENTION <= hour <= upper
                         or not isinstance(row, list) or len(row) != SIZE
                         or not all(numeric(x, -1e9, 1e9) for x in row)
                         or not 0 <= row[1] <= row[0] <= 3600.01
@@ -56,12 +63,20 @@ class LocalStatistics:
 
     def data(self):
         # Two decimals keep the yearly file small (~1 MB instead of ~3 MB).
-        return {'version': 2, 'hours': {str(k): [round(x, 2) for x in v] for k, v in self.hours.items()}}
+        return {'version': 2, 'through': self.through, 'hours': {str(k): [round(x, 2) for x in v] for k, v in self.hours.items()}}
+
+    def prune(self, now, days):
+        self.retention = days * 86400
+        cutoff = int(now // 3600) * 3600 - self.retention
+        self.pruned_hour = int(now // 3600)
+        if self.hours and min(self.hours) < cutoff:
+            self.hours = {k: v for k, v in self.hours.items() if k >= cutoff}
+            self.dirty = True
 
     def _hour(self, t):
         key = int(t // 3600) * 3600
         if key not in self.hours:
-            self.hours = {k: v for k, v in self.hours.items() if key - RETENTION <= k <= key}
+            self.hours = {k: v for k, v in self.hours.items() if key - self.retention <= k <= key}
             self.hours[key] = [0.0] * SIZE
         return self.hours[key]
 
@@ -71,6 +86,10 @@ class LocalStatistics:
         ``outdoor`` (C, smoothed) is recorded alongside when known; it never
         invalidates the indoor sample.
         """
+        # Never count an already accounted interval twice after an NTP correction.
+        if self.through is not None and now < self.through:
+            self.last = self.cycle_start = None
+            return
         outdoor = outdoor if numeric(outdoor, -50, 45) else None
         if (not isinstance(sample, tuple) or len(sample) != 6
                 or not numeric(sample[0], -30, 60) or not numeric(sample[1], 5, 32)
@@ -122,39 +141,62 @@ class LocalStatistics:
                 row[7] += 1
                 row[8] += now - self.cycle_start
                 self.cycle_start = None
+        self.through = now
         self.last = (now, sample, outdoor)
         self.dirty = True
 
-    def hourly(self, days, zone, now=None):
+    @staticmethod
+    def bounds(days, zone, now, start=None, end=None):
+        tz = _zone(zone)
+        today = datetime.fromtimestamp(now, tz).date()
+        last = today
+        if days == 'custom':
+            first, last = date.fromisoformat(start), date.fromisoformat(end)
+        elif days == 'month':
+            first = today.replace(day=1)
+        elif days == 'previous':
+            last = today.replace(day=1) - timedelta(days=1)
+            first = last.replace(day=1)
+        elif days == 'yesterday':
+            first = last = today - timedelta(days=1)
+        elif type(days) is int and days in (1, 7, 30, 365):
+            first = today - timedelta(days=days-1)
+        else:
+            raise ValueError('unsupported range')
+        if last > today or first > last or (last - first).days >= 367:
+            raise ValueError('invalid dates')
+        def midnight(day):
+            return datetime.combine(day, datetime.min.time(), tzinfo=tz).timestamp()
+        return midnight(first), min(now, midnight(last + timedelta(days=1)))
+
+    def hourly(self, days, zone, now=None, *, start=None, end=None):
         """Hours of the range with an outdoor record, for the savings estimate:
         (local day, room, outdoor, outdoor seconds, heat seconds, valid seconds, target)."""
         now = datetime.now(timezone.utc).timestamp() if now is None else now
         tz = _zone(zone)
-        end = datetime.fromtimestamp(now, tz)
-        first = (end.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=days-1)).timestamp()
+        first, now = self.bounds(days, zone, now, start, end)
         out = []
         for hour, r in sorted(self.hours.items()):
-            if first <= hour <= now and r[0] > 0 and r[OUTDOOR+1] > 0:
+            if first <= hour < now and r[0] > 0 and r[OUTDOOR+1] > 0:
                 out.append((datetime.fromtimestamp(hour, tz).strftime('%Y-%m-%d'), r[4]/r[0],
                             r[OUTDOOR]/r[OUTDOOR+1], r[OUTDOOR+1], r[1], r[0], r[5]/r[0]))
         return out
 
-    def summary(self, days, tolerance, zone, now=None):
+    def summary(self, days, tolerance, zone, now=None, *, start=None, end=None):
         now = datetime.now(timezone.utc).timestamp() if now is None else now
-        if type(days) is not int or days not in (1, 7, 30, 365) or tolerance not in TOLERANCES:
+        if tolerance not in TOLERANCES:
             raise ValueError('unsupported statistics range')
         tz = _zone(zone)
-        end = datetime.fromtimestamp(now, tz)
-        first = (end.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=days-1)).timestamp()
+        first, now = self.bounds(days, zone, now, start, end)
         # Exclude a partially preceding UTC bucket in fractional-offset zones.
-        hours = [(h, r) for h, r in sorted(self.hours.items()) if first <= h <= now]
+        hours = [(h, r) for h, r in sorted(self.hours.items()) if first <= h < now]
         total = [sum(r[i] for _, r in hours) for i in range(SIZE)]
         valid, heat, eligible, error, room, target, starts, cycles, cycle_seconds = total[:BASE]
         offset = BASE + TOLERANCES.index(tolerance)*3
         groups = {}
         for hour, row in hours:
             local = datetime.fromtimestamp(hour, tz)
-            key = local.strftime('%H:00') if days == 1 else local.strftime('%Y-%m') if days == 365 else local.strftime('%Y-%m-%d')
+            key = local.strftime('%H:00') if days in (1, "yesterday") else local.strftime('%Y-%m') if days == 365 else local.strftime('%Y-%m-%d')
             acc = groups.setdefault(key, [0.0]*4)
             for i, j in enumerate((0, 1, 4, 5)):
                 acc[i] += row[j]

@@ -2,6 +2,15 @@
 
 0.13.6 ve 0.13.13 sürümleri yayımlanmadı.
 
+## 0.14.0
+
+- İstatistik ve petek suyu kayıtları kaldırma öncesi tamamlanır. Sistem saati geri alındığında aynı ısıtma aralığı iki kez sayılmaz.
+- Panel, bekleyen sıcaklık komutunu tamamlayana kadar cihaz seçimini kilitler. Bağlantı değişirse eski komut iptal edilir.
+- İstatistik kaydını ve dış sıcaklık geçmişini ayrı yönetebilir, disk yazma aralığını ve saklama süresini seçebilirsiniz. Varsayılanlar 15 dakika ve 367 gün olarak korunur.
+- Dün, bu ay, geçen ay ve özel tarih aralığı, önceki dönem özeti, CSV indirme ve onaylı istatistik silme eklendi. Gösterge termostatın ısı talebini ölçer.
+- Cihaz sekmesinde bağlantı sağlığı, kesinti sayısı, komut doğrulama süresi ve yazılım bilgileri gösterilir.
+- Sürüm yayını ana dalda elle başlatılır. Sürüm, etiket ve dört doğrulama işi kontrol edilir.
+
 ## 0.13.18
 
 - **Cihazı Home Assistant'a yönlendir** adımında Cosa IP adresi girilmemişse ve Wi-Fi kurulumuna hiçbir cihaz yanıt vermezse (ya da birden fazla cihaz yanıt verirse) açılan eşleştirme penceresi hemen kapanır. Önceden pencere 10 dakika boyunca ağdaki herhangi bir adrese açık kalıyordu. Eşli bir cihaz eşleşmesini korur.
