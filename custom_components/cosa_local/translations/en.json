@@ -54,7 +54,8 @@
       "address_not_on_host": "This address does not belong to this Home Assistant host. Enter an IPv4 address of this machine.",
       "bootstrap_missing": "`{file}` was not found in the HA configuration folder.",
       "bootstrap_invalid": "The file was found but is not a valid Cosa start file.",
-      "address_check_failed": "This address could not be checked. Check the address and Home Assistant's network settings, then try again."
+      "address_check_failed": "This address could not be checked. Check the address and Home Assistant's network settings, then try again.",
+      "mqtt_port_busy": "Port 8883 (MQTT) is already in use on this Home Assistant address, for example by an MQTT broker such as Mosquitto or by another Cosa Local entry. Free the port or enter another address of this machine."
     },
     "abort": {
       "already_configured": "This device is already configured.",

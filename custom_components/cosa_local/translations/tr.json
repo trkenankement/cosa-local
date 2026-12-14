@@ -54,7 +54,8 @@
       "address_not_on_host": "Bu adres bu Home Assistant makinesine ait değil. Bu makinenin bir IPv4 adresini girin.",
       "bootstrap_missing": "`{file}` dosyası HA yapılandırma klasöründe bulunamadı.",
       "bootstrap_invalid": "Dosya bulundu ama geçerli bir Cosa başlangıç dosyası değil.",
-      "address_check_failed": "Bu adres denetlenemedi. Adresi ve Home Assistant ağ ayarlarını kontrol edip yeniden deneyin."
+      "address_check_failed": "Bu adres denetlenemedi. Adresi ve Home Assistant ağ ayarlarını kontrol edip yeniden deneyin.",
+      "mqtt_port_busy": "8883 portu (MQTT) bu Home Assistant adresinde zaten kullanılıyor; örneğin Mosquitto gibi bir MQTT aracısı ya da başka bir Cosa Local kaydı. Portu boşaltın ya da bu makinenin başka bir adresini girin."
     },
     "abort": {
       "already_configured": "Bu cihaz zaten kurulu.",

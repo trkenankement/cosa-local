@@ -57,6 +57,8 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
     monkeypatch.setattr(ds, 'validate_profile', test_port)
     import custom_components.cosa_local.config_flow as cf
     monkeypatch.setattr(cf, '_private_ipv4', lambda v: '127.0.0.1' if v == '127.0.0.1' else ValueError and (_ for _ in ()).throw(ValueError()))
+    # The port preflight accepts LAN addresses only; the listener here is on loopback.
+    monkeypatch.setattr(cf, 'check_ports', lambda host, device=None: dict.fromkeys(('mqtt', 'dns_udp', 'dns_tcp', 'clock'), 'available'))
 
     result = await hass.config_entries.flow.async_init(DOMAIN, context={'source': config_entries.SOURCE_USER})
     assert result['type'] is FlowResultType.MENU
@@ -279,8 +281,27 @@ async def test_device_form_rejects_busy_service_port(hass, monkeypatch):
     form = {'bootstrap': 'missing.json', 'host': '192.168.1.2', 'device_ip': '', 'dns': True, 'clock': True}
     result = await hass.config_entries.flow.async_configure(result['flow_id'], form)
     assert result['errors'] == {'dns': 'port_busy', 'clock': 'port_busy'}
-    # Helpers off: no port test, the flow goes on to the (missing) startup file.
+    # Helpers off: their ports do not matter, the flow goes on to the (missing) startup file.
     result = await hass.config_entries.flow.async_configure(result['flow_id'], {**form, 'dns': False, 'clock': False})
+    assert result['errors'] == {'bootstrap': 'bootstrap_missing'}
+
+
+async def test_device_form_checks_address_and_mqtt_port(hass, monkeypatch):
+    import custom_components.cosa_local.config_flow as cf
+    monkeypatch.setattr(cf, '_private_ipv4', lambda v: v)
+    ports = {'mqtt': 'in_use', 'dns_udp': 'available', 'dns_tcp': 'available', 'clock': 'available'}
+    monkeypatch.setattr(cf, 'check_ports', lambda host, device=None: dict(ports))
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={'source': config_entries.SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result['flow_id'], {'next_step_id': 'device'})
+    # Even with DNS and clock off, 8883 must be free on this address.
+    form = {'bootstrap': 'missing.json', 'host': '192.168.1.2', 'device_ip': '', 'dns': False, 'clock': False}
+    result = await hass.config_entries.flow.async_configure(result['flow_id'], form)
+    assert result['errors'] == {'host': 'mqtt_port_busy'}
+    ports['mqtt'] = 'address_unavailable'
+    result = await hass.config_entries.flow.async_configure(result['flow_id'], form)
+    assert result['errors'] == {'host': 'address_not_on_host'}
+    ports['mqtt'] = 'available'
+    result = await hass.config_entries.flow.async_configure(result['flow_id'], form)
     assert result['errors'] == {'bootstrap': 'bootstrap_missing'}
 
 
@@ -436,6 +457,9 @@ async def test_reconfigure_changes_listen_address(hass, monkeypatch):
     assert result['errors'] == {'host': 'invalid_address'}
     result = await hass.config_entries.flow.async_configure(result['flow_id'], {'host': '192.168.1.20'})
     assert result['errors'] == {'host': 'address_not_on_host'}
+    ports['mqtt'] = 'in_use'
+    result = await hass.config_entries.flow.async_configure(result['flow_id'], {'host': '192.168.1.20'})
+    assert result['errors'] == {'host': 'mqtt_port_busy'}
     ports['mqtt'] = 'available'
     result = await hass.config_entries.flow.async_configure(result['flow_id'], {'host': '192.168.1.20'})
     assert result['type'] is FlowResultType.ABORT and result['reason'] == 'reconfigure_successful'

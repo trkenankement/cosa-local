@@ -20,6 +20,8 @@ class PortPreflightTests(unittest.TestCase):
                               (socket.AF_INET,socket.SOCK_STREAM),(socket.AF_INET,socket.SOCK_STREAM)])
             self.assertEqual(factory.return_value.__exit__.call_count,4)
             sock.connect.assert_not_called();sock.listen.assert_not_called();sock.sendto.assert_not_called()
+            # Only the MQTT test uses the listener's SO_REUSEADDR (TIME_WAIT is not "in use").
+            sock.setsockopt.assert_called_once_with(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
 
     def test_no_socket_for_invalid_or_nonlocal_address(self):
         with patch('custom_components.cosa_local.network_preflight.socket.socket') as factory:

@@ -60,6 +60,16 @@ def _private_ipv4(value: str) -> str:
     return lan_ipv4(value)
 
 
+def _service_errors(status: dict, dns: bool, clock: bool) -> dict:
+    """Field errors for enabled DNS/clock helpers whose port is taken."""
+    errors = {}
+    if dns and (status.get('dns_udp') != 'available' or status.get('dns_tcp') != 'available'):
+        errors['dns'] = 'port_busy'
+    if clock and status.get('clock') != 'available':
+        errors['clock'] = 'port_busy'
+    return errors
+
+
 async def _busy_ports(hass, host: str, dns: bool, clock: bool) -> dict:
     """Form errors for enabled helpers whose port is already taken on host.
 
@@ -72,27 +82,26 @@ async def _busy_ports(hass, host: str, dns: bool, clock: bool) -> dict:
         status = await hass.async_add_executor_job(check_ports, host)
     except (ValueError, OSError):
         return {}
-    errors = {}
-    if dns and (status.get('dns_udp') != 'available' or status.get('dns_tcp') != 'available'):
-        errors['dns'] = 'port_busy'
-    if clock and status.get('clock') != 'available':
-        errors['clock'] = 'port_busy'
-    return errors
+    return _service_errors(status, dns, clock)
 
 
-async def _new_host_errors(hass, host: str, services: dict) -> dict:
-    """Form errors for a new HA address: it must belong to this host, and
-    the enabled DNS/clock helpers need their ports free there."""
+async def _new_host_errors(hass, host: str, services: dict, *, per_service: bool = False) -> dict:
+    """Form errors for a new HA address: it must belong to this host, the
+    MQTT port 8883 must be free there, and so must the ports of the enabled
+    DNS/clock helpers (on their own fields when per_service is set)."""
     try:
         status = await hass.async_add_executor_job(check_ports, host)
     except (ValueError, OSError):
         return {'host': 'address_check_failed'}
     if 'address_unavailable' in status.values():
         return {'host': 'address_not_on_host'}
-    if (services.get('dns') and (status.get('dns_udp') != 'available' or status.get('dns_tcp') != 'available')
-            or services.get('clock') and status.get('clock') != 'available'):
+    if status.get('mqtt') != 'available':
+        # Another MQTT broker, or another Cosa Local entry on this address.
+        return {'host': 'mqtt_port_busy' if status.get('mqtt') == 'in_use' else 'address_check_failed'}
+    errors = _service_errors(status, bool(services.get('dns')), bool(services.get('clock')))
+    if errors and not per_service:
         return {'host': 'port_busy'}
-    return {}
+    return errors
 
 
 async def _source_ip(hass) -> str:
@@ -146,7 +155,9 @@ class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             except ValueError:
                 errors['device_ip'] = 'invalid_address'
             if not errors:
-                errors.update(await _busy_ports(self.hass, host, user_input['dns'], user_input['clock']))
+                # Same checks as a new address in Reconfigure: on this host, 8883 free.
+                errors.update(await _new_host_errors(self.hass, host, {'dns': user_input['dns'], 'clock': user_input['clock']},
+                                                     per_service=True))
             if not errors:
                 try:
                     template = await self.hass.async_add_executor_job(read_bootstrap, self.hass.config.config_dir, user_input['bootstrap'])

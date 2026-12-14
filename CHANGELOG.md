@@ -9,6 +9,7 @@
 - **Yeniden yapılandır** aynı adresle onaylanırsa artık "adres değişti, yeni sertifika" yerine adresin aynı kaldığı yazılır.
 - Kurulum rehberindeki tanılama dosyası açıklaması güncellendi (sürümler ve sayaçlar da var).
 - Kısa bir Wi-Fi kesintisinden sonra cihaz yeniden bağlandığında, eski bağlantının zaman aşımını (yaklaşık 90 saniye) beklemesi gerekmez: aynı IP adresinden, TLS üzerinden ve eşli cihazın kayıtlı girişiyle bağlanan cihaz eski oturumun yerini alır, eski oturum kapatılır. Kimliği doğrulanmamış, farklı girişle ya da başka bir adresten gelen bağlantı canlı oturumu hiçbir zaman düşüremez; eşleştirme penceresi açıkken de oturum değiştirilmez.
+- **Cosa cihazımı bağla** adımı artık DNS ve saat seçenekleri kapalıyken de Home Assistant adresinin bu makineye ait olduğunu ve 8883 (MQTT) portunun boş olduğunu denetler (**Yeniden yapılandır**'daki denetimin aynısı). Port başka bir MQTT aracısı ya da başka bir Cosa Local kaydı tarafından kullanılıyorsa kayıt oluşturulmadan anlaşılır bir hata gösterilir. Yeni kaldırılmış bir kaydın kapanmakta olan bağlantıları portu "kullanımda" göstermez.
 
 ## 0.13.17
 

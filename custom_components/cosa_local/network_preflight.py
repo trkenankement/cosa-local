@@ -34,6 +34,11 @@ def check_ports(host: str, device: str | None = None) -> dict[str, str]:
     for name, kind, port in _SERVICES:
         try:
             with socket.socket(socket.AF_INET, kind) as sock:
+                if name == 'mqtt':
+                    # Same option as the MQTT listener: connections of a just
+                    # removed entry in TIME_WAIT do not count as "in use",
+                    # another listener on the port still does.
+                    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
                 sock.bind((addr, port))
         except OSError as exc:
             out[name] = _ERRORS.get(exc.errno, 'error')
