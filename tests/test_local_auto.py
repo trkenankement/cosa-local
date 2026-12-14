@@ -380,11 +380,11 @@ class AutoTransportTests(unittest.IsolatedAsyncioTestCase):
             wr.close()
         await asyncio.wait_for(self.t.close(), 3)
 
-    async def connect(self, user=E, password=b'device-secret', client='cosa-client'):
+    async def connect(self, user=E, password=b'device-secret', client='cosa-client', source='127.0.0.1'):
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE  # like the device firmware
         ctx.maximum_version = ssl.TLSVersion.TLSv1_2
-        r, wr = await asyncio.wait_for(asyncio.open_connection('127.0.0.1', self.port, ssl=ctx), 2)
+        r, wr = await asyncio.wait_for(asyncio.open_connection('127.0.0.1', self.port, ssl=ctx, local_addr=(source, 0)), 2)
         self.writers.append(wr)
         self.assertEqual(wr.get_extra_info('ssl_object').cipher()[0], 'ECDHE-RSA-AES128-GCM-SHA256')
         body = w.text_field('MQTT') + bytes((4, 0xC2, 0, 60)) + w.text_field(client) + w.text_field(user) + w.field_bytes(password)
@@ -546,6 +546,101 @@ class AutoTransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ack[1], b'\x00\x05')
         status = self.t.connection_status()
         self.assertTrue(status['paired'] and status['automatic_startup'] and not status['pairing_open'])
+
+    async def ping_ok(self, r, wr):
+        wr.write(w.packet(0xC0)); await wr.drain()
+        self.assertEqual(await asyncio.wait_for(w.read_packet(r), 2), (0xD0, b''))
+
+    async def test_paired_device_relogin_replaces_silently_dropped_session(self):
+        # Wi-Fi blip: the old TCP session is still open on our side when the
+        # device logs in again. It must not wait for the read timeout.
+        r1, wr1, ack = await self.connect()
+        self.assertEqual(ack, (0x20, b'\x00\x00'))
+        old_sid, old_task = self.t.controller.session, self.t._task
+        r2, wr2, ack = await self.connect()
+        self.assertEqual(ack, (0x20, b'\x00\x00'))
+        # The previous session was closed and fully torn down first.
+        self.assertEqual(await asyncio.wait_for(r1.read(1), 2), b'')
+        self.assertTrue(old_task.done())
+        self.assertNotIn(old_task, self.t._connections)
+        self.assertIsNotNone(self.t.controller.session)
+        self.assertNotEqual(self.t.controller.session, old_sid)
+        self.assertIsNot(self.t._task, old_task)
+        self.assertEqual(len(self.paired), 1)  # a takeover never re-pairs
+        await self.ping_ok(r2, wr2)
+        # The new session gets the full startup sequence.
+        subs = (ID.control_topic, '/remote/' + E, '/device/' + R, '/subscription/' + R)
+        wr2.write(w.packet(0x82, b'\x00\x01' + b''.join(w.text_field(t) + b'\x00' for t in subs))); await wr2.drain()
+        self.assertEqual((await asyncio.wait_for(w.read_packet(r2), 2))[0], 0x90)
+        self.assertEqual(json.loads((await self.recv(r2))[1])['action'], 'config')
+
+    async def refused(self, **kwargs):
+        """A newcomer during a live session is closed (before TLS or without CONNACK)."""
+        count = len(self.writers)
+        with self.assertRaises((asyncio.IncompleteReadError, ConnectionError, ssl.SSLError)):
+            await self.connect(**kwargs)
+        for wr in self.writers[count:]:
+            wr.close()
+        for _ in range(300):
+            if len(self.t._connections) == 1: break
+            await asyncio.sleep(.01)
+        self.assertEqual(len(self.t._connections), 1)
+
+    async def test_wrong_credentials_cannot_displace_live_session(self):
+        r, wr, ack = await self.connect()
+        sid = self.t.controller.session
+        for kwargs in ({'password': b'other'}, {'user': R}, {'client': 'someone-else'}):
+            await self.refused(**kwargs)
+            self.assertEqual(self.t.controller.session, sid)
+            await self.ping_ok(r, wr)
+        self.assertEqual(len(self.paired), 1)
+
+    async def test_unauthenticated_newcomer_cannot_displace_live_session(self):
+        r, wr, ack = await self.connect()
+        sid = self.t.controller.session
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
+        # TLS completes, then a CONNECT without credentials.
+        r2, wr2 = await asyncio.wait_for(asyncio.open_connection('127.0.0.1', self.port, ssl=ctx), 2)
+        self.writers.append(wr2)
+        wr2.write(w.packet(0x10, w.text_field('MQTT') + bytes((4, 2, 0, 60)) + w.text_field('cosa-client'))); await wr2.drain()
+        self.assertEqual(await asyncio.wait_for(r2.read(1), 2), b'')
+        wr2.close()
+        for _ in range(300):
+            if len(self.t._connections) == 1: break
+            await asyncio.sleep(.01)
+        # TLS completes, then nothing: the connect timeout ends it, not the session.
+        r3, wr3 = await asyncio.wait_for(asyncio.open_connection('127.0.0.1', self.port, ssl=ctx), 2)
+        self.writers.append(wr3)
+        self.assertEqual(await asyncio.wait_for(r3.read(1), 4), b'')
+        self.assertEqual(self.t.controller.session, sid)
+        await self.ping_ok(r, wr)
+
+    async def test_other_address_cannot_displace_live_session(self):
+        r, wr, ack = await self.connect()
+        sid = self.t.controller.session
+        # Even the right secret from another LAN address is closed before TLS.
+        with self.assertRaises((OSError, ssl.SSLError, asyncio.IncompleteReadError)):
+            await self.connect(source='127.0.0.2')
+        self.assertEqual(self.t.controller.session, sid)
+        await self.ping_ok(r, wr)
+
+    async def test_no_takeover_during_pairing_window(self):
+        r, wr, ack = await self.connect()
+        sid = self.t.controller.session
+        self.t.open_pairing(60)  # re-pair: a pairing login must not replace the live device
+        await self.refused(password=b'new-secret')
+        self.assertEqual(self.t.controller.session, sid)
+        self.assertEqual(len(self.paired), 1)
+        await self.ping_ok(r, wr)
+
+    async def test_manual_mode_keeps_single_session_rule(self):
+        r, wr, ack = await self.connect()
+        self.t._auto = None  # only automatic mode allows a takeover
+        self.assertTrue(self.t._session_busy('127.0.0.1'))
+        self.t._auto = self.auto
+        self.assertFalse(self.t._session_busy('127.0.0.1'))
+        self.assertTrue(self.t._session_busy('127.0.0.2'))
 
     async def test_store_permissions_and_reload(self):
         for name in ('device.json', 'server.key', 'server.pem'):

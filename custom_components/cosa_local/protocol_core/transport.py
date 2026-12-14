@@ -186,6 +186,10 @@ class _Session:
     boot_complete: bool = False
     update_check_at: float | None = None
     send_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    # Source address and handler task of the authenticated login; only the
+    # same paired device from the same address may replace this session.
+    peer: str | None = None
+    task: asyncio.Task | None = None
 
 
 # accept() errors that must not take the broker down.
@@ -269,6 +273,42 @@ class LocalMQTT:
         self._node_topic='/node/'+identity.endpoint
         self._event_topic='/event/'+identity.endpoint
         self._update_topic='/update/'+identity.endpoint
+
+    def _session_busy(self, peer: str | None) -> bool:
+        """A live session refuses new connections, except its own device reconnecting."""
+        if not (self._task and not self._task.done()):
+            return False
+        return not self._takeover_candidate(peer)
+
+    def _takeover_candidate(self, peer: str | None) -> bool:
+        """Automatic mode, paired, and the same source address as the live session.
+
+        After a silent drop (Wi-Fi blip) the device reconnects before the old
+        TCP session times out. The address alone is not trusted: the newcomer
+        must still complete TLS and pass the paired device's credentials.
+        """
+        s=self._session
+        return bool(self._auto is not None and self.auth is not None and s is not None
+                    and s.task is self._task and s.peer is not None and peer==s.peer)
+
+    def _takeover_ok(self, connect: w.Connect, cert, peer: str | None) -> bool:
+        """A live session yields only to the paired device itself (MQTT 3.1.1 §3.1.4-2).
+
+        Unlike _login_ok this never pairs, restores a previous pairing or
+        upgrades a digest: during a pairing window no takeover happens.
+        """
+        return self._takeover_candidate(peer) and self.auth.accepts(connect,cert)
+
+    async def _take_over(self) -> bool:
+        """Close the live session, then let the caller start a fresh one."""
+        old,s=self._task,self._session
+        # Claim the slot first: a second newcomer is refused while this runs.
+        self._task=asyncio.current_task()
+        _LOGGER.info('Cosa Local: device reconnected; closing its previous session')
+        s.writer.close()
+        old.cancel()
+        done,_=await asyncio.wait({old},timeout=5)
+        return bool(done) and not (self._closing or self._stopped) and self._session is None
 
     def _routes_ready(self) -> bool:
         s=self._session
@@ -563,7 +603,7 @@ class LocalMQTT:
                 if (self._closing or not self._local_host(peer[0])
                         or len(self._connections) >= self.MAX_HANDLERS
                         or sum(ip == peer[0] for ip in self._peers.values()) >= self.MAX_PER_PEER
-                        or (self._task and not self._task.done())):
+                        or self._session_busy(peer[0])):
                     sock.close()
                 else:
                     task = asyncio.create_task(self._accepted(sock))
@@ -592,7 +632,7 @@ class LocalMQTT:
             writer = asyncio.StreamWriter(transport, protocol, reader, loop)
             task = asyncio.current_task()
             self._handlers[task] = writer
-            if self._closing or (self._task and not self._task.done()):
+            if self._closing or self._session_busy(self._peers.get(task)):
                 return
             await self._handle(reader, writer)
         except (OSError, ValueError, ConnectionError, asyncio.IncompleteReadError, TimeoutError):
@@ -654,20 +694,32 @@ class LocalMQTT:
             connect=w.parse_connect(head,body)
             tls=writer.get_extra_info('ssl_object')
             cert=tls.getpeercert(binary_form=True) if tls else None
-            if not tls or not self._login_ok(connect,cert,(writer.get_extra_info('peername') or (None,))[0]):
+            peer=(writer.get_extra_info('peername') or (None,))[0]
+            # A live session is never displaced by an unauthenticated or
+            # differently authenticated login, nor by a pairing login.
+            live=bool(self._task and not self._task.done())
+            if not tls or not (self._takeover_ok(connect,cert,peer) if live else self._login_ok(connect,cert,peer)):
                 # Any LAN host can repeat this; warn at most once a minute.
                 now=monotonic()
                 quiet=self._refused_logged_at is not None and now-self._refused_logged_at<self.REFUSED_LOG_INTERVAL
                 if not quiet:
                     self._refused_logged_at=now
                 (_LOGGER.debug if quiet else _LOGGER.warning)('Cosa Local: device login refused (%s)',
-                    'not paired and pairing window closed' if self.auth is None else 'credentials differ from paired device')
-                writer.write(w.packet(0x20,b'\x00\x05'))
-                await asyncio.wait_for(writer.drain(),2)
+                    'a device session is already active' if live
+                    else 'not paired and pairing window closed' if self.auth is None else 'credentials differ from paired device')
+                if not live:
+                    # While a session is alive the newcomer is only closed, as before.
+                    writer.write(w.packet(0x20,b'\x00\x05'))
+                    await asyncio.wait_for(writer.drain(),2)
                 return
+            if live:
+                # The paired device logged in again from the same address:
+                # its previous connection is dead or about to be.
+                if not await self._take_over():
+                    return
             # No await between claiming the sole authenticated slot and
             # consuming the one-shot approval. Concurrent peers cannot replace it.
-            if self._closing or self._stopped or (self._task and not self._task.done()):
+            if self._closing or self._stopped or (self._task and not self._task.done() and self._task is not asyncio.current_task()):
                 return
             self._task=asyncio.current_task()
             if self._auto is not None:
@@ -687,7 +739,8 @@ class LocalMQTT:
             # Never consume approval for invalid credentials; once authenticated
             # it cannot be reused even if the connection ends before bootstrap.
             self._approval=None
-            session=_Session(writer,self.controller.connected(),approval[0],min(approval[1],monotonic()+self.startup_timeout))
+            session=_Session(writer,self.controller.connected(),approval[0],min(approval[1],monotonic()+self.startup_timeout),
+                             peer=peer,task=self._task)
             self._session=session
             await self._send(session,w.packet(0x20,b'\x00\x00'))
             _LOGGER.info('Cosa Local: device connected (keepalive %ss)',connect.keepalive)
