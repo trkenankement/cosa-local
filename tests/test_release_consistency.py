@@ -67,6 +67,14 @@ class ReleaseTests(unittest.TestCase):
         hacs = json.loads((ROOT / 'hacs.json').read_text('utf-8'))
         self.assertRegex(hacs['homeassistant'], r'^\d{4}\.\d+\.\d+$')
 
+    def test_readme_minimum_matches_hacs(self):
+        # The stated minimum is the oldest Home Assistant the HA test suite was run on.
+        minimum = json.loads((ROOT / 'hacs.json').read_text('utf-8'))['homeassistant']
+        major_minor = '.'.join(minimum.split('.')[:2])
+        readme = (ROOT / 'README.md').read_text('utf-8')
+        self.assertIn(f'Home Assistant ({major_minor} veya üstü)', readme)
+        self.assertEqual(re.findall(r'Home Assistant \((\d{4}\.\d+) veya üstü\)', readme), [major_minor])
+
 
 if __name__ == '__main__':
     unittest.main()

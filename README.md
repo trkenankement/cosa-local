@@ -47,7 +47,7 @@ Home Assistant kombiyi doğrudan sürmez. Hedefi ve modu cihaza bildirir, ısıt
 ## Gerekenler
 
 - Isıtma modunda çalışan bir Cosa v5 kombi kontrol ünitesi ve termostatı
-- Sabit IP'li bir Home Assistant (2025.1 veya üstü)
+- Sabit IP'li bir Home Assistant (2026.10 veya üstü)
 - Cihaz için 2,4 GHz Wi-Fi
 - Cihazın internetini kapatabileceğiniz bir modem ya da router
 - Cihazınıza ait başlangıç dosyası

@@ -1,0 +1,14 @@
+# Keeps the pinned GitHub Actions (commit SHAs) current. One grouped pull
+# request a week; a release must be 5 days old before it is proposed.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+    cooldown:
+      default-days: 5
