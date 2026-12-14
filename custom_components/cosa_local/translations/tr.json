@@ -176,7 +176,8 @@
       "reconciled": "Canlı durum incelendi; bekleyen işaret temizlendi.",
       "discovery_only": "Salt okunur kayıt.",
       "storage_error": "Cosa Local kendi gizli kayıt dosyalarını okuyamadı ya da yazamadı. HA depolamasını ve kayıtları kontrol edip tekrar deneyin.",
-      "native_esptouch_ip_mismatch": "Wi-Fi kurulumuna ayarlı cihaz IP adresinden farklı bir adres yanıt verdi; ona hiçbir şey gönderilmedi. Cihazın IP adresi değiştiyse seçeneklerden güncelleyip tekrar deneyin."
+      "native_esptouch_ip_mismatch": "Wi-Fi kurulumuna ayarlı cihaz IP adresinden farklı bir adres yanıt verdi; ona hiçbir şey gönderilmedi. Cihazın IP adresi değiştiyse seçeneklerden güncelleyip tekrar deneyin.",
+      "native_conflict": "Wi-Fi kurulumuna birden fazla cihaz yanıt verdi; hiçbirine güvenilmedi ve hiçbir şey gönderilmedi. Yalnız Cosa cihazınızı kurulum moduna alın (ya da seçeneklerden IP adresini girin) ve tekrar deneyin."
     }
   },
   "entity": {

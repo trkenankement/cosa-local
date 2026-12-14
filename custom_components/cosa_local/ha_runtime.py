@@ -193,7 +193,12 @@ class EntryRuntime:
         # answered, it must not stay open unbound for the full 10 minutes.
         bound = bool(self.pairing_ip)
         try:
-            found = await esptouch.provision(ssid, password, bssid, host, timeout=timeout)
+            try:
+                found = await esptouch.provision(ssid, password, bssid, host, timeout=timeout)
+            except esptouch.MultipleAnswersError:
+                # Nothing is sent to either; the unbound window closes below.
+                self.provisioning = 'conflict'
+                return {'result': 'conflict'}
             if found is None:
                 self.provisioning = 'esptouch_timeout'
                 return {'result': 'esptouch_timeout'}

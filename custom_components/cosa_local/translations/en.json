@@ -176,7 +176,8 @@
       "reconciled": "Live state reviewed; pending marker cleared.",
       "discovery_only": "Read-only enrollment.",
       "storage_error": "Cosa Local could not read or write its private storage. Check the HA storage and logs, then try again.",
-      "native_esptouch_ip_mismatch": "A device answered the Wi-Fi setup from a different address than the configured device IP. Nothing was sent to it. If the device IP changed, update it in the options and retry."
+      "native_esptouch_ip_mismatch": "A device answered the Wi-Fi setup from a different address than the configured device IP. Nothing was sent to it. If the device IP changed, update it in the options and retry.",
+      "native_conflict": "More than one device answered the Wi-Fi setup, so none of them was trusted and nothing was sent. Put only your Cosa in setup mode (or enter its IP address in the options) and retry."
     }
   },
   "entity": {

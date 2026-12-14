@@ -418,9 +418,12 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
         if self._task is not None:
             if not self._task.done():
                 return self.async_show_progress(step_id='native', progress_action='native_setup', progress_task=self._task)
+            from .protocol_core.esptouch import MultipleAnswersError
             try:
                 self._result = self._task.result()
-            except Exception:  # any failure is shown as the generic native error
+            except MultipleAnswersError:
+                self._result = {'result': 'conflict'}
+            except Exception:  # any other failure is shown as the generic native error
                 self._result = {'result': 'error'}
             self._task = None
             return self.async_show_progress_done(next_step_id='native_done')

@@ -102,6 +102,21 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
     bad = await hass.config_entries.options.async_configure(form['flow_id'], {'ssid': 'x', 'password': 'y', 'bssid': 'zz', 'confirm': True})
     assert bad['errors'] == {'bssid': 'invalid_bssid'}
     await hass.config_entries.options.async_configure(form['flow_id'], {'ssid': 'x', 'password': 'y', 'bssid': '00:11:22:33:44:55', 'confirm': False})
+    # More than one device answered: its own reason, not "Setup failed".
+    from custom_components.cosa_local.protocol_core.esptouch import MultipleAnswersError
+    for outcome in ({'result': 'conflict'}, MultipleAnswersError('more than one device answered ESPTouch')):
+        async def conflict(ssid, password, bssid, host, timeout=90, outcome=outcome):
+            await asyncio.sleep(.05)
+            if isinstance(outcome, Exception):
+                raise outcome
+            return outcome
+        monkeypatch.setattr(entry.runtime_data, 'native_setup', conflict)
+        menu = await hass.config_entries.options.async_init(entry.entry_id)
+        form = await hass.config_entries.options.async_configure(menu['flow_id'], {'next_step_id': 'native'})
+        progress = await hass.config_entries.options.async_configure(form['flow_id'], {'ssid': 'Home', 'password': 'pw', 'bssid': '00:11:22:33:44:55', 'confirm': True})
+        await hass.async_block_till_done()
+        done = await hass.config_entries.options.async_configure(progress['flow_id'])
+        assert done['type'] is FlowResultType.ABORT and done['reason'] == 'native_conflict', done
     calls = []
     async def fake_native(ssid, password, bssid, host, timeout=90):
         calls.append((ssid, bssid, host))

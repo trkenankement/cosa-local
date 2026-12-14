@@ -199,6 +199,37 @@ class NetworkTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res, esptouch.EsptouchResult('127.0.0.1', '02:00:00:00:00:99'))
         self.assertIn(515, device.lengths)
 
+    async def test_esptouch_two_answers_raise_conflict(self):
+        from unittest import mock
+        loop = asyncio.get_running_loop()
+        device = FakeDevice()
+        transport, _ = await loop.create_datagram_endpoint(lambda: device, local_addr=('127.0.0.1', 0))
+        listen = socket_port()
+        device.reply_port = listen
+        # A second LAN host sends a well-formed reply for itself as well.
+        spoof = bytes([len(b'Wifi') + len(b'pw123456') + 9]) + bytes.fromhex('0a0b0c0d0e0f') + bytes([127, 0, 0, 2])
+        other, _ = await loop.create_datagram_endpoint(asyncio.DatagramProtocol, local_addr=('127.0.0.2', 0))
+        answered = asyncio.Event()
+        real_sendto = transport.sendto
+        transport.sendto = lambda *a: (real_sendto(*a), answered.set())
+
+        async def spoofer():
+            await answered.wait()
+            for _ in range(5):
+                other.sendto(spoof, ('127.0.0.1', listen))
+                await asyncio.sleep(.05)
+        task = asyncio.create_task(spoofer())
+        try:
+            with mock.patch.object(esptouch, 'CONFLICT_WINDOW', 1.0), self.assertRaises(esptouch.MultipleAnswersError):
+                await esptouch.provision('Wifi', 'pw123456', '01:02:03:04:05:06', '127.0.0.1', timeout=12,
+                                         broadcast='127.0.0.1', target_port=transport.get_extra_info('sockname')[1],
+                                         listen_port=listen)
+        finally:
+            task.cancel()
+            transport.close()
+            other.close()
+        self.assertTrue(issubclass(esptouch.MultipleAnswersError, ValueError))
+
     async def test_configure_request_and_retry(self):
         seen = []
         async def handler(reader, writer):
@@ -832,7 +863,7 @@ class SecurityHardeningTests(unittest.IsolatedAsyncioTestCase):
             return r
 
         async def no_answer(*a, **k): return None
-        async def two_answers(*a, **k): raise ValueError('more than one device answered ESPTouch')
+        async def two_answers(*a, **k): raise esptouch.MultipleAnswersError('more than one device answered ESPTouch')
         async def answer(*a, **k): return esptouch.EsptouchResult('192.168.0.66', '0a:0b:0c:0d:0e:0f')
         async def configure(*a, **k): return False
         with mock.patch.object(hr.native_config, 'configure', configure):
@@ -841,9 +872,11 @@ class SecurityHardeningTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(await r.native_setup('wifi', 'pw', None, '192.168.0.10'), {'result': 'esptouch_timeout'})
             self.assertEqual(r.backend.events, ['open', 'close'])   # nobody answered: no unbound window left
             r = runtime()
-            with mock.patch.object(hr.esptouch, 'provision', two_answers), self.assertRaises(ValueError):
-                await r.native_setup('wifi', 'pw', None, '192.168.0.10')
+            with mock.patch.object(hr.esptouch, 'provision', two_answers):
+                # Its own result, not the generic "setup failed".
+                self.assertEqual(await r.native_setup('wifi', 'pw', None, '192.168.0.10'), {'result': 'conflict'})
             self.assertEqual(r.backend.events, ['open', 'close'])
+            self.assertEqual(r.provisioning, 'conflict')
             r = runtime()
             with mock.patch.object(hr.esptouch, 'provision', answer):
                 result = await r.native_setup('wifi', 'pw', None, '192.168.0.10')

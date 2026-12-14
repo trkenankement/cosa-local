@@ -126,6 +126,10 @@ def parse_reply(packet: bytes, ssid: bytes, password: bytes) -> EsptouchResult |
 CONFLICT_WINDOW = 5.0  # a spoofed early reply must still lose to the real device's answer
 
 
+class MultipleAnswersError(ValueError):
+    """More than one LAN host answered the Wi-Fi setup: none of them is trusted."""
+
+
 class _Reply(asyncio.DatagramProtocol):
     def __init__(self, ssid, password):
         self.ssid, self.password = ssid, password
@@ -198,7 +202,7 @@ async def provision(ssid: str, password: str, bssid: str, local_ip: str, *,
             # if a second, different answer arrives, trust neither.
             await asyncio.sleep(CONFLICT_WINDOW)
             if len(rx.seen) > 1:
-                raise ValueError('more than one device answered ESPTouch')
+                raise MultipleAnswersError('more than one device answered ESPTouch')
             return rx.result.result()
         return None
     finally:
