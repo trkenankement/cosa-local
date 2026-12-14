@@ -2,7 +2,7 @@
 
 0.13.6 ve 0.13.13 sürümleri yayımlanmadı.
 
-## Yayımlanmamış
+## 0.13.18
 
 - **Cihazı Home Assistant'a yönlendir** adımında Cosa IP adresi girilmemişse ve Wi-Fi kurulumuna hiçbir cihaz yanıt vermezse (ya da birden fazla cihaz yanıt verirse) açılan eşleştirme penceresi hemen kapanır. Önceden pencere 10 dakika boyunca ağdaki herhangi bir adrese açık kalıyordu. Eşli bir cihaz eşleşmesini korur.
 - **Yeniden eşleştir** metni koda uyduruldu: kayıtlı giriş unutulmaz; 10 dakika içinde yeni giriş gelmezse mevcut eşleşme korunur.
