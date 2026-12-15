@@ -354,12 +354,11 @@
     },
     "statistics_clock": {
       "title": "İstatistikler için sistem tarihini kontrol edin",
-      "description": "Kayıtlarla saat arasında büyük fark var. Önce saati düzeltin. Yeni veriler geçici olarak bellekte tutulur.",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "İstatistikler için sistem tarihini kontrol edin",
-            "description": "Home Assistant tarihi {date}. Yalnızca doğruysa onaylayın. Süresi dolmuş ve ileri tarihli kayıtlar silinecek."
+            "description": "Kayıtlarla saat arasında büyük fark var. Önce saati düzeltin. Yeni veriler geçici olarak bellekte tutulur. Home Assistant tarihi {date}. Yalnızca doğruysa onaylayın. Süresi dolmuş ve ileri tarihli kayıtlar silinecek."
           }
         },
         "abort": {

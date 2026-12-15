@@ -16,9 +16,9 @@ try:  # the pure protocol/flow modules are also imported without HA (tests, tool
     from homeassistant.helpers import config_validation as cv
 except ImportError:  # pragma: no cover
     cv = None
-if cv is not None:
-    # Set up from the UI only; no YAML configuration.
-    CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+# Set up from the UI only. Protocol tools can run without Home Assistant.
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN) if cv is not None else None
 
 
 async def async_setup(hass, config):

@@ -354,12 +354,11 @@
     },
     "statistics_clock": {
       "title": "Check the system date for statistics",
-      "description": "The clock differs from saved history. Correct it first. New observations are held in memory.",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Check the system date for statistics",
-            "description": "Home Assistant time is {date}. Confirm only if correct. Expired and future records will be removed."
+            "description": "The clock differs from saved history. Correct it first. New observations are held in memory. Home Assistant time is {date}. Confirm only if correct. Expired and future records will be removed."
           }
         },
         "abort": {
