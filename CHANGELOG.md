@@ -2,6 +2,13 @@
 
 0.13.6 ve 0.13.13 sürümleri yayımlanmadı.
 
+## 0.14.5
+
+- Oturum veya denetim ayarı değişirse bekleyen komutlar gönderilmez. Panel, eski PID ayarlarını ve geçersiz sıcaklık önerilerini uygulamaz.
+- Petek suyu modu ve manuel profil kaydı yazıldıktan sonra tekrar okunur. Kayıt doğrulanamazsa Home Assistant onarım bildirimi gösterilir.
+- Dış sıcaklık kaynağı veya ısıtma ayarları değişince eski öneri temizlenir. Kombi çıkışı cihazın sıcaklık adımına ve sınırlara uyar.
+- Büyük saat farklarında geçmiş korunur. Tarihi kontrol edip gerekirse Home Assistant onarımlarından doğrulayın. Geçici ölçümler yeniden başlatmada kaybolabilir.
+
 ## 0.14.4
 
 - Kombi ayarı okunamazsa veya otomatik çıkış tanımlıyken kayıtlı mod yoksa otomatik yazma durdurulur. Depolamayı kontrol edip petek suyu modunu tekrar seçin. Sabit seçim panelden yeniden doğrulanabilir.

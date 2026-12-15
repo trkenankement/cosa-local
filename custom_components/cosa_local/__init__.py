@@ -93,7 +93,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             control = LocalControl(runtime, entry)
             runtime.local_control = control
             from homeassistant.helpers.storage import Store
-            await control.attach(Store(hass, 1, f'cosa_local_guard.{entry.entry_id}', private=True))
+            await control.attach(Store(hass, 1, f'cosa_local_guard.{entry.entry_id}', private=True, atomic_writes=True))
 
         async def control_tick(now):
             from homeassistant.util import dt as dt_util
@@ -266,7 +266,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         except Exception:
             log.warning('Cosa Local: %s storage not removed', key)
     from homeassistant.helpers import issue_registry as ir
-    for issue in ('listen_address_', 'bootstrap_file_', 'flow_storage_'):
+    for issue in ('listen_address_', 'bootstrap_file_', 'flow_storage_', 'guard_storage_', 'statistics_clock_'):
         ir.async_delete_issue(hass, DOMAIN, issue + entry.entry_id)
     token = entry.data.get('storage')
     if token:

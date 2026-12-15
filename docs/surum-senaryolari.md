@@ -13,7 +13,7 @@ Her sürümde önce beklenen davranışı belirleyin. Bir değişiklik birden fa
 | B2 | Hava verisi yokken manuel sıcaklık veya mod değişikliği | Son hesap eski olarak işaretlenir. Güncel kullanıcı ayarı eski hesapla değiştirilmez. |
 | B3 | Dış kayıt açma, kapatma, yeniden açma, normal kapanış | Kapalı dönemin ölçümleri kalıcı ortalamalara sızmaz. |
 | C1 | İlk açılışta 8 gün veya 400 gün ileri saat, düzeltmeden önce kapanış | Şüpheli saatte eski dosya korunur. Doğrulamadan önce budama yapılmaz. |
-| C2 | Geç açılan saat eşitlemesi, geride açılış, dolu saklama aralığı ve ileri düzeltme | Saat kararlı hale geldiğinde toplama devam eder. Eski kayıtlar sonsuza kadar toplamayı engellemez. |
+| C2 | Geç açılan saat eşitlemesi, geride açılış, dolu saklama aralığı ve ileri düzeltme | Saat düzelince veya kullanıcı tarihi doğrulayınca toplama devam eder. Eski kayıtlar sonsuza kadar toplamayı engellemez. |
 | C3 | Küçük geri düzeltme, ileri sıçrama ve geri dönüş, gece yarısı, ay ve yıl sınırları | Çift sayım ve boşlukları doldurma yoktur. Geçerli geçmiş korunur. |
 | C4 | 365 günlük akış, 7/30/90/180/367 gün saklama, eski dosya biçimi, bozuk satır | Süreler tutarlıdır. Sadece saklama sınırını geçen veya geçersiz satırlar elenir. |
 | C5 | 15/30/60/120 dakika kayıt, bekleyen yazma, silme, kapanış | Periyodik yazma istekleri sınırlıdır. Silinen geçmiş geri gelmez. |
@@ -23,6 +23,11 @@ Her sürümde önce beklenen davranışı belirleyin. Bir değişiklik birden fa
 | E2 | Program çakışması, istatistik silme, CSV, tarih aralığı, son müdahale | Çakışma onaysız yazılmaz. Silme sonrası eski veri gösterilmez. |
 | F1 | Kurulum, eşleştirme, oturum kaybı, yetkisiz panel isteği, kaldırma | Kimlik ve oturum denetimleri korunur. Kaldırılan aygıtın kayıtları yeniden oluşmaz. |
 | F2 | Sürüm, değişiklik günlüğü, çeviri, HACS, Hassfest, paket | Test edilen commit ile etiket eşleşir. Arşivdeki entegrasyon dosyaları doğrulanır. |
+| G1 | Salt okunur depolama, dolu disk, hatalı seçim sonrası yeniden yükleme | Yazma geri okunamazsa uyarı oluşur. Kayıt hatası sürerken otomatik çıkış başlamaz. |
+| G2 | Dış sensör, ısıtma tipi veya çıkış değişimi | Eski öneri geçersizleşir. Çıkış, cihaz adımına ve ortak sınırlara uyar. |
+| G3 | Saat 8 veya 400 gün ileri, 5 dakikadan uzun bekleme | Tarih doğrulanana veya saat düzelene dek yeni örnekler bellekte tutulur. |
+| G4 | Komut beklerken denetim kapanması, cihaz değişimi veya PID güncellemesi | Geçersiz komut cihaza gönderilmez. |
+| G5 | Son manuel seçimin ardından zamanlayıcı çalışmadan kapanış | Geçerli profil kaydedilir veya program moduna dönüldüyse temizlenir. |
 
 ## Yayın kapsamı
 

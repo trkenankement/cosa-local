@@ -175,7 +175,8 @@
       "action_unavailable": "İşlem yapılamıyor; bağlantıyı ve güncel durumu kontrol edin.",
       "invalid_flow_output": "Cosa Local dışından, sıcaklık aralığı ayarlarla uyumlu bir °C çıkışı seçin.",
       "invalid_flow_range": "En düşük değer en yüksekten, dönüş suyu petek suyundan küçük olmalı; 20 − iç ısı kazancı − tasarım dış sıcaklığı en az 10 K olmalı.",
-      "port_busy": "Bu port HA adresinde zaten kullanılıyor (ör. HA'nın kendi web sunucusu, AdGuard ya da Pi-hole). Bu servisi kapatın ya da önce portu boşaltın."
+      "port_busy": "Bu port HA adresinde zaten kullanılıyor (ör. HA'nın kendi web sunucusu, AdGuard ya da Pi-hole). Bu servisi kapatın ya da önce portu boşaltın.",
+      "invalid_hand_range": "30–80 °C arasında en az bir tam derece içeren bir aralık seçin."
     },
     "abort": {
       "entry_unavailable": "Entegrasyon yüklü değil.",
@@ -350,6 +351,25 @@
     "listen_address_unavailable": {
       "title": "Cosa Local, Home Assistant adresinde dinleyemiyor",
       "description": "Cosa Local için kayıtlı IPv4 adresi artık bu Home Assistant makinesine ait değil; örneğin yedek başka bir makineye geri yüklendiğinde ya da DHCP adresi değiştiğinde. Yerel MQTT sunucusu başlayamıyor. Ayarlar → Cihazlar ve hizmetler → Cosa Local sayfasında ⋮ menüsünden Yeniden yapılandır'ı seçin ve güncel adresi girin. Entegrasyon başlayınca bu bildirim kendiliğinden kalkar."
+    },
+    "statistics_clock": {
+      "title": "İstatistikler için sistem tarihini kontrol edin",
+      "description": "Kayıtlarla saat arasında büyük fark var. Önce saati düzeltin. Yeni veriler geçici olarak bellekte tutulur.",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "İstatistikler için sistem tarihini kontrol edin",
+            "description": "Home Assistant tarihi {date}. Yalnızca doğruysa onaylayın. Süresi dolmuş ve ileri tarihli kayıtlar silinecek."
+          }
+        },
+        "abort": {
+          "changed": "Saat veya cihaz durumu değişti."
+        }
+      }
+    },
+    "guard_storage": {
+      "title": "Manuel tercih kaydedilemedi",
+      "description": "Depolamayı kontrol edin. Eski tercih otomatik uygulanmayacak."
     }
   },
   "selector": {

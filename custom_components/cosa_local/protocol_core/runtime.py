@@ -264,6 +264,7 @@ class Controller:
         self._changed = asyncio.Event()
         self._confirmation: p.Confirmation | None = None
         self._wire_sent = False
+        self._permit = None
         self._wire_base: p.Snapshot | None = None
         # (session, clock) of the last write left unconfirmed in this run; None
         # when the pending marker came from disk (any new session is fresh).
@@ -345,7 +346,8 @@ class Controller:
         any echoes collected while the transport awaited its send lock.
         """
         c = self._confirmation
-        if (c is None or not self.pending or self._wire_sent or self.session != session
+        if ((self._permit is not None and not self._permit())
+            or c is None or not self.pending or self._wire_sent or self.session != session
             or c.session != session or topic != self.identity.control_topic
             or payload != c.command.payload or _lockless(self.snapshot()) != _lockless(self._wire_base)
             or not self._combi_flags_current(c.command)):
@@ -502,7 +504,8 @@ class Controller:
         value = [self.session, snap.program.encode(), snap.mode, snap.option,
                  dict(snap.profiles), snap.target, snap.open_window_enabled,
                  snap.open_window_duration, snap.open_window_state,
-                 dict(snap.rollback or {}), snap.rollback_at]
+                 dict(snap.rollback or {}), snap.rollback_at,
+                 (self.live.combi or {}).get('pidWindowLow'), (self.live.combi or {}).get('pidWindowHigh')]
         return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
     async def apply_program_range(self, revision: str, day: int, start: int,
@@ -596,12 +599,22 @@ class Controller:
         async with self._lock:
             return await self._execute_locked(operation, **parameters)
 
-    async def execute_if_revision(self, revision: str, operation: str, **parameters: Any) -> Result:
+    async def execute_if_revision(self, revision: str, operation: str, *, _permit=None, **parameters: Any) -> Result:
         """Reject stale panel drafts inside the command serialization lock."""
         async with self._lock:
             if not isinstance(revision, str) or len(revision) != 64 or self.program_revision() != revision:
                 raise Unavailable('stale control state; read before writing')
-            return await self._execute_locked(operation, **parameters)
+            await self._auto_clear()
+            if self.program_revision() != revision or (_permit is not None and not _permit()):
+                raise Unavailable('control changed while waiting')
+            if operation == 'pid_window':
+                self._permit = lambda: self.program_revision() == revision and (_permit is None or _permit())
+            else:
+                self._permit = _permit
+            try:
+                return await self._execute_locked(operation, **parameters)
+            finally:
+                self._permit = None
 
     async def _manual_target_locked(self, base: p.Snapshot, session: str,
                                     parameters: dict[str, Any]) -> Result:
@@ -646,7 +659,8 @@ class Controller:
         self.pending = True
         try:
             await self.store.save_pending(True)
-            if session != self.session or _lockless(self.snapshot()) != _lockless(base) or not self._combi_flags_current(command):
+            if ((self._permit is not None and not self._permit()) or session != self.session
+                    or _lockless(self.snapshot()) != _lockless(base) or not self._combi_flags_current(command)):
                 raise UncertainWrite('state changed before send; review current state')
             self._confirmation = p.Confirmation(self.identity, command, session, self.sequence)
             self._wire_sent = False

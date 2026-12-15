@@ -277,7 +277,13 @@ class CosaLocalPanel extends HTMLElement {
     if(this._busy||!this.admin||!this._view?.available||!this._view?.control)return;
     // A temperature still waiting for its debounce goes first, so it is not lost.
     const queued=this._tempPending;
-    if(queued&&!this._tempSent){clearTimeout(queued.timer);await this.flushTemp(queued);if(this._busy||!this._view?.available||!this._view?.control)return;revision=null;}
+    if(queued&&!this._tempSent){
+      const entry=this._entry,connection=this._hass.connection,user=this._hass.user.id,expected=this._epoch+1;
+      clearTimeout(queued.timer);await this.flushTemp(queued);
+      if(!this.valid(expected)||this._entry!==entry||this._hass.connection!==connection||
+         this._hass.user.id!==user||this._busy||!this._view?.available||!this._view?.control)return;
+      revision=null;
+    }
     revision=revision??this._view.revision;const epoch=++this._epoch;this._busy=true;this._message=this.t.saving;this.render();
     try{const result=await this._hass.callWS({type:'cosa_local/control',entry_id:this._entry,revision,operation,...parameters});if(!this.valid(epoch))return;
       this._message=result?.result==='confirmed'?(okText||this.d.confirmed):result?.result==='already_set'?this.d.already:this.t.error;
@@ -412,7 +418,7 @@ class CosaLocalPanel extends HTMLElement {
     const f=this._view?.flow;if(!f||!Number.isFinite(f.flow))return null;
     const tr=this.tr, make=(tag,text,cls)=>{const el=document.createElement(tag);if(text!==null)el.textContent=text;if(cls)el.className=cls;return el;};
     const section=make('section',null,'surface flowAdvice');const rows=make('div',null,'deviceRows');rows.dataset.msgSlot='boiler';
-    const temp=n=>this.format(n,'°C',1),whole=n=>this.format(n,'°C',0);
+    const temp=n=>this.format(n,'°C',1),whole=n=>this.format(n,'°C',Number.isInteger(n)?0:1);
     // Temperature differences are shown in K with a sign (+1,5 K / −2,0 K).
     const diff=n=>Number.isFinite(n)?(n>0?'+':n<0?'−':'')+this.format(Math.abs(n),'K',1):'—';
     const detail=[
@@ -426,6 +432,7 @@ class CosaLocalPanel extends HTMLElement {
     // Folded by default; the one-line explanation opens it.
     const more=()=>{const box=this.compact(make,tr?'Hesap ayrıntıları':'How it was calculated','_flowDetailsOpen');box.append(make('p',tr?'Petek suyu sıcaklığı, kombideki kalorifer suyu ayarıdır (kombiden peteklere giden su). Cosa Local kombiye yazmaz.':'The flow temperature is the heating water setting on the boiler (water sent to the radiators). Cosa Local never writes to the boiler.','small'));const inner=make('div',null,'deviceRows');inner.append(...detail);box.append(inner);return box;};
     section.append(make('h2',tr?'Petek suyu sıcaklığı':'Boiler flow temperature'));
+    if(f.hand_blocked)section.append(make('p',tr?'Manuel öneri için 30–80 °C arasında geçerli bir tam sayı aralığı seçin.':'Choose a whole-degree manual range within 30–80 °C.','notice'));
     if(f.mode_uncertain)section.append(make('p',tr?'Kayıtlı mod doğrulanamadı. Otomatik yazma durduruldu. Depolamayı kontrol edip modu yeniden seçin.':'Stored mode unavailable. Automatic writes paused. Check storage and select the mode again.','notice'));
     if(f.output_blocked)section.append(make('p',tr?'Otomatik yazma durduruldu. Kombi çıkışını, birimini ve sıcaklık sınırlarını kontrol edin.':'Automatic writes paused. Check the boiler output, units and temperature limits.','notice'));
     if(f.stale)section.append(make('p',tr?'Dış hava verisi şu an yok; son hesap gösteriliyor.':'Outdoor data is missing right now; showing the last result.','small'));
@@ -445,7 +452,7 @@ class CosaLocalPanel extends HTMLElement {
     const set=Number.isFinite(f.boiler_set)?f.boiler_set:null,can=!!this._view?.boiler_entity&&!this._busy;
     const stepper=make('div',null,'stepper');
     for(const [label,delta] of [['−',-1],['+',1]]){const b=make('button',label);b.id=delta<0?'boiler-dec':'boiler-inc';b.setAttribute('aria-label',(delta<0?(tr?'Kombi değerini azalt':'Decrease boiler value'):(tr?'Kombi değerini artır':'Increase boiler value'))+`, ${tr?'şu an':'now'} ${set===null?'—':whole(set)}`);
-      const next=(set??f.manual)+delta;b.disabled=!can||next<30||next>80;b.addEventListener('click',()=>void this.setBoiler(next));stepper.append(b);if(delta<0)stepper.append(make('span',set===null?'—':whole(set),'stepValue'));}
+      const next=(set??f.manual)+delta;b.disabled=!can||(set===null&&f.stale)||next<30||next>80;b.addEventListener('click',()=>void this.setBoiler(next));stepper.append(b);if(delta<0)stepper.append(make('span',set===null?'—':whole(set),'stepValue'));}
     if(fixed){
       const adequacy={short:tr?'Yetmiyor':'Not enough',ok:tr?'Yetiyor':'Enough',ample:tr?'Bol geliyor':'More than enough'}[f.adequacy]??(tr?'Henüz veri yok (3 saat gerekir)':'Not enough data yet (needs 3 h)');
       rows.append(this.row(make,'gear',tr?'Sabit değer':'Fixed value',stepper),
@@ -461,7 +468,7 @@ class CosaLocalPanel extends HTMLElement {
       this.row(make,'gear',tr?'Kombide':'On the boiler',stepper));
     section.append(rows);
     if(f.advice==='raise'||f.advice==='lower')section.append(make('div',tr?(f.advice==='raise'?`Kombiyi ${whole(f.manual)}’ye çıkarın.`:`Kombiyi ${whole(f.manual)}’ye düşürebilirsiniz.`):(f.advice==='raise'?`Raise the boiler to ${whole(f.manual)}.`:`You can lower the boiler to ${whole(f.manual)}.`),'notice'));
-    if(set===null||f.advice){const b=make('button',tr?`Öneriyi kombiye girdim (${whole(f.manual)})`:`I set the boiler to ${whole(f.manual)}`);b.disabled=!can;
+    if(!f.stale&&f.manual>=30&&f.manual<=80&&(set===null||f.advice)){const b=make('button',tr?`Öneriyi kombiye girdim (${whole(f.manual)})`:`I set the boiler to ${whole(f.manual)}`);b.disabled=!can;
       b.addEventListener('click',()=>{if(window.confirm(tr?`Kombide ${whole(f.manual)} ayarlı olarak kaydedilsin mi?`:`Record ${whole(f.manual)} as the boiler setting?`))void this.setBoiler(f.manual);});section.append(b);}
     section.append(more());
     return section;
@@ -648,6 +655,7 @@ class CosaLocalPanel extends HTMLElement {
     if(!onGrid(low)||!onGrid(high)){const box=make('div',null,'lockValue');box.append(make('span',text),make('span',tr?'Buradan değiştirilemez':'Not editable here','lockHint'));return [this.row(make,'gear',label,box)];}
     const device={low:Math.round(low*10)/10,high:Math.round(high*10)/10};
     if(this._pidDraft&&this._pidDraft.low===device.low&&this._pidDraft.high===device.high)this._pidDraft=null;
+    const conflict=this._pidDraft&&(this._pidDraft.base.low!==device.low||this._pidDraft.base.high!==device.high);
     const writable=v?.available===true&&v?.control?.capabilities?.normal===true&&v?.status?.pending_write!==true;
     if(!writable)this._pidOpen=false;
     const draft=this._pidDraft||device,changed=!!this._pidDraft,open=this._pidOpen===true;
@@ -662,12 +670,13 @@ class CosaLocalPanel extends HTMLElement {
       const wrap=make('label',null),sel=make('select',null);sel.id='pid-'+key;sel.setAttribute('aria-label',caption);
       for(let i=1;i<=10;i++){const o=make('option',this.format(i/10,'°C',1));o.value=String(i/10);sel.append(o);}
       sel.value=String(draft[key]);sel.disabled=this._busy;
-      sel.addEventListener('change',()=>{this._pidDraft={...draft,[key]:Number(sel.value)};this.render();});
+      sel.addEventListener('change',()=>{this._pidDraft={...draft,base:draft.base||device,[key]:Number(sel.value)};this.render();});
       wrap.append(make('span',caption),sel);fields.append(wrap);}
     editor.append(fields,make('p',tr?'Dar aralık odayı sabit tutar ama kombi sık çalışır.':'A narrow band keeps the room steady but the boiler runs more often.','small'));
     const actions=make('div',null,'actions'),cancel=make('button',tr?'Vazgeç':'Cancel','pillAction'),save=make('button',tr?'Kaydet':'Save','primary');cancel.id='pid-cancel';save.id='pid-save';
     cancel.disabled=this._busy;cancel.addEventListener('click',()=>{this._pidDraft=null;this._pidOpen=false;this.render();});
-    save.disabled=this._busy||!changed;
+    if(conflict)editor.append(make('p',tr?'Cihazdaki aralık değişti. Vazgeçip güncel değerlerle yeniden düzenleyin.':'Device settings changed. Cancel and edit the current values.','notice'));
+    save.disabled=this._busy||!changed||!!conflict;
     save.addEventListener('click',()=>{const next=this._pidDraft;if(!next)return;this._pidOpen=false;
       void this.control('pid_window',{low:next.low,high:next.high},tr?`Isıtma aralığı kaydedildi: −${num(next.low)} / +${num(next.high)} °C`:`Heating band saved: −${num(next.low)} / +${num(next.high)} °C`);});
     actions.append(cancel,save);editor.append(actions);out.push(editor);return out;}

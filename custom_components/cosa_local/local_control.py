@@ -17,6 +17,7 @@ Never acts during open-window, ventilation or rollback states.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import time as _time
 
@@ -42,6 +43,8 @@ class LocalControl:
         self.store = None
         self._saved = None
         self._busy = False
+        self._closing = False
+        self._lock = asyncio.Lock()
 
     @property
     def ha_schedule(self) -> bool:
@@ -61,9 +64,19 @@ class LocalControl:
 
     async def attach(self, store):
         self.store = store
+        if hasattr(store, 'hass'):
+            from .verified_storage import blocked
+            if blocked(store, 'guard_storage'):
+                self._saved = object()
+                await self._persist()
+                return
         try:
             data = await store.async_load()
         except Exception:
+            if hasattr(store, 'hass'):
+                from .verified_storage import report
+                report(store, 'guard_storage', True)
+                self._saved = object()
             _LOGGER.warning("Manual profile could not be loaded")
             return
         profile = data.get("profile") if isinstance(data, dict) else None
@@ -78,7 +91,11 @@ class LocalControl:
         if self.store is None or self._saved == profile:
             return
         try:
-            await self.store.async_save({"profile": profile})
+            if hasattr(self.store, 'hass') and isinstance(self.store.key, str):
+                from .verified_storage import save_checked
+                await save_checked(self.store, 'guard_storage', {'profile': profile})
+            else:
+                await self.store.async_save({'profile': profile})
             self._saved = profile
         except Exception:
             _LOGGER.warning("Manual profile could not be saved")
@@ -135,7 +152,23 @@ class LocalControl:
             return self._intent
         return None
 
+    async def close(self):
+        self._closing = True
+        async with self._lock:
+            snap = self.runtime.snapshot()
+            if not self.active or self.ha_schedule:
+                self._intent = None
+            elif snap is not None:
+                self.desired(snap, None)
+            await self._persist()
+
     async def tick(self, local_dt) -> None:
+        if self._closing or self._lock.locked():
+            return
+        async with self._lock:
+            await self._tick(local_dt)
+
+    async def _tick(self, local_dt):
         if self._busy:
             return
         self._busy = True
@@ -159,7 +192,11 @@ class LocalControl:
         self._last_action = now
         try:
             scheduled = self.ha_schedule
-            result = await self.runtime.execute('manual', profile=want)
+            guarded = getattr(self.runtime, 'guarded_manual', None)
+            if guarded is None:
+                result = await self.runtime.execute('manual', profile=want)
+            else:
+                result = await guarded(want, lambda: not self._closing and self.active and self.ha_schedule == scheduled)
             if getattr(result, 'result', None) == 'confirmed':
                 self.last_action = dict(at=local_dt.timestamp(), previous=snap.option,
                                         profile=want, scheduled=scheduled)

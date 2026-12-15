@@ -545,6 +545,59 @@ class DashboardTests(unittest.TestCase):
         expect(self.page.locator('.deviceSettings')).to_have_count(0);expect(self.page.locator('.flowAdvice')).to_have_count(0)
         self.page.evaluate('online=true');self.press('Yeniden dene')
         expect(self.page.locator('.deviceBanner')).to_have_count(0);expect(self.page.locator('.deviceSettings')).to_have_count(1)
+
+    def test_connection_switch_during_temperature_flush(self):
+        result = self.page.evaluate("""async()=>{
+            const ui=document.querySelector('cosa-local-panel'),orig=fakeHass.callWS;
+            let calls=[],release;
+            fakeHass.callWS=async m=>{
+                if(m.type!=='cosa_local/control')return orig(m);
+                calls.push([m.entry_id,m.operation]);
+                return new Promise(r=>release=r);
+            };
+            ui.nudge('profile:home','temperature',{profile:'home'},22.5);
+            const old=ui.control('manual',{profile:'away'});
+            ui.hass={...fakeHass,connection:{},callWS:async m=>{
+                if(m.type==='cosa_local/entries')return [{entry_id:'second',simulation:true}];
+                if(m.type!=='cosa_local/control')return orig(m);
+                calls.push([m.entry_id,m.operation,m.profile]);
+                return {result:'confirmed'};
+            }};
+            while(ui._busy)await new Promise(r=>setTimeout(r,10));
+            release({result:'confirmed'});
+            await old;
+            return calls;
+        }""")
+        self.assertEqual(result, [['fixture-entry', 'temperature']])
+
+    def test_pid_overlapping_edits(self):
+        self.with_pid()
+        self.tab('Cihaz')
+        self.press('Değiştir')
+        self.page.locator('#pid-low').select_option('0.2')
+        self.page.evaluate("""async()=>{window.pid.pidWindowHigh=0.8;rev='c'.repeat(64);
+            await document.querySelector('cosa-local-panel').poll()}""")
+        expect(self.page.locator('#pid-save')).to_be_disabled()
+        self.assertEqual(self.page.evaluate("requests.filter(m=>m.operation==='pid_window')"), [])
+
+    def test_stale_or_invalid_hand_values(self):
+        self.tab('Cihaz')
+        result = self.page.evaluate("""async()=>{
+            const ui=document.querySelector('cosa-local-panel'),orig=fakeHass.callWS;
+            const flow={flow:65,curve:70,trim:0,room_correction:2,outdoor:-15,manual:65,
+                boiler_set:null,boiler_mode:'follow',stale:true,advice:null};
+            fakeHass.callWS=async msg=>({...await orig(msg),flow:{...flow},boiler_entity:'number.hand'});
+            const labels=[];
+            for(const value of [65,25,44.5]){
+                flow.manual=value;flow.stale=value===65;await ui.poll();
+                const card=ui.shadowRoot.querySelector('.flowAdvice');
+                labels.push([...card.querySelectorAll('button')].find(b=>b.textContent.includes('Öneriyi kombiye'))?.textContent||'');
+            }
+            return labels;
+        }""")
+        self.assertEqual(result[:2], ['', ''])
+        self.assertIn('44,5', result[2])
+
     def test_pid_editor_opens_with_labelled_selects(self):
         self.with_pid();self.tab('Cihaz')
         row=self.page.locator('.deviceRow',has_text='Isıtma aralığı')

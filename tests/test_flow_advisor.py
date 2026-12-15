@@ -77,6 +77,39 @@ class FlowAdvisorTests(unittest.TestCase):
         self.tick(adv, 1000.0)
         self.assertEqual(runtime.flow_report['trim'], 0.0)
 
+    def test_hand_minimum_and_fractional_output_limit(self):
+        adv, _, runtime = advisor({'flow_min_flow': 20}, trim=0.)
+        flow_ha.outdoor_observation = lambda *_: 35.
+        self.tick(adv, 1000)
+        self.assertEqual(runtime.flow_report['manual'], 30)
+        adv, hass, _ = advisor({'flow_max_flow': 44.7, 'flow_output_entity': 'number.boiler'},
+                               boiler=(35, 30, 80), trim=0.)
+        hass._states['number.boiler'].attributes['step'] = 5
+        flow_ha.outdoor_observation = lambda *_: -20.
+        self.tick(adv, 1000)
+        self.assertEqual(hass.calls[0]['value'], 40)
+
+    def test_emitter_change_discards_previous_recommendation(self):
+        adv, _, runtime = advisor({'flow_max_flow': 65}, trim=0.)
+        flow_ha.outdoor_observation = lambda *_: -20.
+        self.tick(adv, 1000)
+        adv.entry.options.update(flow_emitter='underfloor')
+        flow_ha.outdoor_observation = lambda *_: None
+        self.tick(adv, 1060)
+        self.assertIsNone(runtime.flow_report)
+
+    def test_changed_source_across_restart(self):
+        adv, hass, runtime = advisor({'outdoor_entity': 'sensor.a'}, trim=0.)
+        flow_ha.outdoor_observation = lambda *_: -20.
+        self.tick(adv, 3600)
+        saved = adv.storage_data()
+        self.assertTrue(saved['cold'])
+        adv.entry.options['outdoor_entity'] = 'sensor.b'
+        fresh = flow_ha.FlowAdvisor(hass, adv.entry, runtime, adv.store, saved)
+        flow_ha.outdoor_observation = lambda *_: 20.
+        self.tick(fresh, 3660)
+        self.assertEqual(runtime.flow_report['cold_outdoor'], 20.)
+
     def test_disjoint_output_never_writes(self):
         for options, boiler in [({'flow_emitter': 'underfloor'}, (60, 55, 80)),
                                 ({'flow_max_flow': 45}, (60, 55, 80)),

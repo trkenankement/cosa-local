@@ -175,7 +175,8 @@
       "action_unavailable": "Action unavailable; check connection and current state.",
       "invalid_flow_output": "Select a non-Cosa Local °C output with a compatible temperature range.",
       "invalid_flow_range": "Minimum must be below maximum, return below flow, and 20 − internal gains − design outdoor temperature at least 10 K.",
-      "port_busy": "Port already in use on this HA address (for example by HA's own web server, AdGuard or Pi-hole). Turn this service off or free the port first."
+      "port_busy": "Port already in use on this HA address (for example by HA's own web server, AdGuard or Pi-hole). Turn this service off or free the port first.",
+      "invalid_hand_range": "Include a whole degree between 30 and 80 °C."
     },
     "abort": {
       "entry_unavailable": "Integration is not loaded.",
@@ -350,6 +351,25 @@
     "listen_address_unavailable": {
       "title": "Cosa Local cannot listen on its Home Assistant address",
       "description": "The IPv4 address stored for Cosa Local is no longer assigned to this Home Assistant host, for example after restoring a backup on another machine or after a DHCP change. The local MQTT server cannot start. Open Settings → Devices & services → Cosa Local, choose Reconfigure in the ⋮ menu and enter the current address. This issue clears once the integration starts."
+    },
+    "statistics_clock": {
+      "title": "Check the system date for statistics",
+      "description": "The clock differs from saved history. Correct it first. New observations are held in memory.",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Check the system date for statistics",
+            "description": "Home Assistant time is {date}. Confirm only if correct. Expired and future records will be removed."
+          }
+        },
+        "abort": {
+          "changed": "Clock or device state changed."
+        }
+      }
+    },
+    "guard_storage": {
+      "title": "Manual choice could not be saved",
+      "description": "Check storage. The old choice will not be automatically restored."
     }
   },
   "selector": {

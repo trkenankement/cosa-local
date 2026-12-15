@@ -6,6 +6,7 @@ from time import monotonic, time
 from homeassistant.helpers.storage import Store
 
 from .statistics import LocalStatistics, numeric
+from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -24,7 +25,9 @@ async def attach(hass, entry, runtime):
                              and k.isascii() and k.isdecimal()), default=now) if isinstance(rows, dict) else now
         # Keep the original file untouched during a suspicious cold start.
         # Even LocalStatistics construction can discard old buckets.
-        uncertain = abs(now - watermark) > 86400
+        uncertain = now - watermark > 86400 or watermark - now > 3600
+        runtime.statistics_shadow = None
+        runtime.statistics_clock_issue = False
         runtime.statistics_boot = data if uncertain else None
         runtime.statistics_offset = (watermark if uncertain else now) - elapsed
         runtime.statistics_jump = (now - elapsed, elapsed) if uncertain else None
@@ -34,7 +37,9 @@ async def attach(hass, entry, runtime):
         runtime.statistics_lock = asyncio.Lock()
         runtime.statistics_saved_at = monotonic()
         runtime.history_outdoor = getattr(entry, "options", {}).get("history_outdoor", True)
-        if not uncertain:
+        if uncertain:
+            _hold(runtime, now, elapsed)
+        else:
             runtime.statistics.prune(now, getattr(entry, 'options', {}).get('history_days', 367))
     except Exception:
         _LOGGER.warning('Cosa Local statistics storage unavailable; control continues')
@@ -47,11 +52,68 @@ def _outdoor(runtime, now):
     return average.value if at is not None and 0 <= now - at <= 600 else None
 
 
+def _hold(runtime, now, elapsed):
+    """Keep a suspect timeline separate, even after a long stable offset."""
+    from homeassistant.helpers import issue_registry as ir
+    if runtime.statistics_shadow is None or abs(now - elapsed - runtime.shadow_offset) > 30:
+        runtime.statistics_shadow = LocalStatistics(now=now)
+        runtime.shadow_offset = now - elapsed
+    if not runtime.statistics_clock_issue:
+        key = runtime.statistics_entry.entry_id
+        ir.async_create_issue(runtime.statistics_store.hass, DOMAIN, 'statistics_clock_' + key,
+                              is_fixable=True, severity=ir.IssueSeverity.WARNING,
+                              translation_key='statistics_clock', data={'entry_id': key})
+        runtime.statistics_clock_issue = True
+
+
+def _release(runtime):
+    if getattr(runtime, 'statistics_clock_issue', False):
+        from homeassistant.helpers import issue_registry as ir
+        ir.async_delete_issue(runtime.statistics_store.hass, DOMAIN,
+                              'statistics_clock_' + runtime.statistics_entry.entry_id)
+    runtime.statistics_clock_issue = False
+    runtime.statistics_shadow = None
+
+
+def confirm_clock(runtime, offset):
+    """Only merge the timeline actually reviewed by the user."""
+    now, elapsed = time(), monotonic()
+    shadow = getattr(runtime, 'statistics_shadow', None)
+    if (shadow is None or runtime.closed or getattr(runtime, 'statistics_closing', False)
+            or getattr(runtime, 'clearing', False) or abs(offset - runtime.shadow_offset) > 30
+            or abs(now - elapsed - offset) > 30):
+        return False
+    stats = runtime.statistics
+    # Confirmation permits normal retention and dropping future-dated rows.
+    stats.hours = {k: v for k, v in stats.hours.items() if k <= now}
+    if stats.through and stats.through > now:
+        stats.through = None
+    for hour, row in shadow.hours.items():
+        if hour <= now:
+            stats.hours.setdefault(hour, row)
+    stats.through = max(stats.through or 0, shadow.through or 0, now)
+    stats.last = stats.cycle_start = None
+    stats.prune(now, runtime.statistics_entry.options.get('history_days', 367))
+    stats.dirty = True
+    runtime.statistics_offset = offset
+    runtime.statistics_boot = runtime.statistics_jump = None
+    _release(runtime)
+    return True
+
+
 def _clock_ready(runtime, stats, now, elapsed):
     # Compare elapsed time, not successive wall readings. A bad future
     # timestamp must never trigger retention or advance the watermark.
     offset = now - elapsed
     reference = getattr(runtime, 'statistics_offset', None)
+    last = stats.through if stats.through is not None else max(stats.hours, default=None)
+    if (reference is not None and last is not None
+            and (offset - reference > 86400 or reference - offset > 3600
+                 or getattr(runtime, 'statistics_shadow', None) is not None)
+            and (now - last > 86400 or last - now > 3600)):
+        stats.last = stats.cycle_start = None
+        _hold(runtime, now, elapsed)
+        return False
     if reference is None or (not stats.hours and not stats.through) or abs(offset - reference) <= 300:
         runtime.statistics_offset = offset
         runtime.statistics_jump = None
@@ -88,6 +150,8 @@ def tick(runtime):
         now = time()
         options = getattr(getattr(runtime, 'statistics_entry', None), 'options', {})
         ready = _clock_ready(runtime, stats, now, monotonic())
+        if ready and getattr(runtime, 'statistics_shadow', None) is not None:
+            _release(runtime)
         if ready and getattr(runtime, 'statistics_boot', None) is not None:
             stats = runtime.statistics = LocalStatistics(runtime.statistics_boot, now)
             runtime.statistics_boot = None
@@ -103,6 +167,9 @@ def tick(runtime):
                 advisor.stop_recording()
         runtime.history_outdoor = outdoor
         if not ready:
+            shadow = getattr(runtime, 'statistics_shadow', None)
+            if shadow is not None and abs(now - monotonic() - runtime.shadow_offset) < 30:
+                shadow.observe(now, sample if enabled else None, _outdoor(runtime, now) if outdoor else None)
             return
         stats.observe(now, sample if enabled else None, _outdoor(runtime, now) if outdoor else None)
         clock = monotonic()
@@ -123,6 +190,7 @@ async def clear(runtime):
         runtime.clearing = True
         try:
             await runtime.statistics_store.async_remove()
+            _release(runtime)
             runtime.statistics_boot = runtime.statistics_jump = runtime.statistics_offset = None
             runtime.statistics = LocalStatistics()
             runtime.statistics_pending = False
@@ -134,6 +202,10 @@ async def clear(runtime):
 async def close(runtime):
     # Flush on the original Store so HA cancels its delayed write before removal.
     runtime.statistics_closing = True
+    _release(runtime)
+    control = getattr(runtime, 'local_control', None)
+    if control is not None:
+        await control.close()
     async with getattr(runtime, 'statistics_lock', asyncio.Lock()):
         await _flush(runtime)
 
@@ -147,7 +219,10 @@ async def _flush(runtime):
             _LOGGER.warning('Cosa Local statistics could not be saved')
     advisor = getattr(runtime, 'flow_advisor', None)
     if advisor is not None and getattr(advisor, 'save_pending', False):
-        try:
-            await advisor.store.async_save(advisor.storage_data())
-        except Exception:
-            _LOGGER.warning('Cosa Local flow settings could not be saved')
+        async with advisor._lock:
+            if advisor.mode_uncertain or not advisor.save_pending:
+                return
+            try:
+                await advisor.store.async_save(advisor.storage_data())
+            except Exception:
+                _LOGGER.warning('Cosa Local flow settings could not be saved')

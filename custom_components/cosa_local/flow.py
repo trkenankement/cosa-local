@@ -74,6 +74,14 @@ def _limits(cfg):
     return low, high
 
 
+def hand_limits(cfg):
+    low, high = _limits(cfg)
+    low, high = math.ceil(max(30, low)), math.floor(min(80, high))
+    if cfg['min_flow'] <= high and low <= high:
+        return low, high
+    return None
+
+
 def output_limits(cfg, attrs):
     """Intersect both sets of limits. An incompatible actuator cannot be used."""
     low, high = _limits(cfg)
@@ -83,6 +91,12 @@ def output_limits(cfg, attrs):
     if not stored_number(lower) or not stored_number(upper):
         return None
     low, high = max(low, lower), min(high, upper)
+    step = attrs.get('step')
+    if step is not None:
+        if not stored_number(step) or step < 1e-6:
+            return None
+        low = round(lower + step * math.ceil((low - lower) / step - 1e-9), 8)
+        high = round(lower + step * math.floor((high - lower) / step + 1e-9), 8)
     return (low, high) if low <= high else None
 
 

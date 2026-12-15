@@ -244,6 +244,10 @@ class EntryRuntime:
                 except Exception:
                     _LOGGER.error("Cosa Local entity update failed")
 
+    async def guarded_manual(self, profile, permit):
+        return await self.execute('manual', profile=profile,
+                                  _permit=lambda: not self.closed and permit())
+
     async def execute(self, operation, **parameters):
         if self.closed:
             raise RuntimeError('Entry closed')

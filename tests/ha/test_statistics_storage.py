@@ -114,6 +114,7 @@ async def test_expired_history_removed_even_without_samples(hass, monkeypatch):
     monkeypatch.setattr(statistics_ha, 'monotonic', lambda: elapsed + 301)
     monkeypatch.setattr(statistics_ha, 'time', lambda: wall + 301)
     statistics_ha.tick(runtime)
+    assert statistics_ha.confirm_clock(runtime, runtime.shadow_offset)
     await statistics_ha.close(runtime)
     assert not (await Store(hass, 1, key, private=True).async_load())['hours']
 

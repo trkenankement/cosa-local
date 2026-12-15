@@ -383,6 +383,8 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
             if not (cfg['min_flow'] < cfg['max_flow'] and cfg['design_return'] < cfg['design_flow']
                     and 20 - cfg['gains'] - cfg['design_outdoor'] >= 10):
                 errors['base'] = 'invalid_flow_range'
+            elif not output and flow.hand_limits(cfg) is None:
+                errors['base'] = 'invalid_hand_range'
             elif output and (output in excluded or not output.startswith('number.') or
                              (state is not None and state.state not in ('unavailable', 'unknown')
                               and flow.output_limits(cfg, state.attributes) is None)):

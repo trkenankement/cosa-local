@@ -89,7 +89,10 @@ def _hand_value(cfg, need, applied):
     above it (the relay cuts any surplus; condensing loses ~1 %); otherwise
     jump to a round step that will hold for weeks, not to the exact need.
     """
-    low, high = flow._limits(cfg)   # underfloor stays at or below 45 C
+    limits = flow.hand_limits(cfg)
+    if not limits:
+        return None
+    low, high = limits
     step = min(high, max(low, SET_STEP * math.ceil(need / SET_STEP)))
     if applied is None:
         return flow.clamp(int(step), low, high)
@@ -102,9 +105,14 @@ class FlowAdvisor:
     def __init__(self, hass, entry, runtime, store, stored=None):
         self.hass, self.entry, self.runtime, self.store = hass, entry, runtime, store
         self.registry = None
+        self._config = dict(self.entry.options)
+        self._source = self._config.get('outdoor_entity')
         self.mode_uncertain = False
         self.outdoor = flow.OutdoorAverage()
         stored = stored if isinstance(stored, dict) else {}
+        if isinstance(stored.get('flow_config'), dict):
+            self._config = stored['flow_config']
+            self._source = stored.get('source')
         self.trim = flow.Trim(stored.get('trim', 0.0))
         # Hand-set boiler (relay only): offset learned from the value set by hand.
         self.bound = flow.BoundTrim(stored.get('bound'))
@@ -143,8 +151,38 @@ class FlowAdvisor:
         self.last_flow = None
         self.written_value = None
 
+    def _check_config(self):
+        options = self.entry.options
+        source = options.get('outdoor_entity')
+        if not source and hasattr(self.hass.states, 'async_all'):
+            weather = self.hass.states.async_all('weather')
+            if len(weather) == 1:
+                source = weather[0].entity_id
+        previous = self._config
+        self._config = dict(options)
+        changed = source and self._source and source != self._source
+        changed = changed or options.get('outdoor_entity') != previous.get('outdoor_entity')
+        self._source = source or self._source
+        if not changed and not any(previous.get(k) != options.get(k)
+                                   for k in set(previous) | set(options) if k.startswith('flow_')):
+            return
+        self.last_report = self.last_flow = self.written_value = self.limit = None
+        self.evidence.clear()
+        self.trim, self.bound, self.steady = flow.Trim(), flow.BoundTrim(), flow.Steady()
+        self.advice_sign, self.advice_since = 0, None
+        self._learned_at = self._last_advice_sample = None
+        if changed:
+            self.outdoor = flow.OutdoorAverage()
+            self.recorded_outdoor = flow.OutdoorAverage()
+            self.cold.clear()
+            self.recorded_cold.clear()
+            stats = getattr(self.runtime, 'statistics', None)
+            if stats is not None:
+                stats.last = stats.cycle_start = None
+        self._save()
+
     def _output(self):
-        """(current, low, high) of the boiler entity, or None if it cannot take a value."""
+        """(current, low, high, step) of the boiler entity, or None if it cannot take a value."""
         entity_id = self.entry.options.get('flow_output_entity')
         if not entity_id or not entity_id.startswith('number.'):
             return None
@@ -157,7 +195,7 @@ class FlowAdvisor:
             return None
         attrs = self.hass.states.get(entity_id).attributes
         limits = flow.output_limits(flow.settings(self.entry.options), attrs)
-        return (current, *limits) if limits else None
+        return (current, *limits, attrs.get('step')) if limits else None
 
     async def tick(self, now=None, write=True) -> None:
         """Minute tick; ``write=False`` only refreshes the report (hand value
@@ -167,6 +205,9 @@ class FlowAdvisor:
 
     async def _tick(self, now, write=True) -> None:
         runtime = self.runtime
+        if getattr(runtime, 'statistics_closing', False):
+            return
+        self._check_config()
         recording = self.entry.options.get('history_outdoor', True)
         if not recording:
             self.stop_recording()
@@ -266,7 +307,9 @@ class FlowAdvisor:
             comfort = max(g for _t, _x, g in self.cold)
             need = self.steady.update(flow.manual_setting(cfg, comfort, cold, offset))
             manual = _hand_value(cfg, need, applied)
-            delta = None if applied is None else round(manual - applied, 1)
+            delta = None if applied is None or manual is None else round(manual - applied, 1)
+            if manual is None:
+                report['hand_blocked'] = True
             advice = self._advice(now, delta) if not fixed else None
             if fixed:
                 self.advice_since, self.advice_sign = None, 0
@@ -274,12 +317,12 @@ class FlowAdvisor:
                            'advice': advice, 'cold_outdoor': round(cold, 1)})
         # Fixed: only measured evidence speaks, never the curve.
         report.update({'boiler_mode': 'fixed' if fixed else 'follow', 'adequacy': adequacy})
-        if fixed and adequacy == 'short':
+        if fixed and adequacy == 'short' and not report.get('hand_blocked'):
             if applied is None and automatic:
                 current = self._output()       # what the boiler entity really holds
                 applied = current[0] if current else None
             base = applied if applied is not None else report['flow']
-            top = min(flow._limits(cfg)[1], 80)
+            top = math.floor(min(flow._limits(cfg)[1], 80))
             report['raise_to'] = round(min(top, max(report.get('manual', report['flow']), base + 3)))
             if report['raise_to'] <= base:
                 report.pop('raise_to')   # already at the top of the range
@@ -376,16 +419,21 @@ class FlowAdvisor:
 
     async def confirm_mode(self, option):
         """Require a durable user choice after failed restoration."""
-        if not self.mode_uncertain:
-            return
+        from .verified_storage import save_checked
         async with self._lock:
-            await self.store.async_save({**self.storage_data(), 'mode': option})
+            if self.runtime.closed or getattr(self.runtime, 'statistics_closing', False):
+                raise RuntimeError('Entry closing')
+            try:
+                await save_checked(self.store, 'flow_storage', {**self.storage_data(), 'mode': option})
+            except Exception:
+                self.runtime.boiler_mode = 'fixed'
+                self.mode_uncertain = True
+                self.save_pending = False
+                self.last_report = self.runtime.flow_report = None
+                raise
             self.mode_uncertain = False
-            self._saved_mode = option
+            self._saved_mode = self.runtime.boiler_mode = option
             self.has_stored_mode = True
-            self.runtime.boiler_mode = option
-            from homeassistant.helpers import issue_registry as ir
-            ir.async_delete_issue(self.hass, 'cosa_local', 'flow_storage_' + self.entry.entry_id)
 
     def _save(self):
         if self.mode_uncertain or getattr(self.runtime, 'statistics_closing', False):
@@ -397,6 +445,8 @@ class FlowAdvisor:
 
     def storage_data(self):
         return {
+            'flow_config': {k: v for k, v in self._config.items() if k.startswith('flow_') or k == 'outdoor_entity'},
+            'source': self._source,
             'trim': self.trim.value, 'bound': self.bound.to_json(),
             'cold': [list(h) for h in self.recorded_cold] if self.entry.options.get('history_outdoor', True) else [],
             'mode': getattr(self.runtime, 'boiler_mode', 'follow'),
@@ -406,8 +456,10 @@ class FlowAdvisor:
 
     @staticmethod
     def _bounded(value, out):
-        _current, low, high = out
-        return flow.clamp(value, value if low is None else low, value if high is None else high)
+        _current, low, high, step = out
+        if step:
+            value = round(low + step * round((value - low) / step), 8)
+        return flow.clamp(value, low, high)
 
     async def _write(self, value) -> None:
         """Optional: set a boiler ``number`` entity (OpenTherm, eBUS, ESPHome...)."""
@@ -434,10 +486,9 @@ class FlowAdvisor:
 async def attach(hass, entry, runtime):
     if runtime.simulation:
         return None
-    store = Store(hass, 1, f'cosa_local_flow.{entry.entry_id}', private=True)
-    from homeassistant.helpers import entity_registry, issue_registry as ir
-    from .const import DOMAIN
-    issue = 'flow_storage_' + entry.entry_id
+    store = Store(hass, 1, f'cosa_local_flow.{entry.entry_id}', private=True, atomic_writes=True)
+    from homeassistant.helpers import entity_registry
+    from .verified_storage import blocked, report
     try:
         stored = await store.async_load()
         # HA can move malformed JSON aside and return None. An existing
@@ -448,13 +499,13 @@ async def attach(hass, entry, runtime):
             uncertain = not isinstance(stored, dict) or stored.get('mode') not in ('fixed', 'follow')
     except Exception:
         stored, uncertain = None, True
+    uncertain = uncertain or blocked(store, 'flow_storage')
     if uncertain:
         runtime.boiler_mode = 'fixed'
-        ir.async_create_issue(hass, DOMAIN, issue, is_fixable=False, severity=ir.IssueSeverity.ERROR,
-                              translation_key='flow_storage')
-    else:
-        ir.async_delete_issue(hass, DOMAIN, issue)
+        report(store, 'flow_storage', True)
     advisor = FlowAdvisor(hass, entry, runtime, store, stored)
+    if uncertain:
+        runtime.boiler_mode = advisor._saved_mode = 'fixed'
     advisor.mode_uncertain = uncertain
     advisor.has_stored_mode |= uncertain
     # No additional SD writes. A fresh process cannot know the last send time.

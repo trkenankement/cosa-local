@@ -54,7 +54,33 @@ class BootstrapFileFlow(RepairsFlow):
                                     description_placeholders={'file': found or DEFAULT_BOOTSTRAP})
 
 
+class StatisticsClockFlow(RepairsFlow):
+    def __init__(self, entry_id):
+        self.entry_id = entry_id
+
+    async def async_step_init(self, user_input=None):
+        return await self.async_step_confirm()
+
+    async def async_step_confirm(self, user_input=None):
+        from homeassistant.util import dt as dt_util
+        from .statistics_ha import confirm_clock
+        entry = self.hass.config_entries.async_get_entry(self.entry_id)
+        runtime = getattr(entry, 'runtime_data', None)
+        if getattr(runtime, 'statistics_shadow', None) is None:
+            return self.async_abort(reason='changed')
+        if user_input is not None:
+            if runtime is not self._runtime or not confirm_clock(runtime, self.offset):
+                return self.async_abort(reason='changed')
+            return self.async_create_entry(data={})
+        self._runtime = runtime
+        self.offset = runtime.shadow_offset
+        return self.async_show_form(step_id='confirm', data_schema=vol.Schema({}),
+                                    description_placeholders={'date': dt_util.now().isoformat(timespec='minutes')})
+
+
 async def async_create_fix_flow(hass: HomeAssistant, issue_id: str, data) -> RepairsFlow:
+    if issue_id.startswith('statistics_clock_'):
+        return StatisticsClockFlow(issue_id.removeprefix('statistics_clock_'))
     if issue_id.startswith(BOOTSTRAP_PREFIX):
         entry_id = (data or {}).get('entry_id') or issue_id[len(BOOTSTRAP_PREFIX):]
         return BootstrapFileFlow(entry_id)
