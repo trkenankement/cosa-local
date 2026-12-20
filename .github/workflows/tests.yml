@@ -1,0 +1,130 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Publish this exact manifest version from main (for example 0.14.0)'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: Unit tests and lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install test requirements
+        run: python -m pip install -r requirements_test.txt
+      - name: Ruff
+        run: ruff check .
+      - name: Unit tests
+        run: python -m pytest -q tests --ignore=tests/ha --ignore=tests/browser
+      - name: Panel JavaScript syntax
+        run: node --check custom_components/cosa_local/frontend/weekly-panel.js
+
+  ha:
+    name: Home Assistant Core tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          # Home Assistant 2026.12 needs Python >= 3.14.2; "3.14" is the newest
+          # 3.14 release, and pip refuses homeassistant on an older one.
+          python-version: "3.14"
+      - name: Install test requirements
+        # The harness release pins Home Assistant 2026.10.4: install it without
+        # its dependencies, then Home Assistant 2026.12.2 and the harness's other
+        # pins from requirements_test_ha.txt (see requirements_test_ha_harness.txt).
+        run: |
+          python -m pip install --no-deps -r requirements_test_ha_harness.txt
+          python -m pip install -r requirements_test_ha.txt
+      - name: Home Assistant tests
+        run: python -m pytest -q tests/ha
+
+  browser:
+    name: Panel browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install test requirements
+        run: |
+          python -m pip install -r requirements_test_browser.txt
+          python -m playwright install --with-deps chromium
+      - name: Browser tests
+        run: python -m pytest -q tests/browser
+
+  validate:
+    name: Hassfest and HACS validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Hassfest
+        uses: home-assistant/actions/hassfest@07f46fd2e19967768b5fd3000f91f857452b767c # 2026.11.0
+      - name: HACS
+        uses: hacs/action@1ebf01c408f29afcb6406bd431bc98fd8cbb15aa # main (no release tag since 22.5.0)
+        with:
+          category: integration
+          ignore: brands
+
+  release:
+    name: Publish validated version
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: [unit, ha, browser, validate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify version and release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
+          test "$(jq -r .version custom_components/cosa_local/manifest.json)" = "$VERSION"
+          test "$(grep -m1 '^## ' CHANGELOG.md)" = "## $VERSION"
+          awk -v title="## $VERSION" '/^## / {if (found) exit; found=($0==title); next} found' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          grep -q '^-' "$RUNNER_TEMP/notes.md"
+      - name: Publish only a new tag on the tested main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          tag="v$VERSION"
+          refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag")
+          jq -e --arg ref "refs/tags/$tag" 'all(.[]; .ref != $ref)' <<< "$refs"
+          gh release create "$tag" --target "$GITHUB_SHA" --title "Cosa Local $VERSION" --notes-file "$RUNNER_TEMP/notes.md"

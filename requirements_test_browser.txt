@@ -1,0 +1,3 @@
+# Optional Chromium panel tests (tests/browser).
+pytest==9.1.1
+playwright==1.66.0

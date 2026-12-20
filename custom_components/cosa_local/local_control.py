@@ -1,0 +1,209 @@
+"""Optional HA-side control authority (opt-in, default off).
+
+Two behaviours, both driven from the normal confirmed, session-bound, fail-closed
+command path. Nothing new is ever sent to the device: every correction is the same
+``manual``/profile command a user can issue from the climate entity.
+
+- ``manual_guard``: keep the receiver in manual. After a receiver power-on it comes
+  up in ``station`` mode on its own; when a manual profile was in effect, restore it.
+- ``ha_schedule``: HA, not the device firmware clock, decides the active profile.
+  Each HA-clock 15-minute slot of the weekly program selects a manual profile. The
+  device clock is then irrelevant to scheduling. A change is issued only at a
+  scheduled transition (the slot's profile changed) or when the device has left
+  manual, so a manual hold between transitions is left alone. ``ha_schedule`` implies
+  ``manual_guard``.
+
+Never acts during open-window, ventilation or rollback states.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import time as _time
+
+from .protocol_core import protocol as p
+
+_LOGGER = logging.getLogger(__name__)
+
+# Minimum seconds between corrections, so a deferred/stale attempt is not retried
+# in a tight loop. Slots are 15 minutes, so this is ample.
+MIN_INTERVAL = 25.0
+
+
+class LocalControl:
+    def __init__(self, runtime, entry, *, monotonic=_time.monotonic):
+        self.runtime = runtime
+        self.entry = entry
+        self._monotonic = monotonic
+        self._last_action: float | None = None
+        self._intent: str | None = None            # manual profile to hold/restore
+        self._applied: str | None = None  # last scheduled profile the device reached
+        self._slot_seen = None
+        self.last_action = None
+        self.store = None
+        self._saved = None
+        self._busy = False
+        self._closing = False
+        self._lock = asyncio.Lock()
+
+    @property
+    def ha_schedule(self) -> bool:
+        return bool(self.entry.options.get('ha_schedule'))
+
+    @property
+    def manual_guard(self) -> bool:
+        return bool(self.entry.options.get('manual_guard')) or self.ha_schedule
+
+    @property
+    def active(self) -> bool:
+        return self.manual_guard or self.ha_schedule
+
+    @staticmethod
+    def _slot(local_dt) -> tuple[int, int]:
+        return local_dt.weekday(), (local_dt.hour * 60 + local_dt.minute) // 15
+
+    async def attach(self, store):
+        self.store = store
+        if hasattr(store, 'hass'):
+            from .verified_storage import blocked
+            if blocked(store, 'guard_storage'):
+                self._saved = object()
+                await self._persist()
+                return
+        try:
+            data = await store.async_load()
+        except Exception:
+            if hasattr(store, 'hass'):
+                from .verified_storage import report
+                report(store, 'guard_storage', True)
+                self._saved = object()
+            _LOGGER.warning("Manual profile could not be loaded")
+            return
+        profile = data.get("profile") if isinstance(data, dict) else None
+        if isinstance(profile, str) and profile in p.PROFILES:
+            self._saved = profile
+            if self.active and not self.ha_schedule:
+                self._intent = profile
+            await self._persist()
+
+    async def _persist(self):
+        profile = self._intent if self.active and not self.ha_schedule else None
+        if self.store is None or self._saved == profile:
+            return
+        try:
+            if hasattr(self.store, 'hass') and isinstance(self.store.key, str):
+                from .verified_storage import save_checked
+                await save_checked(self.store, 'guard_storage', {'profile': profile})
+            else:
+                await self.store.async_save({'profile': profile})
+            self._saved = profile
+        except Exception:
+            _LOGGER.warning("Manual profile could not be saved")
+
+    def _crossed_transition(self, program, local_dt, prof):
+        day, slot = self._slot(local_dt)
+        current = local_dt.toordinal() * 96 + slot
+        if self._slot_seen is None or current <= self._slot_seen:
+            return False
+        # At most one full repeating week, even after a long outage.
+        for offset in range(1, min(672, current - self._slot_seen) + 1):
+            d, index = divmod(day * 96 + slot - offset, 96)
+            if program.profile_at(d % 7, index) != prof:
+                return True
+        return False
+
+    def desired(self, snap, local_dt) -> str | None:
+        """Profile HA wants held now, or None to leave the device untouched."""
+        if self.ha_schedule:
+            self._intent = None
+        else:
+            self._applied = self._slot_seen = None
+            if snap is not None and snap.mode in ('schedule', 'auto'):
+                self._intent = None
+        if snap is None or snap.open_window_state or snap.rollback or snap.rollback_at:
+            return None
+        if snap.mode == 'ventilation':
+            return None
+        if not self.ha_schedule and snap.mode == 'manual' and snap.option in p.PROFILES:
+            self._intent = snap.option
+        if self.ha_schedule:
+            day, slot = self._slot(local_dt)
+            try:
+                prof = snap.program.profile_at(day, slot)
+                crossed = self._crossed_transition(snap.program, local_dt, prof)
+            except (ValueError, IndexError):
+                return None
+            if prof not in p.PROFILES:
+                return None
+            if snap.mode == 'manual' and snap.option == prof:
+                self._slot_seen = local_dt.toordinal() * 96 + slot
+                self._applied = prof
+                return None  # already on the scheduled profile
+            if snap.mode == 'manual' and self._applied is None:
+                # First look after an HA restart/reload: a manual hold that was
+                # set before is kept until the next scheduled transition.
+                self._applied = prof
+            if snap.mode == 'manual' and self._applied == prof and not crossed:
+                self._slot_seen = local_dt.toordinal() * 96 + slot
+                return None  # mid-block manual hold; do not fight it
+            return prof
+        # manual_guard only: restore the held profile after an autonomous revert.
+        if snap.mode == 'station' and self._intent in p.PROFILES:
+            return self._intent
+        return None
+
+    async def close(self):
+        self._closing = True
+        async with self._lock:
+            snap = self.runtime.snapshot()
+            if not self.active or self.ha_schedule:
+                self._intent = None
+            elif snap is not None:
+                self.desired(snap, None)
+            await self._persist()
+
+    async def tick(self, local_dt) -> None:
+        if self._closing or self._lock.locked():
+            return
+        async with self._lock:
+            await self._tick(local_dt)
+
+    async def _tick(self, local_dt):
+        if self._busy:
+            return
+        self._busy = True
+        try:
+            if not self.active:
+                self._intent = self._applied = self._slot_seen = None
+            else:
+                await self._correct(local_dt)
+            await self._persist()
+        finally:
+            self._busy = False
+
+    async def _correct(self, local_dt):
+        snap = self.runtime.snapshot()
+        want = self.desired(snap, local_dt)
+        if want is None:
+            return
+        now = self._monotonic()
+        if self._last_action is not None and now - self._last_action < MIN_INTERVAL:
+            return
+        self._last_action = now
+        try:
+            scheduled = self.ha_schedule
+            guarded = getattr(self.runtime, 'guarded_manual', None)
+            if guarded is None:
+                result = await self.runtime.execute('manual', profile=want)
+            else:
+                result = await guarded(want, lambda: not self._closing and self.active and self.ha_schedule == scheduled)
+            if getattr(result, 'result', None) == 'confirmed':
+                self.last_action = dict(at=local_dt.timestamp(), previous=snap.option,
+                                        profile=want, scheduled=scheduled)
+            if scheduled:
+                self._slot_seen = local_dt.toordinal() * 96 + self._slot(local_dt)[1]
+                self._applied = want  # a failed write leaves the transition pending
+            _LOGGER.info('Cosa Local: HA control set manual profile %s',
+                         want if isinstance(want, str) and want.isalnum() else '?')
+        except Exception as err:  # never raise into the timer
+            _LOGGER.debug('Cosa Local: HA control correction deferred (%s)', type(err).__name__)

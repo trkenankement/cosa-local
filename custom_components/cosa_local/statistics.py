@@ -1,0 +1,251 @@
+"""Bounded local heating-demand observations; no synthetic history or network."""
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+TOLERANCES = (0.3, 0.5, 0.7, 1.0)
+BASE = 9
+SIZE_V1 = BASE + 3 * len(TOLERANCES)
+OUTDOOR = SIZE_V1          # outdoor C*s and its covered seconds (version 2)
+SIZE = SIZE_V1 + 2
+SIGNED = (4, 5, OUTDOOR)   # room, target and outdoor sums may be negative
+RETENTION = 367 * 86400
+MAX_GAP = 90
+SAMPLE_SECONDS = 60
+
+
+def numeric(value, low, high):
+    return type(value) in (int, float) and low <= value <= high
+
+
+def _zone(zone):
+    try:
+        return ZoneInfo(zone)
+    except (ValueError, TypeError, KeyError):
+        return timezone.utc
+
+
+class LocalStatistics:
+    """UTC hourly aggregates. Intervals with missing data are never zero-filled."""
+
+    def __init__(self, stored=None, now=None):
+        now = datetime.now(timezone.utc).timestamp() if now is None else now
+        self.hours = {}
+        self.retention = RETENTION
+        self.pruned_hour = None
+        self.through = None
+        self._rewind_start = None
+        self.last = None
+        self.cycle_start = None
+        self.dirty = False
+        version = stored.get('version') if isinstance(stored, dict) else None
+        if version in (1, 2) and isinstance(stored.get('hours'), dict):
+            # A restart during a small backwards clock correction must not
+            # discard the already observed part of the next UTC bucket.
+            if numeric(stored.get('through'), now - RETENTION, now + 86400):
+                self.through = stored['through']
+            # A cold boot can precede time synchronisation by days. Trust a
+            # distant watermark only when its last bucket also validates.
+            end = stored.get('through')
+            if numeric(end, now + 86400, 253402300799):
+                anchor = int((end - 0.0001) // 3600) * 3600
+                if str(anchor) in stored['hours']:
+                    self.through = end
+            upper = max(now, self.through or now)
+            for key, row in stored['hours'].items():
+                if version == 1 and isinstance(row, list) and len(row) == SIZE_V1:
+                    row = row + [0.0, 0.0]   # no outdoor record before version 2
+                if not isinstance(key, str) or len(key) > 12 or not key.isascii() or not key.isdecimal():
+                    continue
+                hour = int(key)
+                if hour < now - RETENTION:
+                    self.dirty = True
+                    continue
+                if (hour % 3600 or not now - RETENTION <= hour <= upper
+                        or not isinstance(row, list) or len(row) != SIZE
+                        or not all(numeric(x, -1e9, 1e9) for x in row)
+                        or not 0 <= row[1] <= row[0] <= 3600.01
+                        or not 0 <= row[2] <= row[0]
+                        or not row[OUTDOOR+1] <= row[0]
+                        or any(x < 0 for i, x in enumerate(row) if i not in SIGNED)):
+                    continue
+                self.hours[hour] = list(row)
+
+            if self.through is not None and self.through > now + 86400 and anchor not in self.hours:
+                self.through = None
+                self.hours = {k: v for k, v in self.hours.items() if k <= now}
+
+    def data(self):
+        # Two decimals keep the yearly file small (~1 MB instead of ~3 MB).
+        return {'version': 2, 'through': self.through, 'hours': {str(k): [round(x, 2) for x in v] for k, v in self.hours.items()}}
+
+    def prune(self, now, days):
+        self.retention = days * 86400
+        cutoff = int(now // 3600) * 3600 - self.retention
+        self.pruned_hour = int(now // 3600)
+        if self.hours and min(self.hours) < cutoff:
+            self.hours = {k: v for k, v in self.hours.items() if k >= cutoff}
+            self.dirty = True
+
+    def _hour(self, t):
+        key = int(t // 3600) * 3600
+        if key not in self.hours:
+            self.hours = {k: v for k, v in self.hours.items() if key - self.retention <= k <= key}
+            self.hours[key] = [0.0] * SIZE
+        return self.hours[key]
+
+    def observe(self, now, sample, outdoor=None):
+        """Sample=(room, target, heating, mode, profile, window_detected), or None.
+
+        ``outdoor`` (C, smoothed) is recorded alongside when known; it never
+        invalidates the indoor sample.
+        """
+        # Never count an already accounted interval twice after an NTP correction.
+        if self.through is not None and now < self.through:
+            self.last = self.cycle_start = None
+            # After a bad future sample, recover only on a stable timeline
+            # with recent evidence. A cold boot behind all history must wait.
+            hour = int(now // 3600) * 3600
+            if (self.through - now <= 3600 or hour + 3600 in self.hours
+                    or not any(hour - i * 3600 in self.hours for i in (0, 1))):
+                self._rewind_start = None
+                return
+            if self._rewind_start is None or now < self._rewind_start:
+                self._rewind_start = now
+            if now - self._rewind_start < 300:
+                return
+            future = [k for k in self.hours if k > now]
+            if len(future) != 1:
+                # A series of later observations may be genuine history from
+                # before an unsynchronised reboot. Never delete that series.
+                return
+            del self.hours[future[0]]
+            self.through = None
+            self.dirty = True
+        self._rewind_start = None
+        outdoor = outdoor if numeric(outdoor, -50, 45) else None
+        if (not isinstance(sample, tuple) or len(sample) != 6
+                or not numeric(sample[0], -30, 60) or not numeric(sample[1], 5, 32)
+                or type(sample[2]) is not bool or sample[3] not in ('manual', 'schedule', 'ventilation', 'station', 'auto')
+                or sample[4] not in ('home', 'sleep', 'away', 'custom') or type(sample[5]) is not bool):
+            self.last = self.cycle_start = None
+            return
+        previous = self.last
+        if previous is None:
+            self.last = (now, sample, outdoor)
+            return
+        start, old, old_outdoor = previous
+        dt = now - start
+        if dt <= 0 or dt > MAX_GAP:
+            self.last, self.cycle_start = (now, sample, outdoor), None
+            return
+        if old == sample and old_outdoor == outdoor and dt < SAMPLE_SECONDS:
+            return
+        room, target, heat, mode, profile, window = old
+        eligible = mode in ('manual', 'schedule') and profile != 'away' and not window
+        error = room - target
+        cursor = start
+        while cursor < now:
+            end = min(now, (int(cursor // 3600) + 1) * 3600)
+            seconds = end - cursor
+            row = self._hour(cursor)
+            row[0] += seconds
+            row[1] += seconds if heat else 0
+            row[4] += room * seconds
+            row[5] += target * seconds
+            if old_outdoor is not None:
+                row[OUTDOOR] += old_outdoor * seconds
+                row[OUTDOOR+1] += seconds
+            if eligible:
+                row[2] += seconds
+                row[3] += abs(error) * seconds
+                for i, tolerance in enumerate(TOLERANCES):
+                    offset = BASE + i * 3
+                    row[offset] += seconds if abs(error) <= tolerance + 1e-9 else 0
+                    row[offset+1] += max(0, -error - tolerance) * seconds
+                    row[offset+2] += max(0, error - tolerance) * seconds
+            cursor = end
+        if old[2] != sample[2]:
+            row = self._hour(now)
+            if sample[2]:
+                row[6] += 1
+                self.cycle_start = now
+            elif self.cycle_start is not None:
+                row[7] += 1
+                row[8] += now - self.cycle_start
+                self.cycle_start = None
+        self.through = now
+        self.last = (now, sample, outdoor)
+        self.dirty = True
+
+    @staticmethod
+    def bounds(days, zone, now, start=None, end=None):
+        tz = _zone(zone)
+        today = datetime.fromtimestamp(now, tz).date()
+        last = today
+        if days == 'custom':
+            first, last = date.fromisoformat(start), date.fromisoformat(end)
+        elif days == 'month':
+            first = today.replace(day=1)
+        elif days == 'previous':
+            last = today.replace(day=1) - timedelta(days=1)
+            first = last.replace(day=1)
+        elif days == 'yesterday':
+            first = last = today - timedelta(days=1)
+        elif type(days) is int and days in (1, 7, 30, 365):
+            first = today - timedelta(days=days-1)
+        else:
+            raise ValueError('unsupported range')
+        if last > today or first > last or (last - first).days >= 367:
+            raise ValueError('invalid dates')
+        def midnight(day):
+            return datetime.combine(day, datetime.min.time(), tzinfo=tz).timestamp()
+        return midnight(first), min(now, midnight(last + timedelta(days=1)))
+
+    def hourly(self, days, zone, now=None, *, start=None, end=None):
+        """Hours of the range with an outdoor record, for the savings estimate:
+        (local day, room, outdoor, outdoor seconds, heat seconds, valid seconds, target)."""
+        now = datetime.now(timezone.utc).timestamp() if now is None else now
+        tz = _zone(zone)
+        first, now = self.bounds(days, zone, now, start, end)
+        out = []
+        for hour, r in sorted(self.hours.items()):
+            if first <= hour < now and r[0] > 0 and r[OUTDOOR+1] > 0:
+                out.append((datetime.fromtimestamp(hour, tz).strftime('%Y-%m-%d'), r[4]/r[0],
+                            r[OUTDOOR]/r[OUTDOOR+1], r[OUTDOOR+1], r[1], r[0], r[5]/r[0]))
+        return out
+
+    def summary(self, days, tolerance, zone, now=None, *, start=None, end=None):
+        now = datetime.now(timezone.utc).timestamp() if now is None else now
+        if tolerance not in TOLERANCES:
+            raise ValueError('unsupported statistics range')
+        tz = _zone(zone)
+        first, now = self.bounds(days, zone, now, start, end)
+        # Exclude a partially preceding UTC bucket in fractional-offset zones.
+        hours = [(h, r) for h, r in sorted(self.hours.items()) if first <= h < now]
+        total = [sum(r[i] for _, r in hours) for i in range(SIZE)]
+        valid, heat, eligible, error, room, target, starts, cycles, cycle_seconds = total[:BASE]
+        offset = BASE + TOLERANCES.index(tolerance)*3
+        groups = {}
+        for hour, row in hours:
+            local = datetime.fromtimestamp(hour, tz)
+            key = local.strftime('%H:00') if days in (1, "yesterday") else local.strftime('%Y-%m') if days == 365 else local.strftime('%Y-%m-%d')
+            acc = groups.setdefault(key, [0.0]*4)
+            for i, j in enumerate((0, 1, 4, 5)):
+                acc[i] += row[j]
+        return {
+            'available': True, 'valid': round(valid), 'expected': max(0, round(now-first)),
+            'heat': round(heat) if valid else None, 'ratio': heat/valid if valid else None,
+            'coverage': min(1, valid/(now-first)) if now > first else None,
+            'comfort': total[offset]/eligible if eligible else None,
+            'eligible': round(eligible), 'mae': error/eligible if eligible else None,
+            'cold': total[offset+1]/3600 if eligible else None,
+            'hot': total[offset+2]/3600 if eligible else None,
+            'starts': int(starts) if valid else None,
+            'cycle': cycle_seconds/cycles if cycles else None,
+            'room': room/valid if valid else None, 'target': target/valid if valid else None,
+            'series': [{'label': key, 'seconds': round(v[1]), 'valid': round(v[0]),
+                        'room': v[2]/v[0] if v[0] else None, 'target': v[3]/v[0] if v[0] else None}
+                       for key, v in groups.items()]
+        }
