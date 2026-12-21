@@ -50,6 +50,17 @@ class OutdoorReaderTests(unittest.TestCase):
         self.assertIsNone(sensor('-50.1'))
         self.assertIsNone(sensor('1000'))
 
+    def test_pick_source(self):
+        states = {'sensor.out': 'S'}
+        get = states.get
+        self.assertEqual(outdoor.pick_source('sensor.out', get, ['W1', 'W2']), 'S')
+        self.assertIsNone(outdoor.pick_source('sensor.gone', get, ['W1']))
+        self.assertEqual(outdoor.pick_source(None, get, ['W1']), 'W1')
+        self.assertEqual(outdoor.pick_source('', get, ['W1']), 'W1')
+        # Several weather entities and none chosen: no source for anyone.
+        self.assertIsNone(outdoor.pick_source(None, get, ['W1', 'W2']))
+        self.assertIsNone(outdoor.pick_source(None, get, []))
+
     def test_to_celsius_unknown_unit(self):
         self.assertIsNone(outdoor.to_celsius(1.0, 'rankine'))
 

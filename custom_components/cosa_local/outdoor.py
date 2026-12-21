@@ -13,6 +13,17 @@ CELSIUS, FAHRENHEIT, KELVIN = '°C', '°F', 'K'
 LOW, HIGH = -50.0, 45.0     # plausible outdoor range in C; anything else is no reading
 
 
+def pick_source(wanted: str | None, get_state, weather_states):
+    """State of the outdoor source, or None: the entity chosen in the options,
+    else the only ``weather`` entity. With several weather entities and none
+    chosen there is no source, so every consumer reads the same entity (never
+    whichever one Home Assistant happens to list first).
+    """
+    if wanted:
+        return get_state(wanted)
+    return weather_states[0] if len(weather_states) == 1 else None
+
+
 def to_celsius(value: float, unit: str) -> float | None:
     if unit == CELSIUS:
         return value
