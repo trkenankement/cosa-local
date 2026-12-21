@@ -79,7 +79,7 @@ python3 tools/cosa_native_setup.py --ssid AGINIZ --bssid aa:bb:cc:dd:ee:ff \
 
 ## Güncelleme
 
-HACS'ten güncelleyip Home Assistant'ı yeniden başlatın. Entegrasyon girişini silmeyin: eşleştirme, sertifika ve ayarlar o girişe bağlıdır. Panelin adresi sürümle değiştiği için güncellemeden sonra tarayıcı önbelleğini temizlemek genellikle gerekmez; mobil uygulamada eski görünüm kalırsa uygulamayı kapatıp açın.
+Yeni sürüm **Ayarlar → Güncellemeler** altında görünür (Marketplace özel depoları iki günde bir denetler). Güncellemeyi yükleyip Home Assistant'ı yeniden başlatın. Entegrasyon girişini silmeyin: eşleştirme, sertifika ve ayarlar o girişe bağlıdır. Panelin adresi sürümle değiştiği için güncellemeden sonra tarayıcı önbelleğini temizlemek genellikle gerekmez; mobil uygulamada eski görünüm kalırsa uygulamayı kapatıp açın.
 
 ## Yedekleme ve geri yükleme
 

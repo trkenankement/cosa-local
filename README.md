@@ -9,7 +9,7 @@ Cosa akıllı termostatı Home Assistant'a bağlayan, üreticinin bulutuna ihtiy
 >
 > **Doğrulanan cihaz:** Cosa v5, `KKU1_230V`, yazılım 3.4.0, Home Assistant 2026.12. Diğer sürümler ve modeller doğrulanmadı; [doğrulama kaydına](docs/dogrulama.md) bakın.
 
-[![HACS](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz)
+[![Marketplace](https://img.shields.io/badge/Marketplace-%C3%96zel%20depo-41BDF5.svg)](https://www.home-assistant.io/integrations/marketplace/)
 [![Lisans: MIT](https://img.shields.io/badge/Lisans-MIT-green.svg)](LICENSE)
 
 Kombi kontrol ünitesi normalde `kiwi-iot.cosa.com.tr` adresine bağlanır. Cosa Local bu sunucunun yerini Home Assistant'ın içinde alır. Cihaza sunucu adresi olarak Home Assistant'ın yerel IP'sini verirsiniz, sonrası ev ağınızda kalır.
@@ -58,8 +58,10 @@ Home Assistant kombiyi doğrudan sürmez. Hedefi ve modu cihaza bildirir, ısıt
 
 ## Kurulum
 
-1. HACS'te sağ üstteki menüden **Özel depolar**'ı açın, `https://github.com/trkenankement/cosa-local` adresini "Entegrasyon" türüyle ekleyin.
-2. **Cosa Local**'i indirin ve Home Assistant'ı yeniden başlatın.
+1. **Ayarlar → Marketplace** sayfasında sağ üstteki bağlantıdan ekleme düğmesini (İngilizce arayüzde *Add from link*) seçin ve `https://github.com/trkenankement/cosa-local` adresini girin. Tür sorulursa "Entegrasyon"u seçin. Marketplace bunun için GitHub bağlantısı ister.
+2. **Cosa Local**'i yükleyin ve Home Assistant'ı yeniden başlatın.
+
+Home Assistant 2026.11'den beri HACS'in yerini yerleşik [Marketplace](https://www.home-assistant.io/integrations/marketplace/) aldı. Cosa Local'i daha önce HACS'ten kurduysanız bir şey yapmanız gerekmez: Home Assistant güncellenince kurulum Marketplace'e taşınır ve güncellemeler gelmeye devam eder.
 3. **Ayarlar → Cihazlar ve hizmetler → Entegrasyon ekle → Cosa Local** yolunu izleyin ve **Yeni ya da sıfırlanmış Cosa kur (dosya gerekmez)** seçeneğini seçin. Önce cihazsız denemek isterseniz **Önce simülasyonla dene (cihaz gerekmez)** seçeneğini kullanın ([simülasyon](docs/kurulum.md#cihazsız-denemek-simülasyon)).
 
 Cihazı Home Assistant'a yönlendirme adımları [kurulum rehberinde](docs/kurulum.md).
