@@ -9,15 +9,10 @@ from .protocol_core import protocol as p
 async def async_setup_entry(hass, entry, async_add_entities):
     async_add_entities([CosaClimate(entry)])
 
-# HA 2026.12+ uses native_* temperature properties (old names removed in 2027.11).
-NATIVE = hasattr(ClimateEntity, 'native_temperature_unit')
-
-
 class CosaClimate(CosaEntity, ClimateEntity):
-    if NATIVE:
-        _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
-    else:
-        _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    # native_* temperature properties (Home Assistant 2026.11+, the old names
+    # stop working in 2027.11); the minimum supported release is 2026.12.
+    _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_hvac_modes = [HVACMode.HEAT]
     _attr_min_temp = p.MIN_TEMP
     _attr_max_temp = p.MAX_TEMP
@@ -65,12 +60,8 @@ class CosaClimate(CosaEntity, ClimateEntity):
     def _target(self):
         return self.snap.target if self.snap else None
 
-    if NATIVE:
-        native_current_temperature = property(_current)
-        native_target_temperature = property(_target)
-    else:
-        current_temperature = property(_current)
-        target_temperature = property(_target)
+    native_current_temperature = property(_current)
+    native_target_temperature = property(_target)
 
     @property
     def preset_mode(self):

@@ -1,4 +1,4 @@
-"""In-process controller for the future Home Assistant custom integration.
+"""In-process controller of the Home Assistant integration.
 
 Transport is a trusted local MQTT/TLS adapter; it MUST bind publish to the
 specified authenticated connection, reject stale sessions, and deliver only

@@ -15,7 +15,7 @@ async def attach(hass, entry, runtime):
     if runtime.simulation:
         return
     try:
-        store = Store(hass, 1, f'cosa_local_stats.{entry.entry_id}', private=True)
+        store = Store(hass, 1, f'cosa_local_stats.{entry.entry_id}', private=True, atomic_writes=True)
         data = await store.async_load()
         now, elapsed = time(), monotonic()
         watermark = data.get('through') if isinstance(data, dict) else None
