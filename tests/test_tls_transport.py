@@ -26,6 +26,13 @@ PROGRAM=','.join(['2'*96]*7)
 def encode(obj):return json.dumps(obj,separators=(',',':')).encode()
 
 
+async def until(condition,timeout=5.0):
+    """Wait until condition() is true or the timeout passes (the caller asserts)."""
+    loop=asyncio.get_running_loop();deadline=loop.time()+timeout
+    while not condition() and loop.time()<deadline:
+        await asyncio.sleep(.001)
+
+
 def plan():
     return StartupPlan(ID,encode({'action':'config','device':{'id':ID.receiver,'version':'3.4.0','hardwareVersion':'KKU1_230V'},'endpoint':{'operationMode':'heating','mode':'manual','option':'home','targetTemperature':22}}),encode({'action':'nodeSetup','node':{**REQ,'id':ID.node,'endpoint':ID.endpoint}}))
 
@@ -217,14 +224,13 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         await lock.acquire()
         try:
             task=asyncio.create_task(c.execute('window_duration',minutes=30))
-            for _ in range(50):
-                if c._confirmation is not None:break
-                await asyncio.sleep(.001)
+            # The pending marker is saved (fsync) in a worker thread before the
+            # confirmation exists; that can take well over 50 ms on a busy CI
+            # runner, so wait on the condition with a deadline, not a step count.
+            await until(lambda:c._confirmation is not None)
             self.assertIsNotNone(c._confirmation)
             await self.telemetry(wr,openWindowDuration=30)
-            for _ in range(50):
-                if c.snapshot().open_window_duration==30:break
-                await asyncio.sleep(.001)
+            await until(lambda:c.snapshot().open_window_duration==30)
             self.assertEqual(c.snapshot().open_window_duration,30)
         finally:
             lock.release()
