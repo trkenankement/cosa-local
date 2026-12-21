@@ -23,6 +23,7 @@ _VERSION = re.compile(r'[0-9A-Za-z][0-9A-Za-z._+-]{0,31}')
 
 class EntryRuntime:
     pairing_ip = None  # device LAN IP from the options; pairing logins only from there
+    on_listener_failed = None  # set by the HA layer: Repairs notice and reload
 
     def __init__(self, backend, kind, plan=None, *, auto=None, services=None, store=None, executor=None):
         self.backend = backend
@@ -70,11 +71,21 @@ class EntryRuntime:
                 'simulation': self.simulation, 'closed': self.closed}
 
     def device_versions(self):
-        """(receiver firmware, thermostat firmware, hardware) from the startup
-        template; each a short version string or None."""
-        versions = (self.auto.template.get('versions') if self.auto is not None else None) or {}
+        """(receiver firmware, thermostat firmware, hardware); each a short
+        version string or None.
+
+        From the imported startup file, which came from the device. A device set
+        up without a file (``learn_node``) never reported its receiver version or
+        hardware, so those are None rather than the placeholders sent in
+        ``config``; the thermostat version is the one it reported itself.
+        """
         def clean(value):
             return value if isinstance(value, str) and _VERSION.fullmatch(value) else None
+        if self.auto is None:
+            return None, None, None
+        if self.auto.template.get('learn_node') is True:
+            return None, clean((self.auto.state.node or {}).get('version')), None
+        versions = self.auto.template.get('versions') or {}
         return clean(versions.get('receiver')), clean(versions.get('node')), clean(versions.get('hardware'))
 
     def diagnostic_details(self):
@@ -222,6 +233,11 @@ class EntryRuntime:
                 close()
             self.refresh()
 
+    def listener_failed(self):
+        """The MQTT listener stopped for good; the entry stays loaded but deaf."""
+        if not self.closed and self.on_listener_failed is not None:
+            self.on_listener_failed()
+
     def add_listener(self, callback):
         self._listeners.add(callback)
         return lambda: self._listeners.discard(callback)
@@ -337,6 +353,7 @@ async def create_runtime(config_dir, data, executor):
                             pairing_until=None if auth or not profile['services']['clients'] else monotonic() + PAIRING_SECONDS,
                             on_paired=lambda a: holder['runtime'].paired(a),
                             on_state=lambda: holder['runtime'].state_changed(),
+                            on_fatal=lambda: holder['runtime'].listener_failed(),
                             auto_reconcile=True)
         backend.controller.combi_fallback = auto.combi_settings
         svc = profile['services']
@@ -358,8 +375,11 @@ async def create_runtime(config_dir, data, executor):
             raise
     else:
         enrollment = await executor(load_enrollment, config_dir, data['profile'])
-        backend = LocalMQTT(enrollment.identity, enrollment.auth, enrollment.context, store)
+        holder = {}
+        backend = LocalMQTT(enrollment.identity, enrollment.auth, enrollment.context, store,
+                            on_fatal=lambda: holder['runtime'].listener_failed())
         runtime = EntryRuntime(backend, PHYSICAL, enrollment.plan)
+        holder['runtime'] = runtime
         backend.enable_discovery(enrollment.plan)
         try:
             await backend.start(enrollment.host, enrollment.port)

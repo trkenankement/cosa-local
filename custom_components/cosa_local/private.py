@@ -9,7 +9,8 @@ from dataclasses import dataclass, field
 
 from .protocol_core import mqtt_wire as wire
 from .protocol_core import protocol as p
-from .protocol_core.private_files import open_private_dir, open_private_file, read_private_file
+from .protocol_core.private_files import (open_private_dir, open_private_file, private_tree_state,
+                                          read_private_file, repair_private_tree)
 from .protocol_core.transport import LocalMQTT, PeerAuth, StartupPlan, server_context
 
 
@@ -67,6 +68,23 @@ def entry_directory(config: str, token: str) -> Path:
         return root / name
     finally:
         os.close(fd)
+
+
+def entry_permissions(config: str, token: str) -> str:
+    """'ok', 'fixable' or 'unfixable' owner/mode state of one entry's private store.
+
+    'fixable' is only a wrong owner or a too open mode, for example after a
+    backup was restored under another user. A missing store is 'unfixable'.
+    """
+    try:
+        return private_tree_state(Path(config) / '.storage' / 'cosa_local', _token(token))
+    except (OSError, EnrollmentError):
+        return 'unfixable'
+
+
+def repair_entry_permissions(config: str, token: str) -> None:
+    """Tighten owner and modes of one entry's private store (see entry_permissions)."""
+    repair_private_tree(Path(config) / '.storage' / 'cosa_local', _token(token))
 
 
 def remove_entry_directory(config: str, token: str) -> bool:

@@ -2,6 +2,16 @@
 
 0.13.6 ve 0.13.13 sürümleri yayımlanmadı.
 
+## Yayımlanmamış
+
+- **Kurulum Marketplace'ten**: Home Assistant 2026.11'den beri HACS'in yerini yerleşik Marketplace aldı. README ve kurulum rehberi **Ayarlar → Marketplace** üzerinden eklemeyi ve **Ayarlar → Güncellemeler** üzerinden güncellemeyi anlatır. HACS'ten kurulmuş Cosa Local'i Home Assistant kendisi taşır.
+- **Dış sıcaklık kaynağı her yerde aynı**: seçili bir kaynak yoksa cihazın hava durumu yanıtı da petek suyu önerisi gibi yalnız tek bir hava durumu varlığı olduğunda onu kullanır. Birden çok hava durumu varlığı varsa ve kaynak seçilmemişse cihaza dış sıcaklık gönderilmez; **Yapılandır → Dış sıcaklık kaynağı** altında birini seçin.
+- **Dinleyici durursa haber verilir**: yerel MQTT sunucusu beklenmeyen bir ağ hatasıyla durursa entegrasyon kendini bir kez yeniden yükler. Kısa sürede yine durursa Onarımlar'da bildirim çıkar.
+- **Dosyasız kurulumda sürüm bilgisi**: Home Assistant'ın cihaz bilgisi ve tanılama dökümü artık uydurulmuş `3.4.0` göstermez; termostatın yazılım sürümü cihazın kendi bildiriminden öğrenilir. Alıcının sürümü ve donanımı bu kurulumda bilinmediği için boş kalır.
+- **Dosya izinleri onarılabilir**: özel dosyalar sağlam ama başka bir kullanıcıya ait ya da başkalarınca okunabilir durumdaysa (ör. yedek başka kullanıcıyla geri yüklendiğinde) kayıt artık "bozuk" denip bırakılmaz; Onarımlar'daki bildirim dosyaların sahibini ve izinlerini düzeltir, içeriğe dokunmaz.
+- İstatistik dosyası da diğer depolar gibi elektrik kesintisine dayanıklı (`atomic_writes`) yazılır.
+- Testler: Home Assistant testleri `habluetooth` 10 sürümüyle kırıldığı için `habluetooth==7.2.1` sabitlendi.
+
 ## 1.0.0
 
 İlk kararlı sürüm. Doğrulanan cihaz: Cosa v5, `KKU1_230V`, yazılım 3.4.0 ([doğrulama kaydı](docs/dogrulama.md)).

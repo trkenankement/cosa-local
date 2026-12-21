@@ -28,6 +28,7 @@ MAX_TEMPLATE = 64 * 1024
 STATE_ROOM = 4096  # bytes kept free for the replayed device state
 _ID = re.compile(r'[0-9a-f]{24}')
 _MAC = re.compile(r'[0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5}')
+_VERSION = re.compile(r'[0-9A-Za-z][0-9A-Za-z._+-]{0,31}')
 
 
 class TemplateError(ValueError):
@@ -119,6 +120,10 @@ def fresh_template(time_zone: str, mac: str | None = None, *, token=secrets.toke
     ``/configure`` and takes the receiver id from the first ``config``. The thermostat's own
     hardware identity is learned from its first ``nodeSetup`` request (``learn_node``). No
     location and no schedule are sent; the device keeps its own program and reports its own state.
+
+    The receiver version, hardware and MAC in ``config`` are placeholders the device accepts;
+    they are not what the device runs, so ``versions`` stays empty here. The thermostat's
+    firmware version is learned from its ``nodeSetup`` request like its MAC and serial number.
     """
     endpoint_id, receiver, node_id = token(12), token(12), token(12)
     topic = '/endpoint/' + endpoint_id
@@ -140,6 +145,7 @@ def fresh_template(time_zone: str, mac: str | None = None, *, token=secrets.toke
                          'payload': {'action': 'subscription', 'updates': {'combi': {'subscriptionLength': -1}}}}}}).encode()
     template = import_bootstrap(raw)
     template['learn_node'] = True
+    template['versions'] = {'receiver': '', 'hardware': '', 'node': ''}
     return template
 
 
@@ -198,6 +204,9 @@ class DeviceState:
         self.node: dict[str, str] | None = None
         if isinstance(stored, Mapping) and _valid_node(stored.get('node')):
             self.node = {k: stored['node'][k] for k in ('macAddress', 'serialNo')}
+            version = stored['node'].get('version')
+            if isinstance(version, str) and _VERSION.fullmatch(version):
+                self.node['version'] = version
 
     def to_json(self) -> dict[str, Any]:
         out: dict[str, Any] = {'version': 1, 'endpoint': deepcopy(self.endpoint)}
@@ -309,6 +318,12 @@ class AutoStartup:
         for key in ('device', 'macAddress', 'serialNo'):
             if not isinstance(request.get(key), str) or str(request[key]).lower() != str(node.get(key)).lower():
                 return None
+        version = request.get('version')
+        if (self.template.get('learn_node') is True and isinstance(version, str) and _VERSION.fullmatch(version)
+                and self.state.node.get('version') != version):
+            # The thermostat's own firmware version (shown in HA and diagnostics), kept with its identity.
+            self.state.node['version'] = version
+            self.learned = True
         for key in ('version', 'name'):
             if isinstance(request.get(key), str) and 0 < len(request[key]) <= 64:
                 node[key] = request[key]
