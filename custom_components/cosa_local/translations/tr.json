@@ -389,6 +389,27 @@
     "guard_storage": {
       "title": "Manuel tercih kaydedilemedi",
       "description": "Depolamayı kontrol edin. Eski tercih otomatik uygulanmayacak."
+    },
+    "listener_stopped": {
+      "title": "Cosa Local cihazı dinlemeyi bıraktı",
+      "description": "Cosa Local'in yerel MQTT sunucusu beklenmeyen bir ağ hatasından sonra durdu, bu yüzden cihaz bağlanamıyor. Cosa Local kendini bir kez yeniden yükledi; bu bildirim, kısa süre sonra yine durduğu için duruyor. Home Assistant'ı yeniden başlatın ya da Ayarlar → Cihazlar ve hizmetler → Cosa Local sayfasından entegrasyonu yeniden yükleyin. Entegrasyon başlayıp yeniden dinlediğinde bu bildirim kendiliğinden kalkar."
+    },
+    "store_permissions": {
+      "title": "Cosa Local özel dosyalarını açamıyor",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Cosa Local dosyalarının sahibini ve izinlerini düzeltin",
+            "description": "Cosa Local'in özel dosyaları (eşleşme, TLS sertifikası, cihaz ayarları) sağlam, ama başka bir kullanıcıya ait ya da başkaları tarafından okunabiliyor. Bu genellikle yedek başka bir kullanıcıyla geri yüklendiğinde olur. Cosa Local böyle dosyaları açmaz.\n\nDosyaları Home Assistant kullanıcısına verip yalnız onun okuyabileceği hâle getirmek için **Gönder**'i seçin. İçerikleri değişmez, ardından entegrasyon yeniden başlar."
+          }
+        },
+        "error": {
+          "repair_failed": "Sahip ve izinler düzeltilemedi. Home Assistant yapılandırma klasöründeki .storage/cosa_local klasörünü kontrol edin; düzeltilemiyorsa kaydı silip cihazı yeniden ekleyin."
+        },
+        "abort": {
+          "entry_missing": "Bu bildirimin ait olduğu Cosa Local kaydı artık yok."
+        }
+      }
     }
   },
   "selector": {
@@ -425,6 +446,9 @@
     },
     "setup_failed": {
       "message": "Cosa Local: yapılandırma ya da yerel dinleyici henüz kullanılamıyor. Home Assistant yeniden deneyecek; sürerse günlükleri kontrol edin."
+    },
+    "store_permissions": {
+      "message": "Cosa Local: bu kaydın özel dosyaları başka bir kullanıcıya ait ya da başkaları tarafından okunabiliyor, bu yüzden açılmıyor. Sahiplerini ve izinlerini düzeltmek için Ayarlar → Onarımlar'ı açın."
     }
   }
 }

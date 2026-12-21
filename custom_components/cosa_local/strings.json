@@ -389,6 +389,27 @@
     "guard_storage": {
       "title": "Manual choice could not be saved",
       "description": "Check storage. The old choice will not be automatically restored."
+    },
+    "listener_stopped": {
+      "title": "Cosa Local stopped listening for the device",
+      "description": "The local MQTT server of Cosa Local stopped after an unexpected network error, so the device cannot connect. Cosa Local reloaded itself once; this notice stays because it stopped again soon after. Restart Home Assistant or reload the integration under Settings → Devices & services → Cosa Local. This notice clears once the integration starts and listens again."
+    },
+    "store_permissions": {
+      "title": "Cosa Local cannot open its private files",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Fix the owner and permissions of the Cosa Local files",
+            "description": "The private Cosa Local files (pairing, TLS certificate, device settings) are in good shape, but they belong to another user or can be read by others. This usually happens after a backup was restored under another user. Cosa Local does not open such files.\n\nSelect **Submit** to give them to the Home Assistant user and make them readable only by it. Their contents are not changed, and the integration then starts again."
+          }
+        },
+        "error": {
+          "repair_failed": "The owner and permissions could not be fixed. Check the .storage/cosa_local folder in the Home Assistant config folder; if it cannot be fixed, delete the entry and add the device again."
+        },
+        "abort": {
+          "entry_missing": "The Cosa Local entry this notice belongs to no longer exists."
+        }
+      }
     }
   },
   "selector": {
@@ -425,6 +446,9 @@
     },
     "setup_failed": {
       "message": "Cosa Local: the configuration or the local listener is not available yet. Home Assistant will retry; check the logs if this persists."
+    },
+    "store_permissions": {
+      "message": "Cosa Local: the private files of this entry belong to another user or are readable by others, so they are not opened. Open Settings → Repairs to fix their owner and permissions."
     }
   }
 }

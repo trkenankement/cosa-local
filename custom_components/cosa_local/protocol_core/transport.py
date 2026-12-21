@@ -1,11 +1,11 @@
 """HA-process local-only MQTT/TLS listener; one explicitly enrolled device.
 
-This is a development adapter, not a production broker or a way to provision
-unregistered hardware. Real firmware authentication/ingress are unverified.
-Authenticated, bounded discovery can observe a pre-enrolled peer without
-sending application messages. Never automatically replay captured mutable
-config on reconnect. Bootstrap
-approval is private, one-shot, expiring, and must be from a trusted HA layer.
+Not a general MQTT broker: it serves the one paired Cosa device (verified on
+hardware, see docs/dogrulama.md) and nothing else. Authenticated, bounded
+discovery can observe a pre-enrolled peer without sending application
+messages. Never automatically replay captured mutable config on reconnect.
+Bootstrap approval is private, one-shot, expiring, and must be from a trusted
+HA layer.
 """
 from __future__ import annotations
 
@@ -200,8 +200,8 @@ class LocalMQTT:
     """Single HA-owned transport. Never dials a remote address or resolves DNS."""
     _trusted_peer: str | None = None
     # Count TCP connections before starting TLS; four application handlers alone
-    # cannot bound half-open TLS handshakes. Rates are conservative development
-    # defaults, to be measured with real firmware before release.
+    # cannot bound half-open TLS handshakes. Rates are conservative per-connection
+    # limits (packets and bytes per second).
     MAX_HANDLERS = 4
     # One LAN host may not hold every slot: idle TCP or slow TLS handshakes
     # from a single address would otherwise lock the device out.
@@ -215,7 +215,7 @@ class LocalMQTT:
                  store: PendingStore, *, packet_timeout: float=95, connect_timeout: float=10,
                  command_timeout: float=8, startup_timeout: float=30, auto: Any=None,
                  pairing_until: float | None=None, on_paired: Any=None, on_state: Any=None,
-                 auto_reconcile: bool=False):
+                 auto_reconcile: bool=False, on_fatal: Any=None):
         if (context.protocol != ssl.PROTOCOL_TLS_SERVER or context.minimum_version < ssl.TLSVersion.TLSv1_2
             or (auth is not None and auth.certificate_sha256 is not None and context.verify_mode!=ssl.CERT_REQUIRED)):
             raise ValueError('secure TLS server context required')
@@ -240,6 +240,9 @@ class LocalMQTT:
         self._evicted: dict = {}  # cancelled pre-auth connections still shutting down
         self._on_paired=on_paired
         self._on_state=on_state
+        # Called once when the listener stops for good (not on a normal close),
+        # so the HA layer can tell the owner and reload instead of sitting idle.
+        self._on_fatal=on_fatal
         if not 0<packet_timeout<=120 or not 0<connect_timeout<=30 or not 0<startup_timeout<=120:
             raise ValueError('invalid connection timeouts')
         self.identity,self.auth,self.context=identity,auth,context
@@ -618,6 +621,11 @@ class LocalMQTT:
             if not self._closing:
                 _LOGGER.error('Cosa Local listener unavailable')
                 await self.close()
+                if self._on_fatal is not None:
+                    try:
+                        self._on_fatal()
+                    except Exception:  # reporting must not raise into the accept task
+                        _LOGGER.error('Cosa Local: listener failure could not be reported')
 
     async def _accepted(self, sock):
         writer = None

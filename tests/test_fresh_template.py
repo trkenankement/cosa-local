@@ -42,6 +42,22 @@ class FreshTemplateTests(unittest.TestCase):
         self.assertIsNone(auto.node_reply({**request, 'macAddress': '24:6f:28:00:00:01'}))
         self.assertIsNotNone(auto.node_reply(request))
 
+    def test_thermostat_version_is_learned_not_assumed(self):
+        template, auto, identity = build()
+        # The placeholders sent in config are not reported as what the device runs.
+        self.assertEqual(template['versions'], {'receiver': '', 'hardware': '', 'node': ''})
+        auto.node_reply({**REQ, 'device': identity.receiver, 'version': '3.5.1'})
+        self.assertEqual(auto.state.node['version'], '3.5.1')
+        again = AutoStartup(template, DeviceState(identity, auto.state.to_json()))
+        self.assertEqual(again.state.node['version'], '3.5.1')
+        again.learned = False
+        again.node_reply({**REQ, 'device': identity.receiver, 'version': '3.6.0'})
+        self.assertEqual(again.state.node['version'], '3.6.0')
+        self.assertTrue(again.learned)
+        # An implausible version string is not kept.
+        again.node_reply({**REQ, 'device': identity.receiver, 'version': '<script>'})
+        self.assertEqual(again.state.node['version'], '3.6.0')
+
     def test_learning_needs_our_receiver_and_a_valid_identity(self):
         _, auto, identity = build()
         self.assertIsNone(auto.node_reply({**REQ, 'device': 'f' * 24}))

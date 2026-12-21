@@ -56,11 +56,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         listen_address_issue(hass, entry, isinstance(err, OSError) and err.errno == errno.EADDRNOTAVAIL)
         reason = setup_failure(err)
         if reason == 'store_invalid':
+            if await store_permissions_issue(hass, entry):
+                # Only the owner or mode is wrong: Repairs offers to fix it.
+                raise ConfigEntryError(translation_domain=DOMAIN, translation_key='store_permissions') from None
             # Retrying cannot repair a damaged or unreadable private store.
             raise ConfigEntryError(translation_domain=DOMAIN, translation_key=reason) from None
         raise ConfigEntryNotReady(translation_domain=DOMAIN, translation_key=reason) from None
     listen_address_issue(hass, entry, False)
+    from homeassistant.helpers import issue_registry as ir
+    ir.async_delete_issue(hass, DOMAIN, 'store_permissions_' + entry.entry_id)
     entry.runtime_data = runtime
+    runtime.on_listener_failed = lambda: listener_failed(hass, entry)
     runtime.create_task = lambda coro, name: entry.async_create_task(hass, coro, name)
     from . import statistics_ha
     # Everything after the listeners are bound runs under one cleanup, so a
@@ -124,6 +130,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 await runtime.close()
 
         stop_listener = hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, _on_stop)
+        # Listening again: a notice from an earlier listener failure is resolved.
+        from homeassistant.helpers import issue_registry as ir
+        ir.async_delete_issue(hass, DOMAIN, 'listener_stopped_' + entry.entry_id)
 
         @callback
         def _remove_stop_listener():
@@ -149,6 +158,29 @@ def _remove_issues(runtime):
             remove()
 
 
+async def store_permissions_issue(hass, entry) -> bool:
+    """Fixable Repairs issue when the private store only has a wrong owner or mode.
+
+    That happens when a backup is restored under another user id or the files
+    were copied with open permissions. True when the issue was raised.
+    """
+    token = entry.data.get('storage')
+    if not token:
+        return False
+    from .private import entry_permissions
+    try:
+        state = await hass.async_add_executor_job(entry_permissions, hass.config.config_dir, token)
+    except Exception:  # never hide the original setup error behind a check failure
+        return False
+    if state != 'fixable':
+        return False
+    from homeassistant.helpers import issue_registry as ir
+    ir.async_create_issue(hass, DOMAIN, 'store_permissions_' + entry.entry_id, is_fixable=True,
+                          severity=ir.IssueSeverity.ERROR, translation_key='store_permissions',
+                          data={'entry_id': entry.entry_id})
+    return True
+
+
 def listen_address_issue(hass, entry, unavailable):
     """Repairs issue while the stored HA listen address is not on this host."""
     from homeassistant.helpers import issue_registry as ir
@@ -158,6 +190,27 @@ def listen_address_issue(hass, entry, unavailable):
         return
     ir.async_create_issue(hass, DOMAIN, issue_id, is_fixable=False, severity=ir.IssueSeverity.ERROR,
                           translation_key='listen_address_unavailable')
+
+
+LISTENER_RELOAD_AFTER = 300  # s; at most one automatic reload per entry in this time
+
+
+def listener_failed(hass, entry):
+    """The MQTT listener stopped for good: show a Repairs notice and reload.
+
+    Without this the entry stays loaded while the device can never connect
+    again. A listener that fails again soon after the reload is not reloaded
+    in a loop: the notice stays until the owner reloads or restarts.
+    """
+    from time import monotonic
+    from homeassistant.helpers import issue_registry as ir
+    ir.async_create_issue(hass, DOMAIN, 'listener_stopped_' + entry.entry_id, is_fixable=False,
+                          severity=ir.IssueSeverity.ERROR, translation_key='listener_stopped')
+    reloads = hass.data.setdefault(DOMAIN, {}).setdefault('listener_reloads', {})
+    last, now = reloads.get(entry.entry_id), monotonic()
+    if last is None or now - last >= LISTENER_RELOAD_AFTER:
+        reloads[entry.entry_id] = now
+        hass.config_entries.async_schedule_reload(entry.entry_id)
 
 
 def service_issue(hass, entry, runtime):
@@ -266,7 +319,8 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         except Exception:
             log.warning('Cosa Local: %s storage not removed', key)
     from homeassistant.helpers import issue_registry as ir
-    for issue in ('listen_address_', 'bootstrap_file_', 'flow_storage_', 'guard_storage_', 'statistics_clock_'):
+    for issue in ('listen_address_', 'bootstrap_file_', 'flow_storage_', 'guard_storage_', 'statistics_clock_',
+                  'listener_stopped_', 'store_permissions_'):
         ir.async_delete_issue(hass, DOMAIN, issue + entry.entry_id)
     token = entry.data.get('storage')
     if token:
@@ -280,18 +334,14 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 def outdoor_temperature(hass, entry):
     """Outdoor temperature in C for the device's weather answer.
 
-    Same reading as the flow advisor and the statistics (``outdoor.read_state``).
-    Lenient about age and about which weather entity: option ``outdoor_entity``
-    or the first weather entity; a sensor without a unit counts as Celsius.
+    Same source as the flow advisor and the statistics (``outdoor.pick_source``)
+    and the same reading (``outdoor.read_state``). Lenient on purpose about the
+    age of the value and about a sensor without a unit (counted as Celsius).
     """
     from . import outdoor
     wanted = entry.options.get('outdoor_entity')
-    states = [hass.states.get(wanted)] if wanted else hass.states.async_all('weather')
-    for state in states:
-        if state is None:
-            continue
-        value = outdoor.read_state(state.domain, state.state, state.attributes, default_unit=outdoor.CELSIUS,
-                                   ha_unit=hass.config.units.temperature_unit)
-        if value is not None:
-            return value
-    return None
+    state = outdoor.pick_source(wanted, hass.states.get, [] if wanted else hass.states.async_all('weather'))
+    if state is None:
+        return None
+    return outdoor.read_state(state.domain, state.state, state.attributes, default_unit=outdoor.CELSIUS,
+                              ha_unit=hass.config.units.temperature_unit)

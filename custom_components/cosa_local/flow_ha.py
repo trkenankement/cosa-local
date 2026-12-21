@@ -30,11 +30,7 @@ AMPLE_DUTY, AMPLE_GAP = 0.5, 0.2    # heat on half the time or less, room warm
 def outdoor_observation(hass, entry, now):
     """Current outdoor temperature in C, or None. Never a forecast or a default."""
     wanted = entry.options.get('outdoor_entity')
-    if wanted:
-        state = hass.states.get(wanted)
-    else:
-        states = hass.states.async_all('weather')
-        state = states[0] if len(states) == 1 else None
+    state = outdoor.pick_source(wanted, hass.states.get, [] if wanted else hass.states.async_all('weather'))
     if state is None or state.state in ('unknown', 'unavailable'):
         return None
     # Weather entities refresh regularly; many sensors (template, MQTT, Zigbee)

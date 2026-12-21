@@ -95,6 +95,13 @@ class SecurityTests(unittest.IsolatedAsyncioTestCase):
         # Demo runtime: no template, no versions.
         demo=EntryRuntime(backend,'simulation')
         self.assertEqual(demo.device_versions(),(None,None,None))
+        # Set up without a file: only the version the thermostat reported, never the
+        # placeholders sent in config (stored by older releases in 'versions').
+        fresh=SimpleNamespace(template={'learn_node':True,'versions':{'receiver':'3.4.0','node':'3.4.0','hardware':'KKU1_230V'}},
+                              state=SimpleNamespace(node={'macAddress':'24:6f:28:aa:bb:cc','serialNo':'SN','version':'3.5.1'}))
+        self.assertEqual(EntryRuntime(backend,'device',auto=fresh).device_versions(),(None,'3.5.1',None))
+        fresh.state.node=None
+        self.assertEqual(EntryRuntime(backend,'device',auto=fresh).device_versions(),(None,None,None))
 
     def test_random_wire_parsers_fail_bounded(self):
         rng=random.Random(71031)
