@@ -2,6 +2,12 @@
 
 0.13.6 ve 0.13.13 sürümleri yayımlanmadı.
 
+## 1.0.2
+
+- README'ler, kurulum rehberi, sürüm notları ve görünen paket doğrulama adları Marketplace terimleriyle güncellendi.
+- Tasarruf tahmininin başlangıç koşulu belgelerde kodla eşleştirildi: en az 12 saat dış sıcaklık kaydı; 72 saatten azında ön tahmin.
+- Dış sıcaklık kaynağının menü yolu, kurulumda yeniden başlatma açıklaması, port çakışması açıklaması ve güncelleme bilgileri düzeltildi. Termostat kontrol davranışı değişmedi.
+
 ## 1.0.1
 
 - **Isıtma ve saat varlıkları güncel kalır**: yalnız ısıtma talebi, cihazın saat kaynağı veya saat farkı değiştiğinde de Home Assistant varlıklarına bildirim yapılır; başka bir sıcaklık ölçümünü beklemez.
@@ -9,7 +15,7 @@
 - **CSV seçili döneme aittir**: dönem veya cihaz değiştiğinde önceki istatistik yeni dönem gibi gösterilmez. Yeni kayıtlar okunurken dışa aktarma kapalıdır; sorgu başarısızsa eski dönem indirilemez.
 - HA Core testleri minimum desteklenen `2026.12.0` ve gereksinim dosyasında sabitlenen sürüm için ayrı çalışır. Pip test bağımlılıkları haftalık Dependabot denetimine alındı; hata şablonundaki sürüm ve Marketplace bilgileri güncellendi.
 
-- **Kurulum Marketplace'ten**: Home Assistant 2026.11'den beri HACS'in yerini yerleşik Marketplace aldı. README ve kurulum rehberi **Ayarlar → Marketplace** üzerinden eklemeyi ve **Ayarlar → Güncellemeler** üzerinden güncellemeyi anlatır. HACS'ten kurulmuş Cosa Local'i Home Assistant kendisi taşır.
+- **Kurulum Marketplace'ten**: README ve kurulum rehberi **Ayarlar → Marketplace** üzerinden eklemeyi ve **Ayarlar → Güncellemeler** üzerinden güncellemeyi anlatır.
 - **Dış sıcaklık kaynağı her yerde aynı**: seçili bir kaynak yoksa cihazın hava durumu yanıtı da petek suyu önerisi gibi yalnız tek bir hava durumu varlığı olduğunda onu kullanır. Birden çok hava durumu varlığı varsa ve kaynak seçilmemişse cihaza dış sıcaklık gönderilmez; **Yapılandır → Dış sıcaklık kaynağı** altında birini seçin.
 - **Dinleyici durursa haber verilir**: yerel MQTT sunucusu beklenmeyen bir ağ hatasıyla durursa entegrasyon kendini bir kez yeniden yükler. Kısa sürede yine durursa Onarımlar'da bildirim çıkar.
 - **Dosyasız kurulumda sürüm bilgisi**: Home Assistant'ın cihaz bilgisi ve tanılama dökümü artık uydurulmuş `3.4.0` göstermez; termostatın yazılım sürümü cihazın kendi bildiriminden öğrenilir. Alıcının sürümü ve donanımı bu kurulumda bilinmediği için boş kalır.
@@ -91,7 +97,7 @@
 - Kayıt yüklenemediğinde artık her durumda aynı İngilizce ileti görünmez: 8883 portu doluysa, kayıtlı HA adresi bu makinede değilse ya da başka bir neden varsa Türkçe/İngilizce ayrı bir açıklama gösterilir ve Home Assistant yeniden dener. Kaydın özel cihaz deposu bozuk ya da okunamıyorsa kayıt "hata" durumunda kalır ve boşuna yeniden denenmez.
 - **Cihazı Home Assistant'a yönlendir** adımında Wi-Fi kurulumuna birden fazla cihaz yanıt verirse artık yalnız "Kurulum başarısız." yazmaz: hiçbir cihaza güvenilmediği, hiçbir şey gönderilmediği ve yalnız Cosa'yı kurulum moduna alıp (ya da IP adresini girip) tekrar denemeniz gerektiği yazılır.
 - Panelde birden fazla kayıt varken seçici artık iki aynı "Yerel cihaz" satırı göstermez: her kayıt Home Assistant'taki adıyla görünür (ad **Ayarlar → Cihazlar ve hizmetler**'den değiştirilebilir); adlar aynıysa sonuna sıra numarası eklenir. Numaralandırma, “Salon (1)” gibi mevcut adları atlar.
-- Gereken en düşük Home Assistant sürümü **2026.12.0** oldu (HACS ve README). Önceden 2025.1 yazıyordu, ancak bu sürüm hiç denenmemişti. Home Assistant testleri artık 2026.12.2 üzerinde çalışıyor (önceden 2026.10.4); doğrulama şemaları Home Assistant'ın kendi kullandığı probatio ile kuruluyor.
+- Gereken en düşük Home Assistant sürümü **2026.12.0** oldu (Marketplace paket bilgisi ve README). Önceden 2025.1 yazıyordu, ancak bu sürüm hiç denenmemişti. Home Assistant testleri artık 2026.12.2 üzerinde çalışıyor (önceden 2026.10.4); doğrulama şemaları Home Assistant'ın kendi kullandığı probatio ile kuruluyor.
 - Bir Cosa Local varlığının kimliği (entity ID) **Ayarlar → Varlıklar**'dan değiştirildiğinde varlık artık kaldırılıp yeniden eklenmez, yeni kimliğe yerinde geçer (Home Assistant 2026.12'nin yeni yöntemi; eski yol 2027.11'de kalkıyor).
 - GitHub Actions sürümleri için haftalık, tek pull request'te toplanan Dependabot güncellemeleri eklendi (yeni sürüm en az 5 gün beklenir).
 
@@ -140,7 +146,7 @@
 - **Yeniden yapılandır** adres değişmediyse TLS sertifikasını yeniden üretmez; adres denetlenemezse kabul etmek yerine hata gösterir.
 - Tanılama dosyasına sürüm ve donanım/yazılım sürümü eklendi; kimlik, IP ya da seri numarası eklenmedi.
 - Kaldırmada istatistikler önce kaydedilir. Panelde beklenmeyen bir girdi artık bilinmeyen hata yerine anlaşılır bir hata döner.
-- Testler ve GitHub üzerinde otomatik denetimler (birim testleri, HA testleri, hassfest, HACS) eklendi.
+- Testler ve GitHub üzerinde otomatik denetimler (birim testleri, HA testleri, Hassfest, Marketplace paket doğrulaması) eklendi.
 
 ## 0.13.14
 

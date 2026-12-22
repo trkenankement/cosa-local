@@ -59,11 +59,10 @@ Home Assistant kombiyi doğrudan sürmez. Hedefi ve modu cihaza bildirir, ısıt
 ## Kurulum
 
 1. **Ayarlar → Marketplace** sayfasında sağ üstteki bağlantıdan ekleme düğmesini (İngilizce arayüzde *Add from link*) seçin ve `https://github.com/trkenankement/cosa-local` adresini girin. Tür sorulursa "Entegrasyon"u seçin. Marketplace bunun için GitHub bağlantısı ister.
-2. **Cosa Local**'i yükleyin ve Home Assistant'ı yeniden başlatın.
-
+2. **Cosa Local**'i yükleyin ve Marketplace yeniden başlatma isterse bu adımı tamamlayın.
 3. **Ayarlar → Cihazlar ve hizmetler → Entegrasyon ekle → Cosa Local** yolunu izleyin ve **Yeni ya da sıfırlanmış Cosa kur (dosya gerekmez)** seçeneğini seçin. Önce cihazsız denemek isterseniz **Önce simülasyonla dene (cihaz gerekmez)** seçeneğini kullanın ([simülasyon](docs/kurulum.md#cihazsız-denemek-simülasyon)).
 
-Home Assistant 2026.11'den beri HACS'in yerini yerleşik [Marketplace](https://www.home-assistant.io/integrations/marketplace/) aldı. Cosa Local'i daha önce HACS'ten kurduysanız bir şey yapmanız gerekmez: Home Assistant güncellenince kurulum Marketplace'e taşınır ve güncellemeler gelmeye devam eder.
+Kurulum ve güncellemeler Home Assistant'ın yerleşik [Marketplace](https://www.home-assistant.io/integrations/marketplace/) bölümünden yönetilir. Yeni sürümler **Ayarlar → Güncellemeler** altında görünür.
 
 Cihazı Home Assistant'a yönlendirme adımları [kurulum rehberinde](docs/kurulum.md).
 
@@ -100,7 +99,7 @@ Cosa kontrol ünitesi röleyle bağlıysa su sıcaklığını değiştiremez. O 
 | İstatistik kayıt aralığı | 15, 30, 60, 120 dakika | 15 dakika |
 | Geçmiş | 7, 30, 90, 180, 367 gün | 367 gün |
 
-Kayıt aralığı uzadıkça elektrik kesintisinde kaybolabilecek son ölçümlerin süresi artar. Normal kapanışta bekleyen kayıtlar tamamlanır. Saklama süresini kısaltmadan önce gerekirse CSV indirin. Dış sıcaklık kaydını kapatırsanız yeni ölçümler istatistiklere ve petek suyu geçmiş dosyasına eklenmez. Anlık öneriler bellekte çalışmayı sürdürür. Kaydı yeniden açtığınızda kapalı dönemdeki dış ölçümler kayıtlı ortalamalara veya geçmişe eklenmez. Eski istatistikler saklama süresi dolana veya siz silene kadar kalır. Tasarruf tahmini için en az 24 saatlik dış sıcaklık kaydı gerekir.
+Kayıt aralığı uzadıkça elektrik kesintisinde kaybolabilecek son ölçümlerin süresi artar. Normal kapanışta bekleyen kayıtlar tamamlanır. Saklama süresini kısaltmadan önce gerekirse CSV indirin. Dış sıcaklık kaydını kapatırsanız yeni ölçümler istatistiklere ve petek suyu geçmiş dosyasına eklenmez. Anlık öneriler bellekte çalışmayı sürdürür. Kaydı yeniden açtığınızda kapalı dönemdeki dış ölçümler kayıtlı ortalamalara veya geçmişe eklenmez. Eski istatistikler saklama süresi dolana veya siz silene kadar kalır. Tasarruf tahmini için en az 12 saatlik dış sıcaklık kaydı gerekir; 72 saatten az kayıt varsa sonuç ön tahmin olarak gösterilir.
 
 **İstatistik → Geçmişi yönet** bölümünden seçili dönemi CSV olarak indirebilir veya onay vererek bu cihazın tüm istatistiklerini silebilirsiniz. Silme işlemi petek suyu öğrenme ayarlarını değiştirmez. Özel tarih aralığı iki uç dahil en fazla 367 gündür. Dönemler Home Assistant saat dilimine göre belirlenir. Önceki gün ve önceki ay rakamları tamamlanmış dönemi kapsar.
 

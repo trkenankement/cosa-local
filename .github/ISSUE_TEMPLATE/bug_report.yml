@@ -34,7 +34,7 @@ body:
     attributes:
       label: Cosa Local sürümü
       description: Marketplace'te ya da entegrasyon sayfasında görünür.
-      placeholder: "Örn. 1.0.1"
+      placeholder: "Örn. 1.0.2"
     validations:
       required: true
   - type: dropdown
