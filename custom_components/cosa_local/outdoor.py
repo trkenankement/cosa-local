@@ -42,6 +42,8 @@ def read_state(domain: str, state: str, attrs: Mapping[str, Any], *,
     sensor is rejected). ``ha_unit`` is Home Assistant's unit system, used by
     a weather entity that names no unit.
     """
+    if state in ('unknown', 'unavailable'):
+        return None
     if domain == 'weather':
         raw, unit = attrs.get('temperature'), attrs.get('temperature_unit') or ha_unit
     else:

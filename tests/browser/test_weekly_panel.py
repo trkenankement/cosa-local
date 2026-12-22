@@ -458,6 +458,38 @@ class DashboardTests(unittest.TestCase):
         self.page.locator('#stats-clear').click()
         self.assertFalse(self.page.evaluate('requests.some(r=>r.type.endsWith("/clear"))'))
 
+    def test_csv_waits_for_the_selected_period_and_handles_failure(self):
+        self.page.evaluate("""() => {
+            window.stats={available:true,heat:60,series:[{label:'old-period',seconds:60,valid:60,room:20,target:21}]};
+            const original=fakeHass.callWS;
+            fakeHass.callWS=msg=>{
+                if(msg.type!=='cosa_local/statistics'||msg.days!==30)return original(msg);
+                return new Promise((resolve,reject)=>{
+                    window.finishRange=()=>resolve({available:true,heat:120,
+                        series:[{label:'new-period',seconds:120,valid:120,room:21,target:22}]});
+                    window.failRange=()=>reject(Error('offline'));
+                });
+            };
+        }""")
+        self.tab('İstatistik')
+        self.page.get_by_text('Geçmişi yönet', exact=True).click()
+        expect(self.page.locator('#stats-csv')).to_be_enabled()
+        self.page.locator('#stats-30').click()
+        expect(self.page.locator('#stats-csv')).to_have_count(0)
+        self.page.evaluate('finishRange()')
+        expect(self.page.locator('#stats-csv')).to_be_enabled()
+        with self.page.expect_download() as download:
+            self.page.locator('#stats-csv').click()
+        self.assertEqual(download.value.suggested_filename, 'cosa-30.csv')
+        content=download.value.path().read_text()
+        self.assertIn('new-period,120,120,21,22',content)
+        self.assertNotIn('old-period',content)
+        self.page.locator('#stats-refresh').click()
+        expect(self.page.locator('#stats-csv')).to_be_disabled()
+        self.page.evaluate('failRange()')
+        expect(self.page.locator('#stats-csv')).to_have_count(0)
+        expect(self.page.locator('#stats-retry')).to_be_visible()
+
     def test_statistics_no_fake_history(self):
         self.tab('İstatistik')
         expect(self.page.get_by_text('Simülasyon geçmişi gerçek istatistik değildir.')).to_be_visible()

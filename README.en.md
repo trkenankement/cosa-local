@@ -33,9 +33,10 @@ The boiler control unit normally connects to `kiwi-iot.cosa.com.tr`. Cosa Local 
 1. Go to **Settings → Marketplace**, select **Add from link** in the upper-right corner and enter `https://github.com/trkenankement/cosa-local`. If asked for the type, choose *Integration*. The Marketplace asks you to connect GitHub for this.
 2. Install **Cosa Local** and restart Home Assistant.
 
-Since Home Assistant 2026.11 the built-in [Marketplace](https://www.home-assistant.io/integrations/marketplace/) replaces HACS. If you installed Cosa Local from HACS before, nothing is needed: Home Assistant moves it to the Marketplace when it updates, and updates keep coming.
 3. **Settings → Devices & services → Add integration → Cosa Local → Set up a new or reset Cosa (no file needed)**. Confirm the Home Assistant IP and optionally the Cosa IP. Pick the outdoor temperature source here or later under **Configure → Outdoor temperature source**.
 4. Point the device at Home Assistant: **Configure → Point the device to Home Assistant (Wi-Fi setup)**, following the [setup guide](docs/kurulum.md) (Turkish).
+
+Since Home Assistant 2026.11 the built-in [Marketplace](https://www.home-assistant.io/integrations/marketplace/) replaces HACS. If you installed Cosa Local from HACS before, nothing is needed: Home Assistant moves it to the Marketplace when it updates, and updates keep coming.
 
 Home Assistant generates the device identity itself and learns the thermostat's MAC and serial number from the device on first connect; your location is not needed. An existing startup file still works, but is optional and private (it holds your device identity).
 
@@ -67,3 +68,5 @@ python3 -m pytest -q tests --ignore=tests/ha --ignore=tests/browser
 ```
 
 Home Assistant Core tests need Python 3.14.2 or newer; see [README.md](README.md#geliştirme). Tests use Linux/macOS features; on Windows use WSL. Tests never connect to a real device or the cloud.
+
+CI tests both the minimum supported Home Assistant `2026.12.0` and the current version pinned in `requirements_test_ha.txt`. Physical-device validation is tracked separately in the [validation record](docs/dogrulama.md).

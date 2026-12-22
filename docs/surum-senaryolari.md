@@ -28,6 +28,9 @@ Her sürümde önce beklenen davranışı belirleyin. Bir değişiklik birden fa
 | G3 | Saat 8 veya 400 gün ileri, 5 dakikadan uzun bekleme | Tarih doğrulanana veya saat düzelene dek yeni örnekler bellekte tutulur. |
 | G4 | Komut beklerken denetim kapanması, cihaz değişimi veya PID güncellemesi | Geçersiz komut cihaza gönderilmez. |
 | G5 | Son manuel seçimin ardından zamanlayıcı çalışmadan kapanış | Geçerli profil kaydedilir veya program moduna dönüldüyse temizlenir. |
+| G6 | Başka ölçüm değişmeden ısıtma açılması/kapanması, saat kaynağı veya farkının değişmesi | HA varlıkları yeni durumu alır. Aynı veri tekrarında gereksiz bildirim yoktur. |
+| G7 | Hava durumu `unknown` veya `unavailable`, attributes içinde önceki sıcaklık | Önceki değer cihaz yanıtına veya öneriye güncel veri olarak girmez. |
+| G8 | CSV öncesi dönem/cihaz değişimi, geciken yanıt, yenileme ve sorgu hatası | Yalnız seçili sorgunun sonucu indirilir. Okuma sürerken indirme kapalıdır; başarısız okumada eski dönem indirilemez. |
 
 ## Yayın kapsamı
 

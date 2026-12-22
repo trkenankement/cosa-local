@@ -50,6 +50,19 @@ class OutdoorReaderTests(unittest.TestCase):
         self.assertIsNone(sensor('-50.1'))
         self.assertIsNone(sensor('1000'))
 
+    def test_unavailable_weather_never_reuses_retained_attributes(self):
+        from types import SimpleNamespace
+        from custom_components.cosa_local import outdoor_temperature
+        for state in ('unknown', 'unavailable'):
+            with self.subTest(state=state):
+                attrs = {'temperature': 7, 'temperature_unit': CELSIUS}
+                self.assertIsNone(read_state('weather', state, attrs, default_unit=None, ha_unit=CELSIUS))
+                weather_state = SimpleNamespace(domain='weather', state=state, attributes=attrs)
+                hass = SimpleNamespace(states=SimpleNamespace(get=lambda _: weather_state),
+                                       config=SimpleNamespace(units=SimpleNamespace(temperature_unit=CELSIUS)))
+                entry = SimpleNamespace(options={'outdoor_entity': 'weather.outdoor'})
+                self.assertIsNone(outdoor_temperature(hass, entry))
+
     def test_pick_source(self):
         states = {'sensor.out': 'S'}
         get = states.get

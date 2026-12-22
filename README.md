@@ -61,8 +61,9 @@ Home Assistant kombiyi doğrudan sürmez. Hedefi ve modu cihaza bildirir, ısıt
 1. **Ayarlar → Marketplace** sayfasında sağ üstteki bağlantıdan ekleme düğmesini (İngilizce arayüzde *Add from link*) seçin ve `https://github.com/trkenankement/cosa-local` adresini girin. Tür sorulursa "Entegrasyon"u seçin. Marketplace bunun için GitHub bağlantısı ister.
 2. **Cosa Local**'i yükleyin ve Home Assistant'ı yeniden başlatın.
 
-Home Assistant 2026.11'den beri HACS'in yerini yerleşik [Marketplace](https://www.home-assistant.io/integrations/marketplace/) aldı. Cosa Local'i daha önce HACS'ten kurduysanız bir şey yapmanız gerekmez: Home Assistant güncellenince kurulum Marketplace'e taşınır ve güncellemeler gelmeye devam eder.
 3. **Ayarlar → Cihazlar ve hizmetler → Entegrasyon ekle → Cosa Local** yolunu izleyin ve **Yeni ya da sıfırlanmış Cosa kur (dosya gerekmez)** seçeneğini seçin. Önce cihazsız denemek isterseniz **Önce simülasyonla dene (cihaz gerekmez)** seçeneğini kullanın ([simülasyon](docs/kurulum.md#cihazsız-denemek-simülasyon)).
+
+Home Assistant 2026.11'den beri HACS'in yerini yerleşik [Marketplace](https://www.home-assistant.io/integrations/marketplace/) aldı. Cosa Local'i daha önce HACS'ten kurduysanız bir şey yapmanız gerekmez: Home Assistant güncellenince kurulum Marketplace'e taşınır ve güncellemeler gelmeye devam eder.
 
 Cihazı Home Assistant'a yönlendirme adımları [kurulum rehberinde](docs/kurulum.md).
 
@@ -155,6 +156,8 @@ python3 tests/browser/test_weekly_panel.py
 ```
 
 Testler gerçek cihaza ya da buluta bağlanmaz.
+
+CI, Home Assistant Core testlerini minimum desteklenen `2026.12.0` ve `requirements_test_ha.txt` dosyasında sabitlenen güncel sürüm için ayrı çalıştırır. Fiziksel doğrulama gerektiren senaryolar [doğrulama kaydında](docs/dogrulama.md) ayrıca tutulur.
 
 ## Sürüm yayımlama
 

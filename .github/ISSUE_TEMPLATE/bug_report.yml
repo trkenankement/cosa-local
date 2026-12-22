@@ -26,15 +26,15 @@ body:
     attributes:
       label: Home Assistant sürümü
       description: "Ayarlar → Hakkında"
-      placeholder: "Örn. 2025.12.1"
+      placeholder: "Örn. 2026.12.2"
     validations:
       required: true
   - type: input
     id: integration_version
     attributes:
       label: Cosa Local sürümü
-      description: HACS'te ya da entegrasyon sayfasında görünür.
-      placeholder: "Örn. 0.13.14"
+      description: Marketplace'te ya da entegrasyon sayfasında görünür.
+      placeholder: "Örn. 1.0.1"
     validations:
       required: true
   - type: dropdown

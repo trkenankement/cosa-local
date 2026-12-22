@@ -2,7 +2,12 @@
 
 0.13.6 ve 0.13.13 sürümleri yayımlanmadı.
 
-## Yayımlanmamış
+## 1.0.1
+
+- **Isıtma ve saat varlıkları güncel kalır**: yalnız ısıtma talebi, cihazın saat kaynağı veya saat farkı değiştiğinde de Home Assistant varlıklarına bildirim yapılır; başka bir sıcaklık ölçümünü beklemez.
+- **Kullanılamayan dış sıcaklık gönderilmez**: `unknown` ve `unavailable` hava durumu varlıklarındaki eski sıcaklık alanları, cihaz yanıtında da öneri hesabında da yok sayılır.
+- **CSV seçili döneme aittir**: dönem veya cihaz değiştiğinde önceki istatistik yeni dönem gibi gösterilmez. Yeni kayıtlar okunurken dışa aktarma kapalıdır; sorgu başarısızsa eski dönem indirilemez.
+- HA Core testleri minimum desteklenen `2026.12.0` ve gereksinim dosyasında sabitlenen sürüm için ayrı çalışır. Pip test bağımlılıkları haftalık Dependabot denetimine alındı; hata şablonundaki sürüm ve Marketplace bilgileri güncellendi.
 
 - **Kurulum Marketplace'ten**: Home Assistant 2026.11'den beri HACS'in yerini yerleşik Marketplace aldı. README ve kurulum rehberi **Ayarlar → Marketplace** üzerinden eklemeyi ve **Ayarlar → Güncellemeler** üzerinden güncellemeyi anlatır. HACS'ten kurulmuş Cosa Local'i Home Assistant kendisi taşır.
 - **Dış sıcaklık kaynağı her yerde aynı**: seçili bir kaynak yoksa cihazın hava durumu yanıtı da petek suyu önerisi gibi yalnız tek bir hava durumu varlığı olduğunda onu kullanır. Birden çok hava durumu varlığı varsa ve kaynak seçilmemişse cihaza dış sıcaklık gönderilmez; **Yapılandır → Dış sıcaklık kaynağı** altında birini seçin.

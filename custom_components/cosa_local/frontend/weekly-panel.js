@@ -690,6 +690,8 @@ class CosaLocalPanel extends HTMLElement {
     save.addEventListener('click',()=>{const next=this._pidDraft;if(!next)return;this._pidOpen=false;
       void this.control('pid_window',{low:next.low,high:next.high},tr?`Isıtma aralığı kaydedildi: −${num(next.low)} / +${num(next.high)} °C`:`Heating band saved: −${num(next.low)} / +${num(next.high)} °C`);});
     actions.append(cancel,save);editor.append(actions);out.push(editor);return out;}
+  statisticsKey(){return JSON.stringify([this._entry,this._statsDays,this._tolerance,
+    this._statsDays==='custom'?this._range.start:null,this._statsDays==='custom'?this._range.end:null]);}
   async readStats(){
     if(!this.admin||!this._entry||this._tab!=='statistics')return;
     const epoch=this._epoch,entry=this._entry,days=this._statsDays,tolerance=this._tolerance,range=this._range;
@@ -697,14 +699,15 @@ class CosaLocalPanel extends HTMLElement {
     if(previous&&previous.epoch===epoch&&previous.entry===entry&&previous.days===days&&
        previous.tolerance===tolerance&&previous.range===range)return;
     // An earlier device or date range may still be waiting for a WebSocket response.
-    const request={epoch,entry,days,tolerance,range};
+    const key=this.statisticsKey(),request={epoch,entry,days,tolerance,range};
     this._statsRequest=request;
-    const current=()=>this._statsRequest===request&&this.valid(epoch)&&entry===this._entry;
+    this.render();
+    const current=()=>this._statsRequest===request&&this.valid(epoch)&&key===this.statisticsKey();
     try{
       const r=await this.readWS({type:'cosa_local/statistics',entry_id:entry,days,tolerance,...(days==='custom'?range:{})});
-      if(current()){this._stats=r;this._statsAt=Date.now();}
+      if(current()){this._stats=r;this._statsKey=key;this._statsAt=Date.now();}
     }catch(_){
-      if(current()){this._stats={available:false};this._statsAt=Date.now();}
+      if(current()){this._stats={available:false};this._statsKey=key;this._statsAt=Date.now();}
     }finally{
       if(this._statsRequest===request){
         this._statsRequest=null;
@@ -713,7 +716,7 @@ class CosaLocalPanel extends HTMLElement {
     }
   }
   renderStats(main,make){
-    const tr=this.tr,r=this._stats,choose=make('div',null,'draftChips');for(const [days,label] of [[1,tr?'Bugün':'Today'],['yesterday',tr?'Dün':'Yesterday'],[7,tr?'7 gün':'7 days'],['month',tr?'Bu ay':'This month'],['previous',tr?'Geçen ay':'Last month'],[30,tr?'30 gün':'30 days'],[365,tr?'365 gün':'365 days']]){
+    const tr=this.tr,r=this._statsKey===this.statisticsKey()?this._stats:null,choose=make('div',null,'draftChips');for(const [days,label] of [[1,tr?'Bugün':'Today'],['yesterday',tr?'Dün':'Yesterday'],[7,tr?'7 gün':'7 days'],['month',tr?'Bu ay':'This month'],['previous',tr?'Geçen ay':'Last month'],[30,tr?'30 gün':'30 days'],[365,tr?'365 gün':'365 days']]){
       const b=make('button',label);b.id='stats-'+days;b.setAttribute('aria-pressed',String(this._statsDays===days));b.addEventListener('click',()=>{this._statsDays=days;this._statsAt=0;this.render();void this.readStats();});choose.append(b);}
     const refresh=make('button',null,'refresh statsRefresh');refresh.id='stats-refresh';refresh.append(glyph('refresh'));refresh.setAttribute('aria-label',tr?'İstatistikleri yenile':'Refresh statistics');refresh.title=tr?'Yenile':'Refresh';refresh.disabled=Boolean(this._statsRequest);refresh.addEventListener('click',()=>void this.readStats());choose.append(refresh);main.append(choose);
     const dates=this.compact(make,tr?'Özel tarih aralığı':'Custom date range','_datesOpen');
@@ -776,8 +779,9 @@ class CosaLocalPanel extends HTMLElement {
     main.append(make('p',tr?'Süre, termostatın ısı talebini gösterir. Brülör süresi ve gaz tüketimi ayrıca ölçülmelidir.':'Duration measures thermostat demand. Burner time and gas use require separate measurements.','small'));
     const storage=this.compact(make,tr?'Geçmişi yönet':'Manage history','_storageOpen');
     if(Number.isFinite(r.size_bytes))storage.append(make('p',(tr?'İstatistik dosyası · ':'Statistics file · ')+String(this.format(r.size_bytes/1024,'',1)).trim()+' KiB','small'));
-    const download=make('button',tr?'CSV indir':'Download CSV');download.id='stats-csv';download.disabled=!series.length;
+    const download=make('button',tr?'CSV indir':'Download CSV');download.id='stats-csv';download.disabled=!series.length||Boolean(this._statsRequest);
     download.addEventListener('click',()=>{
+      if(this._statsRequest||this._stats!==r||this._statsKey!==this.statisticsKey())return;
       const rows=[['period','demand_seconds','observed_seconds','room_c','target_c'],...series.map(x=>[x.label,x.seconds,x.valid,x.room,x.target])];
       const url=URL.createObjectURL(new Blob([rows.map(row=>row.join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
       const a=document.createElement('a');a.href=url;a.download='cosa-'+this._statsDays+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);

@@ -251,6 +251,7 @@ class EntryRuntime:
         if expire is not None:
             expire()
         data = (self.snapshot(), tuple(sorted(self.controller.live.sensors.items())), tuple(self.diagnostics().items()),
+                self.controller.live.health.get('combiState'), self.device_clock(),
                 tuple((getattr(self, 'flow_report', None) or {}).items()))
         if data != self._last:
             self._last = data
