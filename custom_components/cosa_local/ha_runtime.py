@@ -304,18 +304,24 @@ class EntryRuntime:
             remove_flow()
             self.remove_flow_tick = None
         try:
-            await self.backend.close()
-            if self.services is not None:
-                await self.services.close()
-            if self._pair_task is not None and not self._pair_task.done():
-                await asyncio.wait({self._pair_task}, timeout=5)  # do not lose a pairing
-            if self.device_store is not None and self.auto is not None:
-                if self._save_task and not self._save_task.done():
-                    self._save_task.cancel()
+            try:
+                await self.backend.close()
+            finally:
+                # MQTT, local helpers and persistence own separate resources.
+                # A failure (or cancellation) in one must not skip the others.
                 try:
-                    await self.executor(self.device_store.save_state, self.auto.state.to_json())
-                except (OSError, ValueError):
-                    pass
+                    if self.services is not None:
+                        await self.services.close()
+                finally:
+                    if self._pair_task is not None and not self._pair_task.done():
+                        await asyncio.wait({self._pair_task}, timeout=5)  # do not lose a pairing
+                    if self.device_store is not None and self.auto is not None:
+                        if self._save_task and not self._save_task.done():
+                            self._save_task.cancel()
+                        try:
+                            await self.executor(self.device_store.save_state, self.auto.state.to_json())
+                        except (OSError, ValueError):
+                            pass
         finally:
             self._listeners.clear()
 

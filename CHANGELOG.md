@@ -2,6 +2,11 @@
 
 0.13.6 ve 0.13.13 sürümleri yayımlanmadı.
 
+## 1.0.3
+
+- Entegrasyon kapanırken MQTT bağlantısı hata verse veya iptal edilse de yerel DNS/saat servisleri kapatılır ve son cihaz durumu kaydedilir. Yerel servis kapanışındaki hata da son kaydı engellemez.
+- Bu üç hata yolu için regresyon testleri eklendi.
+
 ## 1.0.2
 
 - README'ler, kurulum rehberi, sürüm notları ve görünen paket doğrulama adları Marketplace terimleriyle güncellendi.
