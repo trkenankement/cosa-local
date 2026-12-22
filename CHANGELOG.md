@@ -6,7 +6,7 @@
 
 - README'ler, kurulum rehberi, sürüm notları ve görünen paket doğrulama adları Marketplace terimleriyle güncellendi.
 - Tasarruf tahmininin başlangıç koşulu belgelerde kodla eşleştirildi: en az 12 saat dış sıcaklık kaydı; 72 saatten azında ön tahmin.
-- Dış sıcaklık kaynağının menü yolu, kurulumda yeniden başlatma açıklaması ve güncelleme bilgileri düzeltildi. Termostat kontrol davranışı değişmedi.
+- Dış sıcaklık kaynağının menü yolu, kurulumda yeniden başlatma açıklaması, port çakışması açıklaması ve güncelleme bilgileri düzeltildi. Termostat kontrol davranışı değişmedi.
 
 ## 1.0.1
 
