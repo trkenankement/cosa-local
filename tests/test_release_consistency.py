@@ -60,14 +60,14 @@ class ReleaseTests(unittest.TestCase):
         self.assertTrue(headings, 'CHANGELOG.md has no "## <version>" entry')
         self.assertEqual(headings[0], version)
 
-    def test_hacs_and_manifest_basics(self):
+    def test_marketplace_and_manifest_basics(self):
         manifest = json.loads((COMPONENT / 'manifest.json').read_text('utf-8'))
         self.assertEqual(manifest['domain'], 'cosa_local')
         self.assertRegex(manifest['version'], r'^\d+\.\d+\.\d+$')
-        hacs = json.loads((ROOT / 'hacs.json').read_text('utf-8'))
-        self.assertRegex(hacs['homeassistant'], r'^\d{4}\.\d+\.\d+$')
+        marketplace = json.loads((ROOT / 'hacs.json').read_text('utf-8'))
+        self.assertRegex(marketplace['homeassistant'], r'^\d{4}\.\d+\.\d+$')
 
-    def test_readme_minimum_matches_hacs(self):
+    def test_readme_minimum_matches_marketplace(self):
         # The stated minimum is the oldest Home Assistant the HA test suite was run on.
         minimum = json.loads((ROOT / 'hacs.json').read_text('utf-8'))['homeassistant']
         major_minor = '.'.join(minimum.split('.')[:2])

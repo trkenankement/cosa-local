@@ -31,12 +31,11 @@ The boiler control unit normally connects to `kiwi-iot.cosa.com.tr`. Cosa Local 
 ## Install
 
 1. Go to **Settings → Marketplace**, select **Add from link** in the upper-right corner and enter `https://github.com/trkenankement/cosa-local`. If asked for the type, choose *Integration*. The Marketplace asks you to connect GitHub for this.
-2. Install **Cosa Local** and restart Home Assistant.
-
+2. Install **Cosa Local** and complete a restart if the Marketplace asks for one.
 3. **Settings → Devices & services → Add integration → Cosa Local → Set up a new or reset Cosa (no file needed)**. Confirm the Home Assistant IP and optionally the Cosa IP. Pick the outdoor temperature source here or later under **Configure → Outdoor temperature source**.
 4. Point the device at Home Assistant: **Configure → Point the device to Home Assistant (Wi-Fi setup)**, following the [setup guide](docs/kurulum.md) (Turkish).
 
-Since Home Assistant 2026.11 the built-in [Marketplace](https://www.home-assistant.io/integrations/marketplace/) replaces HACS. If you installed Cosa Local from HACS before, nothing is needed: Home Assistant moves it to the Marketplace when it updates, and updates keep coming.
+Installations and updates are managed through Home Assistant's built-in [Marketplace](https://www.home-assistant.io/integrations/marketplace/). New versions appear under **Settings → Updates**.
 
 Home Assistant generates the device identity itself and learns the thermostat's MAC and serial number from the device on first connect; your location is not needed. An existing startup file still works, but is optional and private (it holds your device identity).
 

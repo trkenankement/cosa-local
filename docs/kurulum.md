@@ -79,7 +79,7 @@ python3 tools/cosa_native_setup.py --ssid AGINIZ --bssid aa:bb:cc:dd:ee:ff \
 
 ## Güncelleme
 
-Yeni sürüm **Ayarlar → Güncellemeler** altında görünür (Marketplace özel depoları iki günde bir denetler). Güncellemeyi yükleyip Home Assistant'ı yeniden başlatın. Entegrasyon girişini silmeyin: eşleştirme, sertifika ve ayarlar o girişe bağlıdır. Panelin adresi sürümle değiştiği için güncellemeden sonra tarayıcı önbelleğini temizlemek genellikle gerekmez; mobil uygulamada eski görünüm kalırsa uygulamayı kapatıp açın.
+Yeni sürüm, Marketplace güncellemeyi denetledikten sonra **Ayarlar → Güncellemeler** altında görünür. Güncellemeyi yükleyip Home Assistant'ı yeniden başlatın. Entegrasyon girişini silmeyin: eşleştirme, sertifika ve ayarlar o girişe bağlıdır. Panelin adresi sürümle değiştiği için güncellemeden sonra tarayıcı önbelleğini temizlemek genellikle gerekmez; mobil uygulamada eski görünüm kalırsa uygulamayı kapatıp açın.
 
 ## Yedekleme ve geri yükleme
 
@@ -93,7 +93,7 @@ Eşleşme özeti ve TLS anahtarı `.storage/cosa_local/` altındadır ve HA yede
 | Cihaz bağlanmıyor | Tanılamada `paired`, `pairing_open` | Cihazın IP'si değiştiyse önce **Yapılandır → Yerel DNS / saat servisleri** içinde Cosa IP adresini güncelleyin, sonra **Cihazı Home Assistant'a yönlendir (Wi-Fi kurulumu)** adımını tekrarlayın. Ünite ve HA aynı ağda olmalı. |
 | Saat HA'dan gelmiyor | Tanılamada `clock_served`, `clock_error`, `dns_error` | `clock_error: true` ise 80 portu dolu; `clock_served: false` ise cihaz adı HA'ya çözmüyor (DNS kaydını denetleyin). |
 | Onarımlar'da "Cosa yerel servisi başlatılamadı" | Bildirimdeki port (DNS 53 / HTTP 80) | Portu başka bir program tutuyor (80'de çoğu zaman HA'nın kendi web arayüzü, 53'te AdGuard/Pi-hole). Portu boşaltın ya da **Yapılandır → Yerel DNS / saat servisleri** altında o servisi kapatın; yeniden yüklemede bildirim kalkar. MQTT bu sırada çalışır. |
-| Petek suyu sıcaklığı kartı görünmüyor | Dış sıcaklık varlığı | Tek bir hava durumu varlığı olmalı ya da **Yapılandır → Petek suyu sıcaklığı** altında **Dış sıcaklık kaynağı** seçilmeli. Veri 3 saatten (sensörde 12 saatten) eskiyse kart son hesabı "bayat" notuyla gösterir. |
+| Petek suyu sıcaklığı kartı görünmüyor | Dış sıcaklık varlığı | Tek bir hava durumu varlığı olmalı ya da **Yapılandır → Dış sıcaklık kaynağı** altında kaynak seçilmeli. Veri 3 saatten (sensörde 12 saatten) eskiyse kart son hesabı "bayat" notuyla gösterir. |
 | Günlükte "device login refused" | Başka bir cihaz ya da eski giriş | Yeniden eşleme penceresi biterse eski eşleşme otomatik geri gelir; gerekirse **Yapılandır → Cihaz girişini yeniden eşleştir** ile 10 dakikalık pencere açın. |
 | **Yazma incelemesi gerekli** sensörü açık, panelde "Son ayar doğrulanmadı" | **Bağlantı** sensörü, termostatın ekranı | Son ayar termostattan onay almadı; Cosa Local kendiliğinden tekrar denemez. Cihazdan yeni bir durum bildirimi ya da yeni bağlantı gelince kapanır; panelde **Cihazdan oku** ile yenileyin. Önce termostatın ekranında ayarın uygulanıp uygulanmadığına bakın. Uzun sürerse bağlantıyı ve termostatın pilini kontrol edin. |
 | Onarımlar'da "Cosa cihaz saati … sn kaymış" | **Cihaz saat farkı** sensörü | Cihaz saati HA saatinden 5 dakikadan fazla farklı; haftalık program yanlış saatte geçer. Termostatın saatini düzeltin ya da termostatı ve kontrol ünitesini yeniden başlatın. Fark düzelince bildirim kendiliğinden kalkar. Kalıcı çözüm için [saat seçeneklerine](tamamen-yerel.md#saat) bakın. |
