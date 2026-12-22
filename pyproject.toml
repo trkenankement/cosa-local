@@ -1,4 +1,4 @@
-# Tooling configuration only; the integration is installed by HACS / copied
+# Tooling configuration only; the integration is installed by Marketplace / copied
 # into custom_components, not built from this file.
 
 [tool.ruff]

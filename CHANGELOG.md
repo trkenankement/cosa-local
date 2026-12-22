@@ -2,10 +2,13 @@
 
 0.13.6 ve 0.13.13 sürümleri yayımlanmadı.
 
-## 1.0.3
+## 1.1.0
 
 - Entegrasyon kapanırken MQTT bağlantısı hata verse veya iptal edilse de yerel DNS/saat servisleri kapatılır ve son cihaz durumu kaydedilir. Yerel servis kapanışındaki hata da son kaydı engellemez.
-- Bu üç hata yolu için regresyon testleri eklendi.
+- Yavaş disk kaydı sırasında gelen yeni cihaz durumu bir sonraki yazmaya alınır. Kapanış, devam eden eski yazmayı bekleyip son durumu ardından kaydeder; eski kayıt son durumu ezmez.
+- Haftalık programda fareyle seçilen dilim klavye odağını alır; ok tuşları ve boşlukla seçime devam edilir.
+- Panelin yönetici gereksinimi ve isteğe bağlı bilgisayar Wi-Fi aracı için eşleştirme adımları rehberlerde tamamlandı. Geliştirme/test yönergeleri CI ile eşleştirildi.
+- Kapanış, kayıt yarışı ve fareden klavyeye geçiş için regresyon testleri eklendi. Mobil ve masaüstü panel kabul kontrolleri yenilendi.
 
 ## 1.0.2
 

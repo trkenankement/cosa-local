@@ -62,7 +62,7 @@ Depoda bu dosyayı üreten bir araç yoktur: Cosa hesabı termostatın kendi kim
 2. **Cosa Local → Yapılandır → Cihazı Home Assistant'a yönlendir (Wi-Fi kurulumu)** adımını açın.
 3. 2,4 GHz Wi-Fi adını, parolasını ve modemin 2,4 GHz BSSID'sini girin. Parola saklanmaz. ESPTouch parolayı şifrelemeden, yayın paketlerinin boylarıyla iletir; kurulum sırasında havayı dinleyen biri parolayı çözebilir. Kurulumu güvendiğiniz bir ortamda yapın, gerekirse sonra Wi-Fi parolasını değiştirin.
 
-Home Assistant kabloyla bağlıysa Wi-Fi bilgisi cihaza ulaşmayabilir. Bu durumda aynı Wi-Fi'daki bir bilgisayardan yardımcı aracı çalıştırın:
+Home Assistant kabloyla bağlıysa Wi-Fi bilgisi cihaza ulaşmayabilir. Bu durumda aynı Wi-Fi'daki bir bilgisayardan yardımcı aracı çalıştırabilirsiniz. Bu ileri düzey yol için mevcut Cosa Local kaydının 24 haneli `endpoint` kimliği gerekir: dosyasız kurulumda HA yapılandırma klasöründeki `.storage/cosa_local/<kayıt-klasörü>/device.json` dosyasının `template → identity → endpoint` alanıdır. Birden fazla kayıt varsa doğru cihazın dosyasını kullandığınızdan emin olun. Dosyayı değiştirmeyin veya paylaşmayın; yalnız bu değeri yerelde kullanın. Önce **Yapılandır → Cihaz girişini yeniden eşleştir** ile eşleştirme penceresini açıp onaylayın; ardından 10 dakika içinde aracı çalıştırın. Araç Wi-Fi parolasını etkileşimli sorar:
 
 ```sh
 python3 tools/cosa_native_setup.py --ssid AGINIZ --bssid aa:bb:cc:dd:ee:ff \
@@ -70,6 +70,8 @@ python3 tools/cosa_native_setup.py --ssid AGINIZ --bssid aa:bb:cc:dd:ee:ff \
 ```
 
 İlk giriş 10 dakika açıktır ve seçeneklerde cihaz IP adresi girildiyse yalnız o adresten kabul edilir. Cihaz IP adresi girilmediyse pencere kendiliğinden açılmaz; **Yapılandır → Cihaz girişini yeniden eşleştir** ile siz açarsınız. Bu sürede bağlanan cihazın kimliği kaydedilir, sonraki girişlerde aynısı istenir. İlk eşleştirmeyi güvendiğiniz bir ağda yapın.
+
+Panel sol menüde **Cosa Local** adıyla görünür ve yalnız Home Assistant yöneticilerine açıktır. Yönetici hesabınızla görünmüyorsa entegrasyonun yüklü olduğunu kontrol edin ve sayfayı yenileyin.
 
 ## Doğrulama
 
