@@ -31,6 +31,9 @@ Her sürümde önce beklenen davranışı belirleyin. Bir değişiklik birden fa
 | G6 | Başka ölçüm değişmeden ısıtma açılması/kapanması, saat kaynağı veya farkının değişmesi | HA varlıkları yeni durumu alır. Aynı veri tekrarında gereksiz bildirim yoktur. |
 | G7 | Hava durumu `unknown` veya `unavailable`, attributes içinde önceki sıcaklık | Önceki değer cihaz yanıtına veya öneriye güncel veri olarak girmez. |
 | G8 | CSV öncesi dönem/cihaz değişimi, geciken yanıt, yenileme ve sorgu hatası | Yalnız seçili sorgunun sonucu indirilir. Okuma sürerken indirme kapalıdır; başarısız okumada eski dönem indirilemez. |
+| G9 | MQTT kapanış hatası/iptali veya yerel servis kapanış hatası | Kalan servis temizliği ve son cihaz kaydı denenir; hata çağırana iletilir. |
+| G10 | Yavaş cihaz kaydı sürerken yeni ölçüm ve kapanış | Yeni durum kaybolmaz; devam eden eski yazma son kayıttan önce tamamlanır. |
+| E3 | Programda fareyle dilim seçimi ardından ok tuşu ve boşluk | Klavye odağı seçilen dilime taşınır; kaydetmeden cihaza yazılmaz. |
 
 ## Yayın kapsamı
 

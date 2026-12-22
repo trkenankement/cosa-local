@@ -37,6 +37,8 @@ The boiler control unit normally connects to `kiwi-iot.cosa.com.tr`. Cosa Local 
 
 Installations and updates are managed through Home Assistant's built-in [Marketplace](https://www.home-assistant.io/integrations/marketplace/). New versions appear under **Settings → Updates**.
 
+The **Cosa Local** sidebar panel is available only to Home Assistant administrators. Other users can use Cosa entities on dashboards shared with them, subject to Home Assistant permissions.
+
 Home Assistant generates the device identity itself and learns the thermostat's MAC and serial number from the device on first connect; your location is not needed. An existing startup file still works, but is optional and private (it holds your device identity).
 
 ## Fully local use

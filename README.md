@@ -66,6 +66,8 @@ Kurulum ve güncellemeler Home Assistant'ın yerleşik [Marketplace](https://www
 
 Cihazı Home Assistant'a yönlendirme adımları [kurulum rehberinde](docs/kurulum.md).
 
+Sol menüdeki **Cosa Local** paneli yalnız Home Assistant yöneticilerine açıktır. Yönetici olmayan kullanıcılar, kendileriyle paylaşılan panolardaki Cosa varlıklarını Home Assistant izinleri kapsamında kullanabilir.
+
 ## Tamamen yerel kullanım
 
 Cihazı Home Assistant'a yönlendirmek tek başına yetmez. Modemden cihazın internetini de kapatmanız gerekir.
@@ -142,7 +144,9 @@ Farklı bir cihazınız varsa deneyiminizi [issue](https://github.com/trkenankem
 ## Geliştirme
 
 ```sh
-python3 -m unittest discover -s tests
+python3 -m pip install -r requirements_test.txt
+ruff check .
+python3 -m pytest -q tests --ignore=tests/ha --ignore=tests/browser
 
 # Home Assistant Core içinde uçtan uca test (Python 3.14.2 veya üstü)
 pip install --no-deps -r requirements_test_ha_harness.txt
@@ -150,17 +154,18 @@ pip install -r requirements_test_ha.txt
 python -m pytest tests/ha
 
 # Panelin tarayıcı testleri
-pip install playwright && playwright install chromium
-python3 tests/browser/test_weekly_panel.py
+python3 -m pip install -r requirements_test_browser.txt
+python3 -m playwright install chromium
+python3 -m pytest -q tests/browser
 ```
 
-Testler gerçek cihaza ya da buluta bağlanmaz.
+Testler Linux/macOS dosya izinleri ve FIFO desteğini kullanır; Windows'ta tam test grubu için WSL kullanın. Testler gerçek cihaza ya da buluta bağlanmaz.
 
 CI, Home Assistant Core testlerini minimum desteklenen `2026.12.0` ve `requirements_test_ha.txt` dosyasında sabitlenen güncel sürüm için ayrı çalıştırır. Fiziksel doğrulama gerektiren senaryolar [doğrulama kaydında](docs/dogrulama.md) ayrıca tutulur.
 
 ## Sürüm yayımlama
 
-Normal gönderimler ve çekme istekleri yalnızca testleri çalıştırır. Yayın için GitHub Actions altında **Tests → Run workflow** ile `main` dalını seçin ve manifestteki sürümü `v` öneki olmadan girin. İlk sürüm notu başlığı sürümle eşleşmeli ve dört doğrulama işi geçmelidir. İş akışı ana dal ilerlediyse veya etiket zaten varsa durur.
+Normal gönderimler ve çekme istekleri yalnızca testleri çalıştırır. Yayın için GitHub Actions altında **Tests → Run workflow** ile `main` dalını seçin ve manifestteki sürümü `v` öneki olmadan girin. İlk sürüm notu başlığı sürümle eşleşmeli ve beş zorunlu kontrol (birim/lint, panel, iki HA sürümü ve Marketplace) geçmelidir. İş akışı ana dal ilerlediyse veya etiket zaten varsa durur.
 
 ## Sorumluluk reddi
 

@@ -128,6 +128,15 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(self.page.locator('.bar').evaluate_all('(bars)=>bars.map(b=>[...b.children].reduce((n,c)=>n+Number(c.dataset.slots),0))'),[96]*7)
         self.assertEqual(self.page.locator('.axis span').all_text_contents(),['00','04','08','12','16','20','24'])
         self.assertEqual(self.page.evaluate('requests.map(r=>r.type)'),['cosa_local/entries','cosa_local/program/get'])
+    def test_mouse_grid_selection_continues_with_keyboard(self):
+        self.page.locator('[data-cell="200"]').click()
+        expect(self.page.locator('[data-cell="200"]')).to_be_focused()
+        self.page.keyboard.press('ArrowRight')
+        expect(self.page.locator('[data-cell="201"]')).to_be_focused()
+        self.page.keyboard.press('Space')
+        expect(self.page.locator('[data-cell="201"]')).to_have_attribute('aria-pressed', 'true')
+        self.assertFalse(self.page.evaluate('requests.some(r=>r.type.endsWith("/draft"))'))
+
     def test_apply_and_readback(self):
         self.pick_range()
         self.assertEqual(self.page.evaluate('rows[6].slice(92)'), '3333')

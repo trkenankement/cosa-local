@@ -34,6 +34,8 @@ class EntryRuntime:
         self.device_store = store
         self.executor = executor
         self._save_task = None
+        self._state_revision = 0
+        self._state_write_running = False
         self._pair_task = None
         self.boiler_set = None  # hand-set boiler flow temperature (number entity)
         self.boiler_mode = 'follow'  # 'follow' the recommendation or keep it 'fixed'
@@ -143,15 +145,24 @@ class EntryRuntime:
             _LOGGER.info('Cosa Local: device clock source %s -> %s',
                          getattr(self, '_clock_source', None), source)
             self._clock_source = source
-        if self.device_store is None or self.closed or (self._save_task and not self._save_task.done()):
+        if self.device_store is None or self.closed:
+            return
+        self._state_revision += 1
+        if self._save_task and not self._save_task.done():
             return
         async def save():
             await asyncio.sleep(2)
-            if not self.closed:
+            while not self.closed:
+                revision = self._state_revision
+                self._state_write_running = True
                 try:
                     await self.executor(self.device_store.save_state, self.auto.state.to_json())
                 except (OSError, ValueError):
                     _LOGGER.error('Cosa Local could not save device state')
+                finally:
+                    self._state_write_running = False
+                if revision == self._state_revision:
+                    break
         self._save_task = self.create_task(save(), 'cosa_local_save_state')
 
     # HA sets this to entry.async_create_task so shutdown waits for the saves.
@@ -304,18 +315,29 @@ class EntryRuntime:
             remove_flow()
             self.remove_flow_tick = None
         try:
-            await self.backend.close()
-            if self.services is not None:
-                await self.services.close()
-            if self._pair_task is not None and not self._pair_task.done():
-                await asyncio.wait({self._pair_task}, timeout=5)  # do not lose a pairing
-            if self.device_store is not None and self.auto is not None:
-                if self._save_task and not self._save_task.done():
-                    self._save_task.cancel()
+            try:
+                await self.backend.close()
+            finally:
+                # MQTT, local helpers and persistence own separate resources.
+                # A failure (or cancellation) in one must not skip the others.
                 try:
-                    await self.executor(self.device_store.save_state, self.auto.state.to_json())
-                except (OSError, ValueError):
-                    pass
+                    if self.services is not None:
+                        await self.services.close()
+                finally:
+                    if self._pair_task is not None and not self._pair_task.done():
+                        await asyncio.wait({self._pair_task}, timeout=5)  # do not lose a pairing
+                    if self.device_store is not None and self.auto is not None:
+                        if self._save_task and not self._save_task.done():
+                            # Cancelling an executor await does not stop its disk
+                            # write. Let an active write finish before the final
+                            # save so an older snapshot cannot overwrite it.
+                            if not self._state_write_running:
+                                self._save_task.cancel()
+                            await asyncio.gather(self._save_task, return_exceptions=True)
+                        try:
+                            await self.executor(self.device_store.save_state, self.auto.state.to_json())
+                        except (OSError, ValueError):
+                            pass
         finally:
             self._listeners.clear()
 
