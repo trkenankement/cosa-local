@@ -8,7 +8,7 @@ const TEXT = {
     home:'Evde',sleep:'Uyku',away:'Dışarıda',custom:'Özel',unknown:'Bilinmeyen',
     days:['Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi','Pazar'],
     simulation:'Simülasyon — gerçek cihaz bağlı değil', device:'Yerel cihaz', refresh:'Cihazdan oku',
-    loading:'Program okunuyor…', saving:'Değişiklikler doğrulanıyor…', empty:'Cosa Local entegrasyonu eklenmemiş. Ayarlar → Cihazlar ve hizmetler → Entegrasyon ekle → Cosa Local ile ekleyin.',
+    loading:'Program okunuyor…', empty:'Cosa Local entegrasyonu eklenmemiş. Ayarlar → Cihazlar ve hizmetler → Entegrasyon ekle → Cosa Local ile ekleyin.',
     denied:'Bu panel yalnızca HA yöneticileri için kullanılabilir.', unavailable:'Güncel cihaz durumu alınamadı.',
     manual_required:'Program şu anda düzenlenemez.',
     lock_ventilation:'Havalandırma sürerken program düzenlenemez.',
@@ -17,16 +17,14 @@ const TEXT = {
     pending:'Son ayar doğrulanana kadar program düzenlenemez.',
     unknown_code:'Bilinmeyen program kodu var. Orijinal program korunuyor; yazma kapalı.',
     edit:'Zaman aralığı düzenle', day:'Gün', start:'Başlangıç', end:'Bitiş', profile:'Profil', save:'Aralığı uygula',
-    last:'Son okuma', invalid:'Bitiş, başlangıçtan sonra olmalı.', confirm:'Bu zaman aralığı cihaza uygulansın mı?',
-    ok:'Onaylanan dilim', partial:'İşlem kesildi. Onaylanan dilim', unchanged:'Seçilen aralık zaten aynı.',
-    error:'İşlem doğrulanamadı. Güncel programı okuyup kontrol edin; otomatik tekrar yapılmadı.',
+    last:'Son okuma', invalid:'Bitiş, başlangıçtan sonra olmalı.',
     choose:'Cihaz', note:'Panel programı HA geçmişine eklemez. Değişiklikler tek tek doğrulanır.', mode:'Mod', manual:'Manuel', schedule:'Haftalık', ventilation:'Havalandırma', station:'İstasyon', auto:'Otomatik',
     noAuto:'Cihazdan okunan program', pendingChanges:'Değişecek dilim'},
   en: {title:'Cosa Local',heading:'Weekly program',sub:'15-minute slots · Monday–Sunday',
     home:'Home',sleep:'Sleep',away:'Away',custom:'Custom',unknown:'Unknown',
     days:['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'],
     simulation:'Simulation — no physical device connected',device:'Local device',refresh:'Read device',
-    loading:'Reading program…',saving:'Confirming changes…',empty:'No Cosa Local integration is loaded. Add it under Settings → Devices & services → Add integration → Cosa Local.',
+    loading:'Reading program…',empty:'No Cosa Local integration is loaded. Add it under Settings → Devices & services → Add integration → Cosa Local.',
     denied:'This panel is available to HA administrators only.',unavailable:'Fresh device state is unavailable.',
     manual_required:'The program cannot be edited right now.',
     lock_ventilation:'The program cannot be edited while ventilation is active.',
@@ -35,15 +33,13 @@ const TEXT = {
     pending:'The program cannot be edited until the last setting is confirmed.',
     unknown_code:'Unknown schedule code. Original schedule retained; editing disabled.',
     edit:'Edit time range',day:'Day',start:'Start',end:'End',profile:'Profile',save:'Apply range',
-    last:'Last read',invalid:'End must follow start.',confirm:'Apply this time range to the device?',
-    ok:'Confirmed slots',partial:'Interrupted. Confirmed slots',unchanged:'Selected range is already set.',
-    error:'Write not confirmed. Read and review the device program; no automatic retry.',
+    last:'Last read',invalid:'End must follow start.',
     choose:'Device',note:'Schedule is not written to HA history by this panel. Changes are confirmed individually.',mode:'Mode',manual:'Manual',schedule:'Schedule',ventilation:'Ventilation',station:'Station',auto:'Auto',
     noAuto:'Program read from the device',pendingChanges:'Slots to change'}
 };
 const DASH = {
- tr:{shortDays:['Pzt','Sal','Çar','Per','Cum','Cmt','Paz'],house:'Ev · Isıtma',local:'Yerel',general:'Genel',program:'Program',deviceTab:'Cihaz',room:'Oda sıcaklığı',target:'Hedef sıcaklık',heating:'Isıtıyor',idle:'Isıtma beklemede',humidity:'Nem',signal:'Sinyal',power:'Güç kaynağı',battery:'Pil',voltage:'Pil voltajı',noBattery:'Bu cihazda doğrulanmadı',manualSection:'Manuel kontrol',activate:'Programı etkinleştir',openProgram:'Programı düzenle',selected:'Etkin',weeklyActive:'Haftalık program etkin',weeklyInactive:'Haftalık program etkin değil',ventilation:'Havalandırma',startVent:'Havalandırmayı aç',stopVent:'Havalandırmayı kapat',duration:'Havalandırma süresi',minutes:'dk',detection:'Açık pencere algılama',window:'Açık pencere algılandı',child:'Çocuk kilidi',on:'Açık',off:'Kapalı',readOnly:'Salt okunur',connected:'Yerel bağlantı',ready:'Cihaz verisi',pendingWrite:'Yazma incelemesi',clear:'Bekleyen işlem yok',review:'İnceleme gerekli',notReady:'Hazır değil',available:'Hazır',disconnected:'Bağlı değil',localOnly:'Yerel çalışma',localNote:'Bu panel verileri Home Assistant’tan okur ve dış hizmetlere doğrudan bağlanmaz.',manualNote:'Profil seçmek manuel moda geçer. Sıcaklık adımı 0,1 °C.',limits:'Yalnız doğrulanmış mod ve komutlar etkin. Diğer modlarda kontrol kapalıdır.',confirmed:'Cihaz değişikliği doğruladı.',already:'Değer zaten ayarlı.',timer:'Cihazın bildirdiği bitiş',increase:'Artır',decrease:'Azalt',copy:'Günü kopyala',source:'Kaynak gün',destination:'Hedef gün',copyApply:'Günü kopyala ve uygula',copyConfirm:'Kaynak günün programı hedef güne kopyalansın mı?',settings:'Cihaz ayarları',profileTemps:'Profil sıcaklıkları',powerValues:{battery:'Pille çalışıyor',adapter:'Adaptöre bağlı',plugged:'Adaptöre bağlı',unplugged:'Adaptöre bağlı değil',mains:'Adaptöre bağlı',charging:'Adaptöre bağlı',discharging:'Pille çalışıyor'},profileTemp:{home:'Evde profili sıcaklığı',sleep:'Uyku profili sıcaklığı',away:'Dışarıda profili sıcaklığı',custom:'Özel profil sıcaklığı'},unknown:'Bilinmiyor',programFirst:'Haftalık program öncelikli. Manuel kullanım için bir profil seçin.',simPill:'Simülasyon',sending:'Gönderiliyor…',simNotice:'Simülasyon: gerçek cihaz yok; yapılan değişiklikler kombiye gitmez.',physicalWarning:'Cihaz yalnızca Home Assistant üzerinden, yerel ağda çalışır.'},
- en:{shortDays:['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],house:'Home · Heating',local:'Local',general:'Overview',program:'Program',deviceTab:'Device',room:'Room temperature',target:'Target temperature',heating:'Heating',idle:'Heating idle',humidity:'Humidity',signal:'Signal',power:'Power source',battery:'Battery',voltage:'Battery voltage',noBattery:'Not verified on this device',manualSection:'Manual control',activate:'Activate schedule',openProgram:'Edit schedule',selected:'Active',weeklyActive:'Weekly program active',weeklyInactive:'Weekly program inactive',ventilation:'Ventilation',startVent:'Start ventilation',stopVent:'Stop ventilation',duration:'Ventilation duration',minutes:'min',detection:'Open window detection',window:'Open window detected',child:'Child lock',on:'On',off:'Off',readOnly:'Read only',connected:'Local connection',ready:'Device data',pendingWrite:'Write review',clear:'No pending write',review:'Review required',notReady:'Not ready',available:'Ready',disconnected:'Disconnected',localOnly:'Local operation',localNote:'This panel reads data from Home Assistant and does not connect directly to external services.',manualNote:'Choosing a profile switches to manual mode. Temperature step is 0.1 °C.',limits:'Only verified modes and commands are enabled. Controls are disabled in other modes.',confirmed:'Device confirmed the change.',already:'Value already set.',timer:'Device-reported end',increase:'Increase',decrease:'Decrease',copy:'Copy a day',source:'Source day',destination:'Destination day',copyApply:'Copy and apply day',copyConfirm:'Copy the source day schedule to the destination day?',settings:'Device settings',profileTemps:'Profile temperatures',powerValues:{battery:'Running on battery',adapter:'Adapter connected',plugged:'Adapter connected',unplugged:'Adapter not connected',mains:'Adapter connected',charging:'Adapter connected',discharging:'Running on battery'},profileTemp:{home:'Home preset temperature',sleep:'Sleep preset temperature',away:'Away preset temperature',custom:'Custom preset temperature'},unknown:'Unknown',programFirst:'Weekly program first. Choose a profile for manual control.',simPill:'Simulation',sending:'Sending…',simNotice:'Simulation: no real device; changes do not reach the boiler.',physicalWarning:'The device works only through Home Assistant on the local network.'}
+ tr:{shortDays:['Pzt','Sal','Çar','Per','Cum','Cmt','Paz'],house:'Ev · Isıtma',local:'Yerel',general:'Genel',program:'Program',deviceTab:'Cihaz',room:'Oda sıcaklığı',target:'Hedef sıcaklık',heating:'Isıtıyor',idle:'Isıtma beklemede',humidity:'Nem',signal:'Sinyal',power:'Güç kaynağı',battery:'Pil',voltage:'Pil voltajı',noBattery:'Bu cihazda doğrulanmadı',manualSection:'Manuel kontrol',activate:'Programı etkinleştir',openProgram:'Programı düzenle',selected:'Etkin',weeklyActive:'Haftalık program etkin',weeklyInactive:'Haftalık program etkin değil',ventilation:'Havalandırma',startVent:'Havalandırmayı aç',stopVent:'Havalandırmayı kapat',duration:'Havalandırma süresi',minutes:'dk',detection:'Açık pencere algılama',window:'Açık pencere algılandı',child:'Çocuk kilidi',on:'Açık',off:'Kapalı',readOnly:'Salt okunur',connected:'Yerel bağlantı',ready:'Cihaz verisi',pendingWrite:'Yazma incelemesi',clear:'Bekleyen işlem yok',review:'İnceleme gerekli',notReady:'Hazır değil',available:'Hazır',disconnected:'Bağlı değil',localOnly:'Yerel çalışma',localNote:'Bu panel verileri Home Assistant’tan okur ve dış hizmetlere doğrudan bağlanmaz.',manualNote:'Profil seçmek manuel moda geçer. Sıcaklık adımı 0,1 °C.',limits:'Yalnız doğrulanmış mod ve komutlar etkin. Diğer modlarda kontrol kapalıdır.',confirmed:'Cihaz değişikliği doğruladı.',already:'Değer zaten ayarlı.',timer:'Cihazın bildirdiği bitiş',increase:'Artır',decrease:'Azalt',copy:'Günü kopyala',source:'Kaynak gün',settings:'Cihaz ayarları',profileTemps:'Profil sıcaklıkları',powerValues:{battery:'Pille çalışıyor',adapter:'Adaptöre bağlı',plugged:'Adaptöre bağlı',unplugged:'Adaptöre bağlı değil',mains:'Adaptöre bağlı',charging:'Adaptöre bağlı',discharging:'Pille çalışıyor'},profileTemp:{home:'Evde profili sıcaklığı',sleep:'Uyku profili sıcaklığı',away:'Dışarıda profili sıcaklığı',custom:'Özel profil sıcaklığı'},unknown:'Bilinmiyor',programFirst:'Haftalık program öncelikli. Manuel kullanım için bir profil seçin.',simPill:'Simülasyon',sending:'Gönderiliyor…',simNotice:'Simülasyon: gerçek cihaz yok; yapılan değişiklikler kombiye gitmez.',physicalWarning:'Cihaz yalnızca Home Assistant üzerinden, yerel ağda çalışır.'},
+ en:{shortDays:['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],house:'Home · Heating',local:'Local',general:'Overview',program:'Program',deviceTab:'Device',room:'Room temperature',target:'Target temperature',heating:'Heating',idle:'Heating idle',humidity:'Humidity',signal:'Signal',power:'Power source',battery:'Battery',voltage:'Battery voltage',noBattery:'Not verified on this device',manualSection:'Manual control',activate:'Activate schedule',openProgram:'Edit schedule',selected:'Active',weeklyActive:'Weekly program active',weeklyInactive:'Weekly program inactive',ventilation:'Ventilation',startVent:'Start ventilation',stopVent:'Stop ventilation',duration:'Ventilation duration',minutes:'min',detection:'Open window detection',window:'Open window detected',child:'Child lock',on:'On',off:'Off',readOnly:'Read only',connected:'Local connection',ready:'Device data',pendingWrite:'Write review',clear:'No pending write',review:'Review required',notReady:'Not ready',available:'Ready',disconnected:'Disconnected',localOnly:'Local operation',localNote:'This panel reads data from Home Assistant and does not connect directly to external services.',manualNote:'Choosing a profile switches to manual mode. Temperature step is 0.1 °C.',limits:'Only verified modes and commands are enabled. Controls are disabled in other modes.',confirmed:'Device confirmed the change.',already:'Value already set.',timer:'Device-reported end',increase:'Increase',decrease:'Decrease',copy:'Copy a day',source:'Source day',settings:'Device settings',profileTemps:'Profile temperatures',powerValues:{battery:'Running on battery',adapter:'Adapter connected',plugged:'Adapter connected',unplugged:'Adapter not connected',mains:'Adapter connected',charging:'Adapter connected',discharging:'Running on battery'},profileTemp:{home:'Home preset temperature',sleep:'Sleep preset temperature',away:'Away preset temperature',custom:'Custom preset temperature'},unknown:'Unknown',programFirst:'Weekly program first. Choose a profile for manual control.',simPill:'Simulation',sending:'Sending…',simNotice:'Simulation: no real device; changes do not reach the boiler.',physicalWarning:'The device works only through Home Assistant on the local network.'}
 };
 // Results of commands. The subject of a sentence depends on the operation, the rest on what happened to it.
 const MESSAGES = {
@@ -185,10 +181,6 @@ export function runs(row) {
   for(let start=0;start<96;){let end=start+1;while(end<96&&row[end]===row[start])end++;
     result.push({start,end,profile:PROFILES[row[start]]||'unknown'});start=end;}
   return result;
-}
-export function diffCount(row,start,end,profile) {
-  if(typeof row!=='string'||!/^\d{96}$/.test(row)||!Number.isInteger(start)||!Number.isInteger(end)||start<0||end>96||end<=start||!Object.hasOwn(CODES,profile))throw new Error('invalid range');
-  return [...row.slice(start,end)].filter(c=>c!==CODES[profile]).length;
 }
 const FOCUSABLE='button,select,input,textarea,summary,a[href],[tabindex]';
 const CSS=`
@@ -345,7 +337,7 @@ export function templateRows(kind){
 }
 
 class CosaLocalPanel extends HTMLElement {
-  constructor(){super();this.attachShadow({mode:'open'});this._entries=[];this._entry=null;this._view=null;this._message='';this._busy=false;this._epoch=0;this._selection={day:0,start:24,end:28,profile:'home'};this._tab='general';this._copy={source:0,destination:1};this._editorOpen=false;this._copyOpen=false;this._tempsOpen=false;this._diagnosticsOpen=false;this._poll=null;this._polling=false;this._step=.1;this._tempEdit=null;this._tolerance=.5;this._statsDays=7;this._dates={};this._range={};this._stats=null;this._statsAt=0;this._statsRequest=null;this._leaving=()=>this.leavePage();this._hiding=()=>{if(document.hidden)this.leavePage();};this.forgetSession();this.resetDraft();}
+  constructor(){super();this.attachShadow({mode:'open'});this._entries=[];this._entry=null;this._view=null;this._message='';this._busy=false;this._epoch=0;this._tab='general';this._editorOpen=false;this._copyOpen=false;this._tempsOpen=false;this._diagnosticsOpen=false;this._poll=null;this._polling=false;this._step=.1;this._tempEdit=null;this._tolerance=.5;this._statsDays=7;this._dates={};this._range={};this._stats=null;this._statsAt=0;this._statsRequest=null;this._leaving=()=>this.leavePage();this._hiding=()=>{if(document.hidden)this.leavePage();};this.forgetSession();this.resetDraft();}
   get t(){return this._hass?.language?.toLowerCase().startsWith('tr')?TEXT.tr:TEXT.en;}
   get d(){return this._hass?.language?.toLowerCase().startsWith('tr')?DASH.tr:DASH.en;}
   get m(){return this.tr?MESSAGES.tr:MESSAGES.en;}
@@ -354,13 +346,13 @@ class CosaLocalPanel extends HTMLElement {
     if(before!==value?.user?.id||admin!==this.admin||connection!==value?.connection){
       if(value?.user)this.forgetOtherUsers();
       this.forgetSession();
-      clearTimeout(this._tempPending?.timer);this._tempPending=null;this._tempSent=null;this._statsRequest=null;this._polling=null;this._epoch++;this._entries=[];this._entry=null;this._view=null;this._busy=false;this._message='';this._started=false;this._tab='general';this._selection={day:0,start:24,end:28,profile:'home'};this._copy={source:0,destination:1};this._editorOpen=false;this._copyOpen=false;this._tempsOpen=false;this._diagnosticsOpen=false;this.resetDraft();this._stats=null;this._statsAt=0;this._dates={};this._range={};this._statsDays=7;this.render();}
+      clearTimeout(this._tempPending?.timer);this._tempPending=null;this._tempSent=null;this._statsRequest=null;this._polling=null;this._epoch++;this._entries=[];this._entry=null;this._view=null;this._busy=false;this._message='';this._started=false;this._tab='general';this._editorOpen=false;this._copyOpen=false;this._tempsOpen=false;this._diagnosticsOpen=false;this.resetDraft();this._stats=null;this._statsAt=0;this._dates={};this._range={};this._statsDays=7;this.render();}
     const menu=this.shadowRoot.querySelector('ha-menu-button');if(menu){menu.hass=value;menu.narrow=this._narrow;}
     if(this.isConnected&&!this._started&&this.admin){this._started=true;void this.loadEntries();}}
   set narrow(value){if(this._narrow===value)return;this._narrow=value;this.render();}
   set panel(value){this._panel=value;}
   connectedCallback(){this.render();if(this.admin&&!this._started){this._started=true;void this.loadEntries();}if(this._poll===null)this._poll=setInterval(()=>void this.poll(),5000);window.addEventListener('pagehide',this._leaving);document.addEventListener('visibilitychange',this._hiding);}
-  disconnectedCallback(){window.removeEventListener('pagehide',this._leaving);document.removeEventListener('visibilitychange',this._hiding);this.sendWaitingTemp();this.forgetSession();if(this._poll!==null){clearInterval(this._poll);this._poll=null;}clearTimeout(this._tempPending?.timer);this._tempPending=null;this._tempSent=null;this._statsRequest=null;this._polling=null;this._epoch++;this._view=null;this._entries=[];this._entry=null;this._message='';this._busy=false;this._started=false;this._tab='general';this._selection={day:0,start:24,end:28,profile:'home'};this._copy={source:0,destination:1};this._editorOpen=false;this._copyOpen=false;this._tempsOpen=false;this._diagnosticsOpen=false;this.resetDraft();this._stats=null;this._statsAt=0;this.shadowRoot.replaceChildren();}
+  disconnectedCallback(){window.removeEventListener('pagehide',this._leaving);document.removeEventListener('visibilitychange',this._hiding);this.sendWaitingTemp();this.forgetSession();if(this._poll!==null){clearInterval(this._poll);this._poll=null;}clearTimeout(this._tempPending?.timer);this._tempPending=null;this._tempSent=null;this._statsRequest=null;this._polling=null;this._epoch++;this._view=null;this._entries=[];this._entry=null;this._message='';this._busy=false;this._started=false;this._tab='general';this._editorOpen=false;this._copyOpen=false;this._tempsOpen=false;this._diagnosticsOpen=false;this.resetDraft();this._stats=null;this._statsAt=0;this.shadowRoot.replaceChildren();}
   // State that belongs to one visit, one user and one connection.
   forgetSession(){
     clearTimeout(this._feedbackTimer);clearTimeout(this._soon);
@@ -439,15 +431,6 @@ class CosaLocalPanel extends HTMLElement {
   async reload(){if(this._busy||!this.admin)return;if(!this._entry){await this.loadEntries();return;}const epoch=++this._epoch;this._busy=true;this._message='';if(this._feedback?.tone==='ok')this.dropFeedback();this.render();
     if(this._tab==='statistics')void this.readStats();
     try{await this.readView(epoch);if(this.valid(epoch))this.settle();}catch(_){if(this.valid(epoch))this._message=this.t.unavailable;}finally{if(this.valid(epoch)){this._busy=false;this.render();}}}
-  async apply(){if(this._busy||!this.admin||this._view?.editable!==true)return;const {day,start,end,profile}=this._selection;
-    let count;try{count=diffCount(this._view.rows[day],start,end,profile);}catch(_){this._message=this.t.invalid;this.render();return;}
-    if(!count){this._message=this.t.unchanged;this.render();return;}if(!window.confirm(`${this.t.confirm}\n${this.t.days[day]} ${timeLabel(start)}–${timeLabel(end)} · ${this.t[profile]}\n${this.t.pendingChanges}: ${count}`))return;
-    const revision=this._view.revision,epoch=++this._epoch;this._busy=true;this._message=this.t.saving;this.render();
-    try{const res=await this._hass.callWS({type:'cosa_local/program/apply',entry_id:this._entry,revision,day,start,end,profile});if(!this.valid(epoch))return;
-      this._message=res?.result==='confirmed'?`${this.t.ok}: ${res.confirmed}/${res.requested}`:res?.result==='already_set'?this.t.unchanged:res?.result==='interrupted'?`${this.t.partial}: ${res.confirmed}/${res.requested}`:this.t.error;
-      this._view=null;await this.readView(epoch);
-    }catch(_){if(this.valid(epoch)){this._view=null;this._message=this.t.error;}}
-    finally{if(this.valid(epoch)){this._busy=false;this.render();}}}
   // What the screen shows, not what the poll returns: connection time is shown in whole minutes and the
   // service counters are not shown at all, so they must not trigger a full redraw every poll.
   signature(view){
@@ -636,18 +619,6 @@ class CosaLocalPanel extends HTMLElement {
     text.append(make('div',m.pendingTitle,'bannerTitle'),body);box.append(text);
     if(!offline)box.append(this.resyncButton(make,'resync'));
     return box;
-  }
-  async copyDay(){
-    if(this._busy||!this.admin||this._view?.editable!==true)return;
-    const {source,destination}=this._copy;if(source===destination)return;
-    const count=[...this._view.rows[source]].filter((c,i)=>c!==this._view.rows[destination][i]).length;if(!count)return;
-    if(!window.confirm(`${this.d.copyConfirm}\n${this.t.days[source]} → ${this.t.days[destination]}\n${this.t.pendingChanges}: ${count}`))return;
-    const revision=this._view.revision,epoch=++this._epoch;this._busy=true;this._message=this.t.saving;this.render();
-    try{const result=await this._hass.callWS({type:'cosa_local/program/copy_day',entry_id:this._entry,revision,source,destination});if(!this.valid(epoch))return;
-      this._message=result?.result==='confirmed'?`${this.t.ok}: ${result.confirmed}/${result.requested}`:result?.result==='interrupted'?`${this.t.partial}: ${result.confirmed}/${result.requested}`:result?.result==='already_set'?this.t.unchanged:this.t.error;
-      this._view=null;await this.readView(epoch);
-    }catch(_){if(this.valid(epoch)){this._view=null;this._message=this.t.error;}}
-    finally{if(this.valid(epoch)){this._busy=false;this.render();}}
   }
   go(tab,focus=false){if(tab!==this._tab&&this._feedback?.tone==='ok')this.dropFeedback();this._tab=tab;this.rememberPlace();this.render();if(focus)this.shadowRoot.querySelector('[role=tab][aria-selected=true]')?.focus();if(tab==='statistics')void this.readStats();}
   action(make,label,operation,parameters,allowed,cls=''){
@@ -894,7 +865,6 @@ class CosaLocalPanel extends HTMLElement {
     // 4) Advanced, folded.
     const details=this.compact(make,tr?'Gelişmiş':'Advanced','_diagnosticsOpen'),drows=make('div',null,'deviceRows');drows.append(...this.diagnosticRows(make,v));details.append(drows,make('p',d.localNote));if(v&&!v.simulation)details.append(make('div',d.physicalWarning,'notice'));main.append(details);
   }
-  renderCopy(main,make,v){const t=this.t,d=this.d;const section=this.compact(make,d.copy,'_copyOpen');const form=make('div',null,'form copyForm');const count=make('span',null,'small');const button=make('button',d.copyApply,'primary');button.addEventListener('click',()=>void this.copyDay());const update=()=>{const {source,destination}=this._copy;const n=source===destination?0:[...v.rows[source]].filter((c,i)=>c!==v.rows[destination][i]).length;count.textContent=`${t.pendingChanges}: ${n}`;button.disabled=this._busy||!n;};for(const key of ['source','destination']){const label=make('label',d[key]);const select=make('select',null);select.setAttribute('aria-label',d[key]);for(let i=0;i<7;i++){const o=make('option',t.days[i]);o.value=String(i);select.append(o);}select.value=String(this._copy[key]);select.disabled=this._busy;select.addEventListener('change',()=>{this._copy[key]=Number(select.value);update();});label.append(select);form.append(label);}const actions=make('div',null,'actions');actions.append(count,button);section.append(form,actions);main.append(section);update();}
   // Every redraw rebuilds the DOM: keep keyboard focus, list scroll and one
   // persistent live region across it (a recreated region is not announced).
   render(){const root=this.shadowRoot;
@@ -926,12 +896,12 @@ class CosaLocalPanel extends HTMLElement {
     const urgent=[f?.tone==='error'?f.text:'',failed?message:'',this._resyncFailed&&this.isPending(this._view)?this.m.noAnswer:''];
     for(const [region,parts] of [[this._live,polite],[this._alert,urgent]]){
       const value=parts.filter(Boolean).join(' ');if(region.textContent!==value)region.textContent=value;}}
-  isFailure(text){const t=this.t;return !!text&&(text===t.error||text===t.invalid||text===t.unavailable||text.startsWith(t.partial));}
+  isFailure(text){return text===this.t.unavailable;}
   sig(el,strict){const tag=el.tagName,base=[tag,el.className,el.getAttribute('role')||'',el.getAttribute('aria-label')||'',el.dataset?.cell??''].join('|');
     return strict?base+'|'+(tag==='SELECT'||tag==='INPUT'?'':(el.textContent||'').trim().slice(0,40)):base;}
   focusInfo(el){const all=[...this.shadowRoot.querySelectorAll(FOCUSABLE)];const strict=this.sig(el,true),loose=this.sig(el,false);
     return {id:el.id||'',strict,loose,si:all.filter(e=>this.sig(e,true)===strict).indexOf(el),li:all.filter(e=>this.sig(e,false)===loose).indexOf(el)};}
-  draw(root){const t=this.t,d=this.d,m=this.m;const style=document.createElement('style');style.textContent=CSS;root.append(style);
+  draw(root){const t=this.t,d=this.d;const style=document.createElement('style');style.textContent=CSS;root.append(style);
     const make=(tag,text,cls)=>{const el=document.createElement(tag);if(text!==null)el.textContent=text;if(cls)el.className=cls;return el;};
     if(this._narrow){const header=make('div',null,'header');const menu=document.createElement('ha-menu-button');menu.hass=this._hass;menu.narrow=this._narrow;header.append(menu);root.append(header);}
     const main=make('main',null);root.append(main);const top=make('div',null,'top masthead');const titles=make('div',null);titles.append(make('h1',t.title));const right=make('div',null,'mastRight');const v=this._view;

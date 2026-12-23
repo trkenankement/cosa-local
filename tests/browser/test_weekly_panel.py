@@ -46,14 +46,7 @@ window.fakeHass={language:'tr',config:{time_zone:'Europe/Istanbul'},user:{id:'fi
     else if(msg.operation==='ventilation_on'){returnMode=mode;mode='ventilation';}else if(msg.operation==='ventilation_off')mode=returnMode;else throw Error('bad operation');
     rev='b'.repeat(64);return {result:'confirmed'};
   }
-  if(msg.type==='cosa_local/program/copy_day'){
-    if(msg.revision!==rev)throw Error('stale');const count=[...rows[msg.source]].filter((c,i)=>c!==rows[msg.destination][i]).length;rows[msg.destination]=rows[msg.source];rev='b'.repeat(64);return {result:'confirmed',confirmed:count,requested:count,pending:false};
-  }
-  if(msg.type==='cosa_local/program/apply'){
-    if(msg.revision!==rev)throw Error('stale');let r=rows[msg.day],count=0;const code={home:'2',sleep:'3',away:'4',custom:'5'}[msg.profile];
-    for(let i=msg.start;i<msg.end;i++)if(r[i]!==code){r=r.slice(0,i)+code+r.slice(i+1);count++;if(window.interrupt)break;}
-    rows[msg.day]=r;rev='b'.repeat(64);return {result:window.interrupt?'interrupted':'confirmed',confirmed:count,requested:msg.end-msg.start,pending:window.interrupt};
-  }throw Error('unexpected request');
+  throw Error('unexpected request');
 }};
 '''
 
