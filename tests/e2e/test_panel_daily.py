@@ -190,6 +190,17 @@ def test_error_survives_a_lost_connection(ha, browser):
     assert message(browser).startswith('Profil değişikliği uygulanmadı')
 
 
+def test_home_assistant_stops_during_a_command(ha, browser):
+    ha.device.drop_commands = True
+    browser.page.click('#profile-sleep')
+    ha.device.wait_command(lambda updates: updates.get('option') == 'sleep')
+    ha.stop_home_assistant()
+    try:
+        browser.wait_until(lambda: (message(browser) or '').startswith('Home Assistant bağlantısı koptu'))
+    finally:
+        ha.start_home_assistant()
+
+
 def test_click_after_a_change_at_the_thermostat(ha, browser):
     sent = len(ha.device.commands)
     ha.device.set_profile('away')
@@ -333,7 +344,8 @@ def test_program_edited_at_the_thermostat_while_saving(ha, browser):
 def test_target_changes_when_the_program_uses_custom(ha, browser):
     ha.device.set_program(['5' * 4 + PROGRAM[0][4:], *PROGRAM[1:]])
     browser.wait_until(lambda: 'Evde sıcaklığını kalıcı olarak değiştirir' in browser.text())
-    browser.click('#target-inc')
+    browser.page.click('#target-inc')
+    browser.wait_until(lambda: message(browser) == 'Cihaz değişikliği doğruladı.')
     thermostat = ha.device.thermostat
     assert (thermostat.mode, thermostat.option) == ('manual', 'home')
     assert (thermostat.profiles['home'], thermostat.profiles['custom']) == (22.1, 23.0)

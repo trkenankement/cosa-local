@@ -315,7 +315,8 @@ def test_error_survives_a_lost_connection(page):
 
 
 def test_lost_home_assistant_link_says_that_the_result_is_unknown(page):
-    page.evaluate('refuse=3')  # ERR_CONNECTION_LOST of home-assistant-js-websocket
+    page.evaluate('''()=>{const next=fakeHass.callWS;fakeHass.callWS=async m=>{
+      if(isCommand(m.type))throw {type:'result',success:false,error:{code:3,message:'Connection lost'}};return next(m);};}''')
     page.locator('#profile-sleep').click()
     expect(status(page)).to_contain_text('Home Assistant bağlantısı koptu')
 

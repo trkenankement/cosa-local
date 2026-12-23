@@ -132,7 +132,7 @@ function knownEntries(list) {
 // Error of a WebSocket command. Only the two codes named by the backend say something about the write.
 function failureCode(error) {
   if (['stale', 'unconfirmed'].includes(error?.code)) return error.code;
-  return error?.code === 3 ? 'lost' : 'failed';  // 3: ERR_CONNECTION_LOST of home-assistant-js-websocket
+  return error?.error?.code === 3 ? 'lost' : 'failed';  // ERR_CONNECTION_LOST of the frontend's connection
 }
 
 function pathTo(top, node) {
@@ -550,7 +550,7 @@ class CosaLocalPanel extends HTMLElement {
     if(f?.tone!=='error'||!f.wanted||!v?.available||!v.control||this.isPending(v))return false;
     const open=['unconfirmed','lost'].includes(f.code);
     if(f.wanted(v)){if(open)this.succeed(f.okText,f);else this.dropFeedback();return true;}
-    if(open)this.fail('not_applied',f);
+    if(open){this.fail('not_applied',f);this._feedback.reveal=false;}  // no jump: the user may be reading elsewhere
     return open;
   }
   closeFeedback(event){
