@@ -682,6 +682,28 @@ def test_program_conflict_is_shown(page):
     expect(page.get_by_role('button', name='Güncel programla karşılaştır')).to_be_visible()
 
 
+def test_conflict_stays_although_the_own_program_was_saved(page):
+    page.evaluate("""()=>{const next=fakeHass.callWS;fakeHass.callWS=async m=>{const r=await next(m);
+      return m.type.endsWith('/draft')?{...r,conflict:true}:r;};}""")
+    paint(page)
+    save(page)
+    expect(status(page)).to_have_text('Siz kaydederken program termostatta da değiştirildi. Çizelgeyi kontrol edin.')
+    poll(page)
+    page.wait_for_timeout(200)
+    expect(status(page)).to_be_visible()
+
+
+def test_unconfirmed_conflict_offers_the_button(page):
+    page.evaluate("""()=>{const next=fakeHass.callWS;fakeHass.callWS=async m=>{const r=await next(m);
+      return m.type.endsWith('/draft')?{...r,conflict:true}:r;};}""")
+    paint(page)
+    page.evaluate('losesReply=true')
+    save(page)
+    expect(status(page)).to_contain_text('termostatta da değiştirildi')
+    expect(status(page)).to_contain_text('Taslağınız duruyor')
+    expect(status(page).get_by_role('button', name='Termostattan doğrula', exact=True)).to_be_enabled()
+
+
 @pytest.mark.parametrize('new_backend', [True, False])
 def test_draft_is_locked_only_by_a_changed_program(open_panel, new_backend):
     page = open_panel(setup='' if new_backend else 'window.oldBackend=true;')

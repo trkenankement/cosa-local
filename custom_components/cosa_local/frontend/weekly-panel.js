@@ -535,7 +535,9 @@ class CosaLocalPanel extends HTMLElement {
   }
   fail(code,command){
     const text=this.m[code](this.m.subject[command.operation]);
-    this.say('error',command.operation==='program'&&code!=='conflict'?text+' '+this.m.draftKept:text,{...command,code});
+    const kept=command.operation==='program'&&this.draftDirty();
+    // A conflict is for the user to check, whatever program the device ends up with.
+    this.say('error',kept?text+' '+this.m.draftKept:text,{...command,code,wanted:code==='conflict'?null:command.wanted});
   }
   // The settings a user can change, without readings such as the room temperature.
   settings(v){
@@ -562,7 +564,7 @@ class CosaLocalPanel extends HTMLElement {
     const f=this._feedback,box=make('div',null,'status '+f.tone);box.id='panelStatus';
     box.append(make('span',f.text,'statusText'));
     if(f.tone!=='error'){box.setAttribute('aria-hidden','true');return box;}  // read out by the live region
-    if(atControl&&f.code==='unconfirmed'&&this.isPending(this._view))box.append(this.resyncButton(make,'resync-here'));
+    if(atControl&&['unconfirmed','conflict'].includes(f.code)&&this.isPending(this._view))box.append(this.resyncButton(make,'resync-here'));
     const close=make('button',null,'statusClose');close.id='status-close';close.setAttribute('aria-label',this.m.close);
     close.title=this.m.close;close.append(glyph('close'));close.addEventListener('click',event=>this.closeFeedback(event));
     box.append(close);return box;
