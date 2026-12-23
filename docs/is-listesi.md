@@ -76,6 +76,44 @@ Hepsi çalışan Home Assistant'ta görüldü.
 - [ ] **A19 Mod değişince program taslağı kilitleniyor.** Taslak açıkken termostat başka yerden "Dışarıda"ya alındı. Program aynı olduğu halde "Cihaz durumu değişti" çıktı ve Kaydet kapandı. Koda göre haftalık programın kendi saat geçişi de aynı sonucu verir (`runtime.py`, `program_revision`).
   - Bitti: taslak yalnız program gerçekten değiştiyse çakışma sorar.
 
+### Düğme testlerinde bulunanlar
+
+İkinci pakette, test ajanlarının denemelerinde çıktı.
+
+**P1**
+
+- [ ] **A20 Cihaz seçince sayfa güncellenmiyor.** Yukarıdan cihaz seçildikten sonra panel başka bir yere tıklanana kadar kendini yenilemiyor. Termostatta profil değişti, 16 saniye boyunca eski değer göründü; ardından basılan ilk düğme hata verdi.
+  - Yer: `panel.js:271` (odak seçicideyken okuma yapılmıyor), `589` (her çizimde odak seçiciye geri veriliyor).
+- [ ] **A21 Onaylanmayan komuttan sonra "Bağlı değil" yazıyor.** Termostat bağlıyken kartlar 1-5 saniye kayboluyor. Telefonda sayfa başa sarıyor ve hata yazısı ekranın dışında kalıyor.
+  - Yer: `panel.js:302` (durum siliniyor, yeniden okunmuyor).
+- [ ] **A22 "Yeniden oku" kilidi açmıyor.** Yalnız Home Assistant'taki kaydı okuyor, termostata bir şey sormuyor. Kilit 42 saniye sonra da duruyordu; termostattan yeni bir durum gelince ya da yeniden bağlanınca açıldı.
+  - Bitti: düğme gerçekten çözer ya da ekranda ne yapılacağı yazar.
+
+**P2**
+
+- [ ] **A23 Onay kaybolursa panel yanlış durumu gösteriyor.** Termostat "Dışarıda 17°" çalışırken panel ve Home Assistant "Evde 22°" gösterdi, düğmeler de açıktı. "Evde" seçili sayıldığı için ona dönülemiyor.
+  - Yer: `runtime.py:397`; kilit, ilgisiz bir mesajla da açılıyor. Açık bağlantıda onayın kaybolması nadir olmalı.
+- [ ] **A24 Hata yazısının süresi yanlış.** Sorun çözülünce de duruyor; bağlantı komut sırasında koparsa 1-3 saniyede kayboluyor ve komutun uygulanmadığı hiç yazmıyor (`panel.js:242-247`).
+- [ ] **A25 Sıcaklık değişikliği kaybolabiliyor.** + düğmesine basıp 0,8 saniye dolmadan başka sayfaya geçince komut gitmiyor, uyarı da çıkmıyor (`panel.js:223`).
+- [ ] **A26 Kısa süren Home Assistant yeniden başlatması taslağı siliyor.** Yaklaşık 4 saniyelik kesintide 4/4 kez taslak, sekme ve seçili cihaz kayboldu; daha uzun kesintide korunuyor.
+- [ ] **A27 Havalandırma düğmesinin neden kapalı olduğu yazmıyor.** Pencere algılama kapalıyken düğme sönük, açıklama yok.
+- [ ] **A28 İstasyon ve otomatik modda yazı düğmelerle çelişiyor.** "Diğer modlarda kontrol kapalıdır" yazıyor ama profil düğmeleri çalışıyor. +/− düğmelerinin neden olmadığı yazmıyor.
+- [ ] **A29 Termostattan yapılan değişiklikten hemen sonra ilk tıklama reddediliyor.** Altı denemenin dördünde "İşlem doğrulanamadı" çıktı; oysa komut hiç gönderilmemişti.
+  - Bitti: panel durumu yeniler ve "Durum değişti, tekrar deneyin" der.
+- [ ] **A30 Kombi önerisi durmadan yükseliyor.** "Kombiyi 48 °C yaptım" düğmesine basınca hemen "48 yetmiyor, 51 deneyin" çıkıyor. Bastıkça 4 saniyede 65 °C'ye ulaştı.
+  - Yer: `flow_ha.py:351`; kombi değeri değişince eski ölçümler silinmiyor.
+- [ ] **A31 Öneri uygulanmışken hâlâ kazanç vaat ediliyor.** Kombi önerilen 55 °C'deyken İstatistik "%2,1 kazandırır" diyor. Cihaz sekmesi tek sabit değer öneriyor, istatistik saat saat değişen eğriyle karşılaştırıyor (`panel.py:250`). A12'nin nedeni de muhtemelen bu.
+
+**P3**
+
+- [ ] **A32** Adım 0,2 iken 31,9'dan 32'ye ve 5,1'den 5'e geçilemiyor (`panel.js:345`).
+- [ ] **A33** + komutunun ikinci yarısı kaybolursa Özel sıcaklığı değişmiş, mod değişmemiş oluyor; mesaj bunu söylemiyor.
+- [ ] **A34** Tek bir aralık dışı oda ya da nem değeri (ör. %101), sonraki ölçüme kadar bütün ısıtma düğmelerini kaldırıyor.
+- [ ] **A35** Klavyeyle profil seçince odak kayboluyor, Tab sayfanın başından başlıyor.
+- [ ] **A36** Kombi değeri bilinmiyorken "Bu değer bu havada yetmiyor" yazıyor; önce değer sorulmalı.
+- [ ] **A37** "Isıtma aktif" sensörü Home Assistant'ta "Açık" yerine "Sıcak" görünüyor (`binary_sensor.py`).
+- [ ] **A38** İstatistik dosyası okunamazsa "Yeniden dene" hiç işe yaramıyor, Onarımlar'da da bildirim çıkmıyor.
+
 ---
 
 ## B. Kullanıcı testleri: her düğme
@@ -89,27 +127,27 @@ Kural: her satır masaüstü ve telefonda, açık ve koyu temada, Türkçe ve İ
 | No | Düğme | Beklenen | Durum |
 | --- | --- | --- | --- |
 | B101 | Cihazdan oku | Güncel durum gelir, eski mesaj silinir | ✅ |
-| B102 | Cihaz seçimi | Seçilen cihazın verisi gelir | ⚠️ A07 |
+| B102 | Cihaz seçimi | Seçilen cihazın verisi gelir | ⚠️ A07, A20 |
 | B103 | Dört sekme, fareyle | Sekme açılır | ⚠️ A01 |
-| B104 | Dört sekme, klavyeyle (ok, Home, End) | Odak ve sekme birlikte ilerler | ✅ Home ve sağ ok denendi, ⬜ sol ok ve End |
-| B105 | Taslak varken cihaz değiştirme | Onay sorulur | ⬜ |
-| B106 | Telefonda menü düğmesi | Yan menü açılır | ⬜ düğme var, basılmadı |
+| B104 | Dört sekme, klavyeyle (ok, Home, End) | Odak ve sekme birlikte ilerler | ✅ |
+| B105 | Taslak varken cihaz değiştirme | Onay sorulur | ✅ |
+| B106 | Telefonda menü düğmesi | Yan menü açılır | ✅ |
 
 ### B2. Genel sekmesi
 
 | No | Düğme | Beklenen | Durum |
 | --- | --- | --- | --- |
-| B201 | + ve − | Hedef değişir, Özel profille Manuel'e geçer | ✅, ⚠️ A04 |
+| B201 | + ve − | Hedef değişir, Özel profille Manuel'e geçer | ✅, ⚠️ A04, A25 |
 | B202 | Artı düğmesine 5 kez hızlı basma | Tek komut gider | ✅ |
-| B203 | + ve − alt/üst sınırda (5 ve 32 °C) | Düğme kapanır | ⬜ |
+| B203 | + ve − alt/üst sınırda (5 ve 32 °C) | Düğme kapanır | ✅, ⚠️ A32 |
 | B204 | Evde, Uyku, Dışarıda, Özel | Profil manuel olarak uygulanır | ✅ |
 | B205 | Haftalık program | Programa döner | ✅ |
 | B206 | Manuel | O anki profille manuele geçer | ✅ |
 | B207 | Havalandırmayı aç / kapat | Açılır, bitiş saati yazar, kapanınca eski moda döner | ✅, ⚠️ A01 |
-| B208 | Pencere algılama kapalıyken havalandırma | Neden kapalı olduğu yazar | ⬜ panelde |
-| B209 | Onay gelmeyen komut | Uyarı ve çözüm görünür | ⚠️ A05, A09 (8,8 saniye beklendi) |
+| B208 | Pencere algılama kapalıyken havalandırma | Neden kapalı olduğu yazar | ⚠️ A27 |
+| B209 | Onay gelmeyen komut | Uyarı ve çözüm görünür | ⚠️ A05, A09, A21-A24 |
 | B210 | Cihaz bağlı değilken | "Cihaza ulaşılamıyor" yazar | ✅ |
-| B211 | İstasyon ve otomatik modda sekme | Moddan çıkış yolu açık | ⬜ |
+| B211 | İstasyon ve otomatik modda sekme | Moddan çıkış yolu açık | ✅ çıkılabiliyor, ⚠️ A28 |
 
 ### B3. Program sekmesi
 
@@ -140,14 +178,14 @@ Kural: her satır masaüstü ve telefonda, açık ve koyu temada, Türkçe ve İ
 
 | No | Düğme | Beklenen | Durum |
 | --- | --- | --- | --- |
-| B401 | Bugün, Dün, 7 gün, Bu ay, Geçen ay, 30 gün, 365 gün | Dönem değişir | ✅, ⚠️ C11 |
+| B401 | Bugün, Dün, 7 gün, Bu ay, Geçen ay, 30 gün, 365 gün | Dönem değişir | ✅ sayılar CSV ve ham kayıtla aynı, ⚠️ C11 |
 | B402 | Özel tarih aralığı → Göster | Aralık gelir | ✅, ⚠️ A11 |
 | B403 | Yenile | Veri yeniden okunur | ✅ |
-| B404 | Tekrar dene (okuma hatasında) | Yeniden okur | ⬜ |
+| B404 | Tekrar dene (okuma hatasında) | Yeniden okur | ✅, ⚠️ A38 |
 | B405 | Ayrıntılar, Nasıl hesaplandı?, Geçmişi yönet | Açılır | ✅ |
 | B406 | CSV indir | Dosya iner | ✅, ⚠️ C12 |
 | B407 | İstatistikleri sil → vazgeç | Silinmez | ✅ |
-| B408 | İstatistikleri sil → onayla | Silinir, eski veri görünmez | ⬜ |
+| B408 | İstatistikleri sil → onayla | Silinir, eski veri görünmez | ✅ |
 | B409 | Hiç veri yokken sekme | "Veri toplanıyor" yazar | ⚠️ A13 |
 
 ### B5. Cihaz sekmesi
@@ -158,10 +196,10 @@ Kural: her satır masaüstü ve telefonda, açık ve koyu temada, Türkçe ve İ
 | B502 | Havalandırma süresi | Süre değişir | ✅ 30 ve 15 dk |
 | B503 | Isıtma aralığı: Değiştir, Vazgeç, Kaydet | Aralık yazılır | ✅ |
 | B504 | Öneriyi izle / Sabit tut, kombi değeri +/− | Tercih ve değer saklanır | ✅ |
-| B505 | "Öneriyi kombiye girdim", "Kombiyi X yaptım" | Değer kaydedilir | ⬜ düğmeler görünmedi, koşulu kurulacak |
-| B506 | Kadran adımı | Genel sekmesinde +/− adımı değişir | ✅, sayfa yenilenince unutulur (F05) |
+| B505 | "Öneriyi kombiye girdim", "Kombiyi X yaptım" | Değer kaydedilir | ✅ düğmeler çalışıyor, ⚠️ A30, A31, A36 |
+| B506 | Kadran adımı | Genel sekmesinde +/− adımı değişir | ✅, sayfa yenilenince unutulur (F05), ⚠️ A32 |
 | B507 | Hesap ayrıntıları, Gelişmiş | Açılır | ✅ |
-| B508 | Yeniden oku / Yeniden dene | Durum yenilenir | ⬜ |
+| B508 | Yeniden oku / Yeniden dene | Durum yenilenir | ✅ Yeniden dene, ⚠️ Yeniden oku: A22 |
 
 ### B6. Kurulum ve ayar pencereleri
 
@@ -192,11 +230,11 @@ Kural: her satır masaüstü ve telefonda, açık ve koyu temada, Türkçe ve İ
 | --- | --- | --- |
 | B701 | Termostat: ön ayarlar | ✅ |
 | B702 | Termostat: sıcaklık ayarı | ⚠️ A04 |
-| B703 | Termostat kartı, ayrıntı penceresi, kapatma isteği | ⬜ kart, ✅ kapatma hata veriyor (cihazda kapalı modu yok) |
-| B704 | Dört profil sıcaklığı | ✅ Uyku, ⬜ diğerleri |
+| B703 | Termostat kartı, ayrıntı penceresi, kapatma isteği | ✅, ⚠️ A04 |
+| B704 | Dört profil sıcaklığı | ✅ |
 | B705 | Kombide ayarlı petek suyu sıcaklığı, petek suyu ayarı | ✅ |
 | B706 | Havalandırma süresi, pencere algılama, havalandırma düğmeleri | ✅ |
-| B707 | Sensörler: her birinin adı, birimi, simgesi | ⬜ tek tek |
+| B707 | Sensörler: her birinin adı, birimi, simgesi | ✅, ⚠️ A37, F08 |
 | B708 | Yönetici olmayan kullanıcı | ✅ panel menüde yok, komutlar reddedildi |
 
 ---
@@ -226,13 +264,19 @@ Kural: her satır masaüstü ve telefonda, açık ve koyu temada, Türkçe ve İ
 - [ ] **C21 (P3) Yüzde ve saat biçimi.** İngilizcede "48%" ile "47 %" bir arada; saat dile göre yazılsın.
 - [ ] **C22 (P3) Ekran okuyucu ve klavye turu.** Bütün panel yalnız klavyeyle ve ekran okuyucuyla kullanılsın.
 - [ ] **C23 (P3) Orta boy ekranlar.** 768 ve 1024 piksel ile çok geniş ekran denenmedi.
+- [ ] **C24 (P2) Bekleme durumu telefonda görünmüyor.** Yazı ekranın üstünde kalıyor, basılan düğme de tepki vermiyor.
+- [ ] **C25 (P2) Açık pencere Genel sekmesinde yazsın.** Bugün yalnız "Havalandırma: Açık" görünüyor; ısıtmanın neden durduğu anlaşılmıyor.
+- [ ] **C26 (P2) Çevrimdışıyken Genel sekmesinde "Yeniden dene" yok,** Cihaz sekmesinde var.
+- [ ] **C27 (P2) Yarım dönem tam dönemle karşılaştırılıyor.** "Bugün" bütün "Dün" ile, "Bu ay" bütün geçen ayla.
+- [ ] **C28 (P3) Kombi kartı** açılıştan sonra yaklaşık bir dakika görünmüyor; dış sıcaklık kaynağı yoksa hiç çıkmıyor. İkisi de açıklanmıyor.
+- [ ] **C29 (P3)** "Cihaz saat kaynağı" satırında ham `boot` sözcüğü görünüyor.
 
 ---
 
 ## D. Kod testleri
 
 - [x] **D01 (P1) Sentetik cihazı depoya ekle.** Yapıldı: `tests/e2e`. Bu incelemede kullanılan düzen (gerçek HA + TLS/MQTT ile bağlanan sahte Cosa + tıklayan tarayıcı) `tests/e2e` altına yazılsın. Gecikme, yanıtsız kalma, kopma ve dışarıdan değişiklik ayarlanabilsin. **Diğer test işleri buna dayanır; önce bu yapılmalı.**
-- [ ] **D02 (P1) A01-A19 için birer test.** Önce hatayı gösteren test, sonra düzeltme.
+- [ ] **D02 (P1) A bölümündeki her madde için bir test.** Önce hatayı gösteren test, sonra düzeltme.
 - [ ] **D03 (P1) B tablosunun tamamı otomatik test olsun.** Her düğme için en az bir başarı, bir hata.
 - [ ] **D04 (P1) Program kaydı:** 1, 41, 480 ve 672 dilim; 0,1, 1 ve 3 saniye gecikme; yarıda kopma; gece yarısı geçişi.
 - [ ] **D05 (P2) Kapsamı düşük dosyalar:** `config_flow.py` %72, `panel.py` %74, `number.py` %79, `native_config.py` %80, `select.py` %81, `climate.py` %82, `local_services.py` %82.
@@ -320,6 +364,8 @@ Bunları ajan yapamaz; sizin termostatınız gerekir. Önce simülasyon ve sente
 - [ ] **J06 (P2)** Yerel saat hizmeti (DNS + 80 portu).
 - [ ] **J07 (P2)** İnternet kapalıyken bir hafta kullanım.
 - [ ] **J08 (P3)** OpenTherm bağlı cihaz ve başka modeller.
+- [ ] **J09 (P2)** İstasyon ya da otomatik moddayken pencere açılması. Sentetik cihazda termostat pencere kapanana kadar "kullanılamıyor" oluyor (`runtime.py:193`). Gerçek cihaz da böyle davranıyorsa A bölümüne taşınır.
+- [ ] **J10 (P2)** Termostatın kendiliğinden ne sıklıkta durum bildirdiği; A22 ve A23'ün ne kadar sık yaşanacağını belirler.
 
 ---
 
@@ -329,11 +375,11 @@ Bunları ajan yapamaz; sizin termostatınız gerekir. Önce simülasyon ve sente
 | --- | --- | --- | --- | --- |
 | 1 | Test düzeni | D01 | Test ajanı | Sahte cihazla dört sekme otomatik açılır |
 | 2 | Kalan düğmeler | B tablosundaki ⬜ satırlar | Kullanıcı testi ajanı | Boş satır kalmaz, yeni bulgular A'ya eklenir |
-| 3 | Günlük hatalar | A01-A06, D02, D04 | Arka uç ve panel ajanı | P1 hataların testi geçer |
+| 3 | Günlük hatalar | A01-A06, A20-A22, D02, D04 | Arka uç ve panel ajanı | P1 hataların testi geçer |
 | 4 | Gerçek cihaz | J01, J02 | Siz | Termostat ekranı ile panel aynı |
 | 5 | Tasarım | C01-C03, C08, sonra kalan C | Tasarım ajanı | Önce ekran taslağı, onayınızdan sonra kod |
 | 6 | Kod temizliği | E01-E12 | Kod temizliği ajanı | Davranış aynı, bütün testler yeşil |
-| 7 | Kalan hatalar | A07-A19, H | Panel ve metin ajanı | Her maddenin testi var |
+| 7 | Kalan hatalar | A07-A19, A23-A38, H | Panel ve metin ajanı | Her maddenin testi var |
 | 8 | Eksikler | F01-F08 | İlgili ajan | Madde madde |
 | 9 | Kalite ve belge | D05-D12, G, I | Test ve belge ajanı | Yeni sürüm hazır |
 
