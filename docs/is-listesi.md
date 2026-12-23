@@ -14,6 +14,7 @@
 - Gerçek Home Assistant 2026.12.2, Türkçe ve İngilizce arayüz, masaüstü ve telefon boyu, açık ve koyu tema.
 - Gerçek TLS/MQTT ile bağlanan **sentetik** bir Cosa (her komuta 0,3 saniyede yanıt veriyor) ve 75 günlük uydurma geçmiş.
 - Gerçek termostat kullanılmadı. Gerçek cihaz isteyen işler J bölümünde.
+- İkinci turda dört test ajanı kalan düğmeleri `tests/e2e` düzeniyle denedi. Telefon, koyu tema ve İngilizce örneklerle denendi, her düğme için bütün birleşimler değil.
 - Mevcut testler: 469 birim, 61 Home Assistant, 64 tarayıcı testi geçti. Birim ve Home Assistant testlerinin toplam kapsamı %89. Aşağıdaki hataları bu testler yakalamıyor.
 
 ## Önce sizin karar vereceğiniz konular
@@ -98,6 +99,12 @@ Hepsi çalışan Home Assistant'ta görüldü.
   - Bitti: bekleyen komut kayıt bitince uygulanır.
 - [ ] **A40 Telefonda parmak program çizelgesindeyken sayfa kaymıyor.** Çizelge ekranın büyük bölümünü kapladığı için kullanıcı takılıyor. Telefon yan çevrilince de kaydırma hareketi günleri seçiyor.
   - Yer: `panel.js:73` (`touch-action:none`). C08 ile birlikte yapılır.
+- [ ] **A48 "Kayıt aralığı" ve "Saklama süresi" seçimi görünmüyor.** Pencere açılınca hiçbir seçenek işaretli değil, tıklayınca da işaretlenmiyor; değer yine de kaydediliyor. Kullanıcı görmeden 30 günü seçerse eski kayıtlar siliniyor (denemede 1766 saatten 721'e indi).
+  - Yer: `config_flow.py:391-392`; muhtemel neden seçeneklerin metin yerine sayı olması.
+  - Bitti: seçili değer görünür; süre kısaltılırsa silinecek kayıt için onay sorulur.
+- [ ] **A49 Onarımlar, hiç kullanılmamış başlangıç dosyasını sildirebiliyor.** Klasördeki `cosa_bootstrap.json` içe aktarılmamış olsa da "Cosa Local kendi kopyasını saklıyor" deniyor ve düğme dosyayı siliyor. Dosyanın başka kopyası olmayabilir.
+  - Yer: `__init__.py:257`, `repairs.py:33`.
+  - Bitti: silme yalnız gerçekten içe aktarılmış dosya için önerilir.
 
 **P2**
 
@@ -120,6 +127,9 @@ Hepsi çalışan Home Assistant'ta görüldü.
 - [ ] **A44 Tek çakışan dilim bütün taslağı çıkmaza sokuyor.** Hangi dilimin çakıştığı görünmüyor; tek yol geri almak ya da taslağı silmek.
   - Bitti: çakışan dilimler işaretlenir, "benimki" ya da "cihazdaki" seçilir.
 - [ ] **A45 Onay kaybolursa ekranda yanlış program kalıyor.** Sayfa yenilense de düzelmiyor, uyarı yok; sonraki kayıt gizli kalan dilimi geri yazabiliyor. A23 ile aynı kök.
+- [ ] **A50 "Yerel servisler"de Cosa adresi silinemiyor.** Alan boşaltılıp gönderilince başarılı deniyor, eski adres kalıyor (`config_flow.py:380`).
+- [ ] **A51 Yanlış yazılan Cosa adresi kurulum formunu kilitliyor.** Alan boşaltılsa bile hatalı değer geri geliyor; geçerli bir adres yazmak ya da baştan başlamak gerekiyor (`config_flow.py:190, 251`).
+- [ ] **A52 Home Assistant bir günden uzun kapalı kalınca istatistik kaydı duruyor.** İki günlük boşlukla denendi. Saat doğru olduğu halde "sistem tarihini kontrol edin" bildirimi çıkıyor; onaylanana kadar yeni kayıtlar yalnız bellekte ve yeniden başlatınca kayboluyor (`statistics_ha.py`).
 
 **P3**
 
@@ -132,6 +142,9 @@ Hepsi çalışan Home Assistant'ta görüldü.
 - [ ] **A38** İstatistik dosyası okunamazsa "Yeniden dene" hiç işe yaramıyor, Onarımlar'da da bildirim çıkmıyor.
 - [ ] **A46** Çizelgede klavye: Pazartesi'de yukarı ok 00.00'a, Pazar'da aşağı ok 23.45'e atlıyor. Boyadıktan sonra odak kayboluyor. Toplu seçim yok (`panel.js:634`).
 - [ ] **A47** Sonucu olmayan işlemler (aynı profille boyama gibi) boş bir "Geri al" adımı ekliyor ve seçimi siliyor.
+- [ ] **A53** Wi-Fi kurulumu sürerken sayfa yenilenirse gönderim arkada sürüyor; yeni deneme yalnız "Kurulum başarısız." diyor.
+- [ ] **A54** Saat farkı bildirimi ham saniye gösteriyor ("-3701") ve fark değişse de güncellenmiyor (`clock_health.py:49`).
+- [ ] **A55** Aynı Cosa adresiyle ikinci bir kayıt uyarısız ekleniyor.
 
 ---
 
@@ -224,23 +237,23 @@ Kural: her satır masaüstü ve telefonda, açık ve koyu temada, Türkçe ve İ
 
 | No | Adım | Durum |
 | --- | --- | --- |
-| B601 | Yeni ya da sıfırlanmış Cosa kur | ✅ kayıt oluştu, sentetik cihaz eşleşti, ⚠️ A14 |
-| B602 | Aynı adımda boş ve hatalı adres | ✅ hata doğru alanda çıktı |
-| B603 | Başlangıç dosyasıyla bağla | ⬜ form açıldı, dosyayla denenmedi |
+| B601 | Yeni ya da sıfırlanmış Cosa kur | ✅, ⚠️ A14, A51 |
+| B602 | Aynı adımda boş ve hatalı adres | ✅ hata doğru alanda, ⚠️ A51 |
+| B603 | Başlangıç dosyasıyla bağla | ✅ geçerli dosyayla eşleşti, 14 hatalı dosya reddedildi, ⚠️ H09 |
 | B604 | Önce simülasyonla dene | ✅ |
 | B605 | Ağ ön kontrolü | ✅, ⚠️ H05 |
-| B606 | Yapılandır → Wi-Fi kurulumu | ⬜ yalnız hatalı giriş denendi |
-| B607 | Yapılandır → Yeniden eşleştir | ⬜ yalnız onaysız gönderim denendi |
-| B608 | Yapılandır → Yerel DNS / saat | ✅ ikisi de açıldı, doğru yanıt verdi |
-| B609 | Yapılandır → HA denetimli kontrol | ⚠️ A15, ⬜ elektrik kesintisi senaryosu |
+| B606 | Yapılandır → Wi-Fi kurulumu | ✅ sentetik cihazla (7,9 saniye), ⚠️ A53; gerçek Wi-Fi: J11 |
+| B607 | Yapılandır → Yeniden eşleştir | ✅ |
+| B608 | Yapılandır → Yerel DNS / saat | ✅, ⚠️ A50 |
+| B609 | Yapılandır → HA denetimli kontrol | ✅ elektrik kesintisinden sonra 20 saniyede eski moda döndü, ⚠️ A15 |
 | B610 | Yapılandır → Dış sıcaklık kaynağı | ✅ |
-| B611 | Yapılandır → Petek suyu sıcaklığı | ✅ geçersiz değerler reddedildi, ⬜ kombi çıkışına yazma |
-| B612 | Yapılandır → İstatistik ve depolama | ✅ kapatıp açma, ⬜ süre değiştirme |
-| B613 | Yeniden yapılandır (IP değişimi) | ⬜ form açıldı |
+| B611 | Yapılandır → Petek suyu sıcaklığı | ✅ kombi çıkışına yazdı, ⚠️ H10 |
+| B612 | Yapılandır → İstatistik ve depolama | ⚠️ A48 |
+| B613 | Yeniden yapılandır (IP değişimi) | ✅ yeni adreste cihaz 8 saniyede bağlandı |
 | B614 | Simülasyon kaydında Yapılandır | ⚠️ H04 |
 | B615 | Tanılamayı indir | ✅ adres ve kimlik yok |
-| B616 | Kaydı silme ve yeniden ekleme | ⬜ |
-| B617 | Onarımlar: dosya, saat, izin, port, adres, depolama bildirimleri | ⬜ her biri üretilip düğmesine basılacak |
+| B616 | Kaydı silme ve yeniden ekleme | ✅, ⚠️ H11 |
+| B617 | Onarımlar: dosya, saat, izin, port, adres, depolama bildirimleri | ✅ on bildirimin hepsi üretildi, ⚠️ A49, A52, A54 |
 | B618 | Home Assistant'ı yeniden başlatma | ✅ cihaz kendiliğinden bağlandı |
 
 ### B7. Home Assistant varlıkları
@@ -366,6 +379,12 @@ Kural: her satır masaüstü ve telefonda, açık ve koyu temada, Türkçe ve İ
 - [ ] **H06 (P2)** Dış sıcaklık adımı "Seçmezseniz bu hesaplar veri alamaz" diyor; tek hava durumu varlığı varsa kendiliğinden kullanılıyor.
 - [ ] **H07 (P3)** "Bağlantı: Kontrol edilebilir." cümlesi anlaşılır yazılsın.
 - [ ] **H08 (P3)** Yeniden yapılandırma hatası adresin yalnız başlangıç dosyalı kayıtlarda olduğunu söylüyor; dosyasız kayıtlarda da var.
+- [ ] **H09 (P2)** Başlangıç dosyası okunamıyor, yanlış klasörde ya da cihaz desteklenmiyorsa hep aynı "geçerli değil" yazısı çıkıyor.
+- [ ] **H10 (P2)** Petek suyu formunda aralık dışı sayı girilince İngilizce "value must be at least 20" çıkıyor, izin verilen aralık yazmıyor.
+- [ ] **H11 (P2)** Kaydı silmek Cosa Local'in kendi istatistik geçmişini de siliyor ama pencere bunu söylemiyor.
+- [ ] **H12 (P2)** Eşleştirme tamamlandığında hiçbir yerde haber verilmiyor (F02 ile birlikte).
+- [ ] **H13 (P3)** Ağ ön kontrolü sonuçları kullanıcının değil Home Assistant'ın dilinde; "tekrar çalıştır" yazılan değerleri unutuyor.
+- [ ] **H14 (P3)** Entegrasyon sayfasında iki cihazın adı da "Cosa Local"; adlandırma penceresinde marka simgesi kırık.
 
 ## I. Depo ve dallar
 
@@ -388,6 +407,7 @@ Bunları ajan yapamaz; sizin termostatınız gerekir. Önce simülasyon ve sente
 - [ ] **J08 (P3)** OpenTherm bağlı cihaz ve başka modeller.
 - [ ] **J09 (P2)** İstasyon ya da otomatik moddayken pencere açılması. Sentetik cihazda termostat pencere kapanana kadar "kullanılamıyor" oluyor (`runtime.py:193`). Gerçek cihaz da böyle davranıyorsa A bölümüne taşınır.
 - [ ] **J10 (P2)** Termostatın kendiliğinden ne sıklıkta durum bildirdiği; A22 ve A23'ün ne kadar sık yaşanacağını belirler.
+- [ ] **J11 (P2)** Gerçek modemle Wi-Fi kurulumu ve fabrika ayarından eşleştirme.
 
 ---
 
@@ -395,13 +415,13 @@ Bunları ajan yapamaz; sizin termostatınız gerekir. Önce simülasyon ve sente
 
 | Sıra | Paket | Maddeler | Kim | Ne zaman biter |
 | --- | --- | --- | --- | --- |
-| 1 | Test düzeni | D01 | Test ajanı | Sahte cihazla dört sekme otomatik açılır |
-| 2 | Kalan düğmeler | B tablosundaki ⬜ satırlar | Kullanıcı testi ajanı | Boş satır kalmaz, yeni bulgular A'ya eklenir |
-| 3 | Günlük hatalar | A01-A06, A20-A22, A39-A41, A45, D02, D04 | Arka uç ve panel ajanı | P1 hataların testi geçer |
+| 1 | Test düzeni | D01 | Test ajanı | ✅ Bitti |
+| 2 | Kalan düğmeler | B tablosu | Dört test ajanı | ✅ Bitti; yeni bulgular A20-A55 |
+| 3 | Günlük hatalar | A01-A06, A20-A22, A39-A41, A45, A48, A49, D02, D04 | Arka uç ve panel ajanı | P1 hataların testi geçer |
 | 4 | Gerçek cihaz | J01, J02 | Siz | Termostat ekranı ile panel aynı |
 | 5 | Tasarım | C01-C03, C08, sonra kalan C | Tasarım ajanı | Önce ekran taslağı, onayınızdan sonra kod |
 | 6 | Kod temizliği | E01-E12 | Kod temizliği ajanı | Davranış aynı, bütün testler yeşil |
-| 7 | Kalan hatalar | A07-A19, A23-A38, A42-A47, H | Panel ve metin ajanı | Her maddenin testi var |
+| 7 | Kalan hatalar | A07-A19, A23-A38, A42-A44, A46, A47, A50-A55, H | Panel ve metin ajanı | Her maddenin testi var |
 | 8 | Eksikler | F01-F08 | İlgili ajan | Madde madde |
 | 9 | Kalite ve belge | D05-D12, G, I | Test ve belge ajanı | Yeni sürüm hazır |
 
