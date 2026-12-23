@@ -15,6 +15,10 @@ MODULE=Path(__file__).resolve().parents[2]/'custom_components/cosa_local/fronten
 FIXTURE='''
 window.requests=[]; window.rows=Array.from({length:7},(_,d)=>'3'.repeat(24)+'2'.repeat(12)+'4'.repeat(32)+'2'.repeat(20)+'3'.repeat(8));
 window.rev='a'.repeat(64); window.editable=true; window.mode='manual'; window.returnMode='manual'; window.interrupt=false;window.option='home';window.profiles={home:22,sleep:19,away:17,custom:23};window.duration=15;window.detection=true;window.online=true;window.pending=false;window.controlFail=false;
+window.oldBackend=false;
+// Like the real backend: depends on the program only, not on mode, profile or temperatures.
+window.programRevision=(week=rows)=>{let h=7;for(const c of week.join(''))h=(h*31+Number(c))>>>0;return h.toString(16).padStart(64,'0');};
+window.targetProfile=()=>rows.some(row=>row.includes('5'))?option:null;
 window.fakeHass={language:'tr',config:{time_zone:'Europe/Istanbul'},user:{id:'fixture-user',is_admin:true},callWS:async(msg)=>{
   requests.push(structuredClone(msg));
   if(msg.type==='cosa_local/entries')return [{entry_id:'fixture-entry',simulation:true}];
@@ -22,19 +26,21 @@ window.fakeHass={language:'tr',config:{time_zone:'Europe/Istanbul'},user:{id:'fi
     const status={initialized:true,connected:online,live_ready:online,pending_write:pending};
     if(!online)return {available:false,simulation:true,editable:false,status};
     const normal=!pending&&['manual','schedule'].includes(mode);
-    return {available:true,simulation:true,editable:window.editable&&['manual','schedule'].includes(mode)&&!pending,reason:pending?'pending':window.editable&&['manual','schedule'].includes(mode)?null:'manual_required',lock_reason:pending?'pending':['manual','schedule'].includes(mode)?null:mode==='ventilation'?'ventilation':'mode',revision:rev,rows:[...rows],profiles:{...profiles},mode:window.mode,status,control:{temperature:23.8,humidity:54.4,rssi:-63,powerSource:'battery',target:profiles[option],option,heating:false,child_lock:false,detection,window_detected:false,duration,ventilation:mode==='ventilation',rollback_at:mode==='ventilation'?'2026-01-01T12:15:00Z':null,capabilities:{normal,manual_target:normal&&!(mode==='schedule'&&option==='custom')&&!rows.some(row=>row.includes('5')),ventilation_on:normal&&detection,ventilation_off:!pending&&mode==='ventilation'}}};}
+    return {available:true,simulation:true,editable:window.editable&&['manual','schedule'].includes(mode)&&!pending,reason:pending?'pending':window.editable&&['manual','schedule'].includes(mode)?null:'manual_required',lock_reason:pending?'pending':['manual','schedule'].includes(mode)?null:mode==='ventilation'?'ventilation':'mode',revision:rev,...(oldBackend?{}:{program_revision:programRevision()}),rows:[...rows],profiles:{...profiles},mode:window.mode,status,control:{target_profile:targetProfile(),temperature:23.8,humidity:54.4,rssi:-63,powerSource:'battery',target:profiles[option],option,heating:false,child_lock:false,detection,window_detected:false,duration,ventilation:mode==='ventilation',rollback_at:mode==='ventilation'?'2026-01-01T12:15:00Z':null,capabilities:{normal,manual_target:normal,ventilation_on:normal&&detection,ventilation_off:!pending&&mode==='ventilation'}}};}
   if(msg.type==='cosa_local/statistics')return window.stats?structuredClone(window.stats):{available:false,simulation:true};
   if(msg.type==='cosa_local/program/draft'){
-    if(msg.revision!==rev)throw Error('stale');const changes=[];
-    for(let d=0;d<7;d++)for(let i=0;i<96;i++)if(rows[d][i]!==msg.rows[d][i])changes.push([d,i,msg.rows[d][i]]);
-    let confirmed=0;for(const [d,i,c] of changes){rows[d]=rows[d].slice(0,i)+c+rows[d].slice(i+1);confirmed++;if(window.interrupt)break;}
-    rev=rev[0]==='a'?'b'.repeat(64):'a'.repeat(64);return {result:window.interrupt?'interrupted':'confirmed',confirmed,requested:changes.length,pending:window.interrupt};
+    if(![rev,...(oldBackend?[]:[programRevision()])].includes(msg.revision))throw {code:'stale',message:'state changed'};
+    const requested=[...msg.rows.join('')].filter((c,i)=>c!==rows.join('')[i]).length;
+    // One command for the whole program: all of it or nothing.
+    if(window.interrupt){pending=true;return {result:'interrupted',confirmed:0,requested,pending:true,conflict:false};}
+    rows=[...msg.rows];
+    rev=rev[0]==='a'?'b'.repeat(64):'a'.repeat(64);return {result:'confirmed',confirmed:requested,requested,pending:false,conflict:false};
   }
   if(msg.type==='cosa_local/control'){
-    if(msg.revision!==rev||controlFail)throw Error('stale');
+    if(msg.revision!==rev||controlFail)throw {code:controlFail?'cosa_unavailable':'stale',message:'refused'};
     if(msg.operation==='schedule')mode='schedule';else if(msg.operation==='manual'){mode='manual';option=msg.profile;}
     else if(msg.operation==='temperature')profiles[msg.profile]=msg.value;
-    else if(msg.operation==='manual_target'){if(!['manual','schedule'].includes(mode)||rows.some(row=>row.includes('5')))throw Error('protected');profiles.custom=msg.value;mode='manual';option='custom';}
+    else if(msg.operation==='manual_target'){if(!['manual','schedule'].includes(mode))throw Error('protected');if(targetProfile())profiles[targetProfile()]=msg.value;else{profiles.custom=msg.value;mode='manual';option='custom';}}
     else if(msg.operation==='window_duration')duration=msg.minutes;
     else if(msg.operation==='window_detection')detection=msg.enabled;
     else if(msg.operation==='ventilation_on'){returnMode=mode;mode='ventilation';}else if(msg.operation==='ventilation_off')mode=returnMode;else throw Error('bad operation');
@@ -141,7 +147,7 @@ class BrowserTests(unittest.TestCase):
         self.pick_range()
         self.assertEqual(self.page.evaluate('rows[6].slice(92)'), '3333')
         self.page.once('dialog',lambda d:d.accept());self.page.get_by_role('button',name='Kaydet',exact=True).click()
-        expect(self.page.get_by_role('status')).to_have_text('Onaylanan dilim: 4/4');expect(self.page.get_by_role('alert')).to_have_text('')
+        expect(self.page.get_by_role('status')).to_have_text('Program kaydedildi.');expect(self.page.get_by_role('alert')).to_have_text('')
         self.assertEqual(self.page.evaluate('rows[6].slice(92)'), '5555')
         self.assertEqual(self.page.evaluate('requests.slice(-2).map(r=>r.type)'),['cosa_local/program/draft','cosa_local/program/get'])
     def test_cancel_sends_nothing(self):
@@ -160,15 +166,15 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(self.page.evaluate('requests.length'),2)
     def test_partial_result_and_refresh(self):
         self.page.evaluate('window.interrupt=true');self.pick_range();self.page.once('dialog',lambda d:d.accept());self.page.get_by_role('button',name='Kaydet',exact=True).click()
-        expect(self.page.get_by_role('alert')).to_have_text('İşlem kesildi. Onaylanan dilim: 1/4')
+        expect(self.page.get_by_role('alert')).to_contain_text('Program değişikliği gönderildi ama termostat onaylamadı.')
         self.assertEqual(self.page.evaluate('requests.filter(r=>r.type.endsWith("/draft")).length'),1)
         expect(self.page.get_by_role('button',name='Kaydet',exact=True)).to_be_disabled()
-        expect(self.page.get_by_role('button',name='Güncel programla karşılaştır')).to_be_visible()
+        expect(self.page.locator('#draft-discard')).to_be_enabled()  # the draft is kept until the program is confirmed
     def test_schedule_edit_does_not_switch_mode(self):
         self.page.evaluate('window.mode="schedule"');self.page.get_by_role('button',name='Cihazdan oku').click()
         self.pick_range();expect(self.page.get_by_role('button',name='Kaydet',exact=True)).to_be_enabled()
         self.page.once('dialog',lambda d:d.accept());self.page.get_by_role('button',name='Kaydet',exact=True).click()
-        expect(self.page.get_by_role('status')).to_have_text('Onaylanan dilim: 4/4')
+        expect(self.page.get_by_role('status')).to_have_text('Program kaydedildi.')
         self.assertEqual(self.page.evaluate('mode'),'schedule')
         self.assertFalse(self.page.evaluate('requests.some(r=>r.type==="cosa_local/control")'))
     def test_ventilation_program_read_only(self):
@@ -328,12 +334,13 @@ class DashboardTests(unittest.TestCase):
         for key in ('ArrowUp','ArrowRight','ArrowDown','ArrowLeft'):self.page.keyboard.press(key)
         self.page.wait_for_timeout(1200)
         self.assertFalse(self.page.evaluate('requests.some(r=>r.type==="cosa_local/control")'))
-    def test_custom_used_in_week_is_read_only_in_dial(self):
+    def test_custom_used_in_week_changes_the_running_profile(self):
         self.page.evaluate('rows[0]="5"+rows[0].slice(1);option="custom"')
         self.press('Cihazdan oku')
-        expect(self.page.locator('.dialSteps')).to_have_count(0)
-        expect(self.page.get_by_text('Özel profil haftalık programda kullanılıyor.')).to_be_visible()
-        self.assertFalse(self.page.evaluate('requests.some(r=>r.operation==="manual_target")'))
+        expect(self.page.get_by_text('Özel sıcaklığını kalıcı olarak değiştirir.',exact=False)).to_be_visible()
+        self.page.locator('#target-inc').click()
+        self.page.wait_for_function('profiles.custom===23.1')
+        self.assertEqual(self.page.evaluate('requests.filter(r=>r.operation==="manual_target").length'),1)
 
     def test_read_only_child_and_battery(self):
         self.tab('Cihaz');status=self.page.locator('.deviceInformation');expect(status.get_by_role('heading',name='Durum',exact=True)).to_be_visible()
@@ -348,14 +355,14 @@ class DashboardTests(unittest.TestCase):
         self.press('Taslağa kopyala')
         self.assertFalse(self.page.evaluate('rows[0]===rows[1]'))
         self.page.once('dialog',lambda d:d.accept());self.press('Kaydet')
-        expect(self.page.get_by_role('status')).to_have_text('Onaylanan dilim: 4/4')
+        expect(self.page.get_by_role('status')).to_have_text('Program kaydedildi.')
         self.assertTrue(self.page.evaluate('rows[0]===rows[1]'))
     def test_pending_disables(self):
         self.page.evaluate('pending=true');self.press('Cihazdan oku');expect(self.mode('Haftalık program')).to_be_disabled();expect(self.page.get_by_role('button',name='Havalandırmayı aç')).to_be_disabled();self.tab('Cihaz');self.page.get_by_text('Gelişmiş',exact=True).click();expect(self.page.get_by_text('Onay bekliyor',exact=True)).to_be_visible()
     def test_offline_has_no_stale_temperature(self):
         self.page.evaluate('online=false');self.press('Cihazdan oku');expect(self.page.get_by_text('Cihaza ulaşılamıyor.',exact=True)).to_be_visible();expect(self.page.locator('.roomGrid .value').first).to_have_text('—');self.tab('Cihaz');expect(self.page.locator('.deviceRows').get_by_text('Bağlı değil',exact=True)).to_be_visible()
     def test_control_error_no_retry(self):
-        self.page.evaluate('controlFail=true');self.mode('Haftalık program').click();expect(self.page.get_by_role('alert')).to_have_text('İşlem doğrulanamadı. Güncel programı okuyup kontrol edin; otomatik tekrar yapılmadı.');expect(self.page.get_by_role('status')).to_have_text('');self.assertEqual(self.page.evaluate('requests.filter(x=>x.type==="cosa_local/control").length'),1);expect(self.page.locator('.roomGrid .value').first).to_have_text('—')
+        self.page.evaluate('controlFail=true');self.mode('Haftalık program').click();expect(self.page.get_by_role('alert')).to_have_text('Haftalık programa dönüş gönderilemedi. Termostatın bağlı olduğunu kontrol edip tekrar deneyin.');expect(self.page.get_by_role('status')).to_have_text('');self.assertEqual(self.page.evaluate('requests.filter(x=>x.type==="cosa_local/control").length'),1);expect(self.page.locator('.roomGrid .value').first).to_have_text('23,8 °C')
     def test_mobile_and_dark_theme(self):
         self.page.set_viewport_size({'width':390,'height':844});self.page.evaluate('document.documentElement.style.cssText="--primary-background-color:#121212;--secondary-background-color:#292929;--card-background-color:#1c1c1e;--primary-text-color:#f2f2f7;--secondary-text-color:#b0b0b0;--divider-color:#404044;--primary-color:#6ab7ed"');self.assertTrue(self.page.evaluate('document.documentElement.scrollWidth<=innerWidth'));self.assertEqual(self.page.locator('.hero').evaluate('(el)=>getComputedStyle(el).getPropertyValue("--cl-shell").trim()'),'#1c1c1e');self.tab('Cihaz');self.assertTrue(self.page.evaluate('document.documentElement.scrollWidth<=innerWidth'));self.tab('Program');self.assertTrue(self.page.evaluate('document.documentElement.scrollWidth<=innerWidth'))
     def test_live_poll_and_recovery(self):
