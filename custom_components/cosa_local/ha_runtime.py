@@ -11,6 +11,7 @@ from .const import DEMO, PHYSICAL, PAIRING_SECONDS
 from .demo import DemoPeer
 from .private import entry_directory, load_enrollment
 from .protocol_core.pending_file import FilePendingStore
+from .protocol_core.runtime import Unavailable
 from .protocol_core.transport import LocalMQTT
 from .protocol_core.bootstrap import AutoStartup, DeviceState
 from .protocol_core.local_services import CLOCK_HOST, LocalServices
@@ -275,20 +276,40 @@ class EntryRuntime:
                                   getattr(callback, '__qualname__', '?'))
 
     async def guarded_manual(self, profile, permit):
-        return await self.execute('manual', profile=profile,
-                                  _permit=lambda: not self.closed and permit())
-
-    async def execute(self, operation, **parameters):
+        """The guard's own correction. Its profile was chosen from the state (and
+        program) of this moment, so it does not wait for a program save."""
         if self.closed:
             raise RuntimeError('Entry closed')
-        # Native HA services also bind the request to the current session and
-        # control state, instead of interpreting an old request after queued
-        # commands or independent physical changes. The panel already does this.
-        revision = self.controller.program_revision()
+        revision = self.controller.control_revision()
         try:
-            return await self.controller.execute_if_revision(revision, operation, **parameters)
+            return await self.controller.execute_if_revision(
+                revision, 'manual', profile=profile, _permit=lambda: not self.closed and permit())
         finally:
             self.refresh()
+
+    async def execute(self, operation, **parameters):
+        """A native HA service call, bound to the session and state it was made in."""
+        if self.closed:
+            raise RuntimeError('Entry closed')
+        try:
+            return await self.controller.execute_request(operation, **parameters)
+        finally:
+            self.refresh()
+
+    async def resync(self):
+        """Let the thermostat reconnect and report its state after an unconfirmed
+        write. False when nothing is unconfirmed. Sends no heating command."""
+        if self.closed:
+            raise Unavailable('Entry closed')
+        if not self.simulation and self.auto is None:
+            # A manually approved entry could not log in again by itself.
+            raise Unavailable('automatic startup mode required')
+        if not self.controller.review_required:
+            return False
+        if self.simulation or self.controller.needs_new_session:
+            await self.backend.drop_session()
+        self.refresh()
+        return True
 
     def approve(self):
         if self.closed or self.simulation or self.plan is None:

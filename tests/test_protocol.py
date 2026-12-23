@@ -49,15 +49,23 @@ class TestProtocol(unittest.TestCase):
         self.assertEqual(sum(map(len, PROGRAM.rows)), 672)
         self.assertEqual(p.PROFILE_CODES, dict(home="2", sleep="3", away="4", custom="5"))
 
-    def test_manual_target_reserved_for_custom_outside_weekly_program(self):
+    def test_new_target_uses_custom_only_outside_weekly_program(self):
         custom = dataclasses.replace(BASE, option='custom', target=23)
         self.assertTrue(p.can_adjust_manual_target(custom))
         self.assertTrue(p.can_adjust_manual_target(BASE))
         self.assertTrue(p.can_adjust_manual_target(dataclasses.replace(BASE, mode='schedule')))
-        self.assertFalse(p.can_adjust_manual_target(dataclasses.replace(custom, mode='schedule')))
+        self.assertIsNone(p.target_profile(BASE))
+        self.assertIsNone(p.target_profile(custom))
         self.assertFalse(p.can_adjust_manual_target(dataclasses.replace(custom, open_window_state=True)))
-        self.assertFalse(p.can_adjust_manual_target(dataclasses.replace(
-            custom, program=PROGRAM.edit_slot(6, 95, 'custom'))))
+        # A program that uses Custom: the active profile takes the new target.
+        in_use = dataclasses.replace(BASE, program=PROGRAM.edit_slot(6, 95, 'custom'))
+        for state, profile in ((in_use, 'home'), (dataclasses.replace(in_use, mode='schedule'), 'home'),
+                               (dataclasses.replace(custom, program=in_use.program), 'custom'),
+                               (dataclasses.replace(custom, mode='schedule'), 'custom')):
+            self.assertTrue(p.can_adjust_manual_target(state))
+            self.assertEqual(p.target_profile(state), profile)
+        for mode in ('station', 'auto', 'ventilation'):
+            self.assertFalse(p.can_adjust_manual_target(dataclasses.replace(in_use, mode=mode)))
         self.assertFalse(p.can_adjust_manual_target(dataclasses.replace(
             custom, program=p.WeeklyProgram(('9' * 96,) * 7))))
 
@@ -91,10 +99,9 @@ class TestProtocol(unittest.TestCase):
     def test_schedule_write_guards(self):
         trial = PROGRAM.edit_slot(0, 1, "away")
         self.assertEqual(p.program_command(dataclasses.replace(BASE, mode="schedule"), trial).updates()["schedule"], trial.encode())
-        with self.assertRaises(ValueError): p.program_command(BASE, trial.edit_slot(0, 2, "custom"))
-        bulk = p.program_command(BASE, trial.edit_slot(0, 2, "custom"), bulk=True)
-        self.assertEqual(bulk.updates(), {"schedule": trial.edit_slot(0, 2, "custom").encode(), "schedulePresetType": 4})
-        with self.assertRaises(ValueError): p.program_command(BASE, PROGRAM, bulk=True)
+        several = trial.edit_slot(0, 2, "custom")
+        self.assertEqual(p.program_command(BASE, several).updates(), {"schedule": several.encode(), "schedulePresetType": 4})
+        with self.assertRaises(ValueError): p.program_command(BASE, PROGRAM)
         with self.assertRaises(ValueError): p.program_command(dataclasses.replace(BASE, mode="ventilation"), trial)
 
     def test_mode_payload(self):

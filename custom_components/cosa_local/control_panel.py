@@ -48,6 +48,8 @@ def panel_view(runtime):
         'heating': controller.live.health.get('combiState') == 'on',
         'child_lock': snap.child_lock, 'detection': snap.open_window_enabled,
         'window_detected': snap.open_window_state, 'duration': snap.open_window_duration,
+        # Where a new target goes: None = Custom and manual mode, else this profile.
+        'target_profile': p.target_profile(snap) if p.can_adjust_manual_target(snap) else None,
         'ventilation': snap.mode == 'ventilation', 'rollback_at': snap.rollback_at if snap.mode == 'ventilation' else None,
         'capabilities': {'normal': bool(writable and normal),
                          'mode_change': bool(writable and mode_change),
@@ -89,14 +91,5 @@ async def control(runtime, revision, operation, parameters):
     try:
         result = await runtime.controller.execute_if_revision(revision, operation, **parameters)
         return {'result': result.result}
-    finally:
-        runtime.refresh()
-
-
-async def copy_day(runtime, revision, source, destination):
-    if runtime.closed:
-        raise Unavailable('entry closed')
-    try:
-        return await runtime.controller.copy_program_day(revision, source, destination)
     finally:
         runtime.refresh()

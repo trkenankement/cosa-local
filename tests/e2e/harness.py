@@ -210,7 +210,9 @@ class Instance:
         with self.log_path.open('ab') as log:
             self._process = subprocess.Popen(
                 [hass_python(), '-m', 'homeassistant', '--config', str(self.config_dir)],
-                stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, preexec_fn=stop_with_parent)
+                stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, preexec_fn=stop_with_parent,
+                # Not the caller's folder: Python would load the integration from there, not our copy.
+                cwd=self.config_dir)
         self.wait_until(self._answers, timeout, 'Home Assistant did not start')
         if not self._tokens:
             self.onboard()

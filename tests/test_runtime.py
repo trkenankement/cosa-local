@@ -5,7 +5,7 @@ import json
 import unittest
 
 from custom_components.cosa_local.protocol_core import protocol as p
-from custom_components.cosa_local.protocol_core.runtime import Controller, Unavailable, UncertainWrite
+from custom_components.cosa_local.protocol_core.runtime import Controller, StaleState, Unavailable, UncertainWrite
 
 ID = p.DeviceIdentity('a'*24, 'b'*24, 'c'*24)
 PROGRAM = ','.join(['2'*96]*7)
@@ -225,7 +225,7 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
     async def test_pid_window_not_sent_when_heating_changes_before_send(self):
         self.receiver(combiSettings={'heating':True,'cooling':False,'pidWindowLow':0.2,'pidWindowHigh':0.2})
         self.store.hook=lambda v: v and self.receiver(combiSettings={'heating':False})
-        with self.assertRaises(UncertainWrite): await self.c.execute('pid_window',low=0.3,high=0.2)
+        with self.assertRaises(StaleState): await self.c.execute('pid_window',low=0.3,high=0.2)
         self.assertEqual(self.transport.sent,[])
 
     async def test_pid_window_bad_later_flag_is_forgotten(self):
@@ -271,12 +271,12 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.c.execute('temperature',profile='sleep',value=19.2)).result,'confirmed')
         self.assertAlmostEqual(self.c.snapshot().profiles['sleep'],19.2)
 
-    async def test_program_one_slot(self):
-        changed=p.WeeklyProgram.decode(PROGRAM).edit_slot(6,95,'custom').encode()
+    async def test_program_in_one_command(self):
+        changed=p.WeeklyProgram.decode(PROGRAM).edit_slot(6,95,'custom').edit_slot(0,0,'away').encode()
         self.transport.callback=lambda _:self.receiver(schedule=changed,schedulePresetType=4)
-        self.assertEqual((await self.c.execute('program_slot',day=6,slot=95,profile='custom')).result,'confirmed')
+        self.assertEqual((await self.c.execute('program',schedule=changed)).result,'confirmed')
         self.assertEqual(self.c.snapshot().program.encode(),changed)
-        self.assertEqual(sum(a!=b for a,b in zip(PROGRAM,changed)),1)
+        self.assertEqual(len(self.transport.sent),1)
 
     async def test_ventilation_on_off(self):
         def start(_):
@@ -344,15 +344,18 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_store_error_blocks_send(self):
         self.store.fail=True
-        with self.assertRaises(UncertainWrite): await self.c.execute('window_duration',minutes=30)
+        # Nothing was sent; the marker stays set because its file cannot be written.
+        with self.assertRaises(Unavailable): await self.c.execute('window_duration',minutes=30)
         self.assertEqual(self.transport.sent,[])
         self.assertTrue(self.c.pending)
 
     async def test_state_change_while_persisting(self):
         self.store.hook=lambda value:self.receiver(openWindowDuration=45) if value else None
-        with self.assertRaises(UncertainWrite): await self.c.execute('window_duration',minutes=30)
+        with self.assertRaises(StaleState): await self.c.execute('window_duration',minutes=30)
         self.assertEqual(self.transport.sent,[])
-        self.assertTrue(self.store.value)
+        # Nothing was sent, so nothing is left unconfirmed.
+        self.assertEqual(self.store.history,[True,False])
+        self.assertFalse(self.c.pending)
 
     async def test_partial_control_blocks_until_full(self):
         self.receiver(mode='schedule')

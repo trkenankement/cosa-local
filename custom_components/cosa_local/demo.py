@@ -67,6 +67,13 @@ class DemoPeer:
         self.duration = u.get('openWindowDuration', self.duration)
         self._seed()
 
+    async def drop_session(self):
+        """Like the device: disconnect, reconnect and report the full state."""
+        self.controller.disconnected(self.sid)
+        self.sid = self.controller.connected()
+        self._seed()
+        await self.controller.reconcile()
+
     async def close(self):
         if self.sid is not None:
             self.controller.disconnected(self.sid)

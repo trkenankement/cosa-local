@@ -183,6 +183,12 @@ class _Session:
     config_sent: bool = False
     node_sent: bool = False
     subscription_sent: bool = False
+    # After an unconfirmed write the startup settings wait for the device's own
+    # report: settings it has not reported yet, the deadline, and the thermostat
+    # messages that must be answered after the startup settings.
+    unknown: frozenset[str] = frozenset()
+    report_until: float | None = None
+    waiting: list[tuple[str, bytes]] = field(default_factory=list)
     boot_complete: bool = False
     update_check_at: float | None = None
     send_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
@@ -207,6 +213,9 @@ class LocalMQTT:
     # from a single address would otherwise lock the device out.
     MAX_PER_PEER = 2
     REFUSED_LOG_INTERVAL = 60.0
+    # The device publishes its state right after it subscribes (docs/protokol.md).
+    REPORT_FIRST_SECONDS = 3.0
+    MAX_WAITING = 16
     PACKET_RATE = 128
     PACKET_BURST = 256
     BYTE_RATE = 512 * 1024
@@ -308,10 +317,26 @@ class LocalMQTT:
         # Claim the slot first: a second newcomer is refused while this runs.
         self._task=asyncio.current_task()
         _LOGGER.info('Cosa Local: device reconnected; closing its previous session')
-        s.writer.close()
-        old.cancel()
-        done,_=await asyncio.wait({old},timeout=5)
-        return bool(done) and not (self._closing or self._stopped) and self._session is None
+        done=await self._end_session(s,old)
+        return done and not (self._closing or self._stopped) and self._session is None
+
+    @staticmethod
+    async def _end_session(session: _Session, task: asyncio.Task) -> bool:
+        session.writer.close()
+        task.cancel()
+        done,_=await asyncio.wait({task},timeout=5)
+        return bool(done)
+
+    async def drop_session(self) -> None:
+        """Close the device's connection; it reconnects by itself and reports its
+        full state. Only in automatic mode, where a login needs no approval."""
+        s,task=self._session,self._task
+        if self._auto is None:
+            raise Unavailable('automatic startup mode required')
+        if s is None or task is None or s.task is not task:
+            return
+        _LOGGER.info('Cosa Local: closing the device session to read its state again')
+        await self._end_session(s,task)
 
     def _routes_ready(self) -> bool:
         s=self._session
@@ -766,7 +791,7 @@ class LocalMQTT:
                 # Automatic mode never ends a session because a slow node (e.g.
                 # a battery thermostat after power-on) reports late.
                 wait=timeout if (session.boot_complete or self._auto is not None) else min(timeout,remaining)
-                head,body=await asyncio.wait_for(w.read_packet(reader),wait)
+                head,body=await self._next_packet(session,reader,wait)
                 budget.consume(len(body))
                 if not session.boot_complete and monotonic()>=session.approved_until:
                     if self._auto is None:
@@ -788,18 +813,8 @@ class LocalMQTT:
                             await self._send(session,w.publish_packet(self.identity.control_topic,session.plan.config),startup=True)
                             session.config_sent=True
                         else:
-                            await self._send(session,w.publish_packet(self.identity.control_topic,self._auto.config()),startup=self._auto is None)
-                            session.config_sent=True
-                            relay=self._auto.relay_schedule()
-                            if relay is not None:
-                                await asyncio.sleep(.5)
-                                await self._send(session,w.publish_packet(self.identity.control_topic,relay),startup=self._auto is None)
-                    if (self._auto is not None and not session.subscription_sent
-                            and self._auto.subscription_topic in session.subscriptions):
-                        message=self._auto.subscription()
-                        if message is not None:
-                            await self._send(session,w.publish_packet(self._auto.subscription_topic,message),startup=self._auto is None)
-                        session.subscription_sent=True
+                            await self._begin_startup(session)
+                    await self._send_subscription(session)
                 elif head>>4==3:
                     topic,raw=w.parse_publish(head,body)
                     await self._receive(session,topic,raw)
@@ -824,6 +839,64 @@ class LocalMQTT:
                 self.controller.disconnected(session.sid)
                 if self._session is session:
                     self._session=None
+
+    async def _next_packet(self, s: _Session, reader: asyncio.StreamReader, wait: float):
+        """The next packet; sends the startup settings when their deadline passes first."""
+        if s.report_until is None:
+            return await asyncio.wait_for(w.read_packet(reader),wait)
+        # A separate task: cancelling a read halfway would lose packet bytes.
+        read=asyncio.create_task(w.read_packet(reader))
+        try:
+            done,_=await asyncio.wait({read},timeout=max(0,s.report_until-monotonic()))
+            if not done:
+                _LOGGER.info('Cosa Local: device did not report first; startup settings omit those of the unconfirmed write')
+                await self._send_startup(s)
+            return await asyncio.wait_for(read,wait)
+        finally:
+            read.cancel()
+
+    async def _begin_startup(self, s: _Session) -> None:
+        """Send the startup settings, normally at once.
+
+        They repeat the device's last reported settings. After an unconfirmed
+        write those can be outdated and would undo a write that the device did
+        apply, so the device's own report is awaited first.
+        """
+        if s.report_until is not None:
+            return
+        # Without any stored state no command was ever sent to this device.
+        s.unknown=self.controller.startup_unknown() if self._auto.state.endpoint else frozenset()
+        if s.unknown:
+            s.report_until=monotonic()+self.REPORT_FIRST_SECONDS
+        else:
+            await self._send_startup(s)
+
+    async def _send_startup(self, s: _Session) -> None:
+        s.report_until=None
+        await self._send(s,w.publish_packet(self.identity.control_topic,self._auto.config(s.unknown)))
+        s.config_sent=True
+        relay=self._auto.relay_schedule()
+        if relay is not None:
+            await asyncio.sleep(.5)
+            await self._send(s,w.publish_packet(self.identity.control_topic,relay))
+        await self._send_subscription(s)
+        waiting,s.waiting=s.waiting,[]
+        for topic,raw in waiting:
+            await self._receive(s,topic,raw)
+
+    async def _send_subscription(self, s: _Session) -> None:
+        if (self._auto is None or not s.config_sent or s.subscription_sent
+                or self._auto.subscription_topic not in s.subscriptions):
+            return
+        message=self._auto.subscription()
+        if message is not None:
+            await self._send(s,w.publish_packet(self._auto.subscription_topic,message))
+        s.subscription_sent=True
+
+    def _must_wait(self, topic: str, obj: dict) -> bool:
+        """Thermostat messages: registration comes after the startup settings."""
+        data=obj.get('telemetries')
+        return topic==self._node_topic or (isinstance(data,dict) and 'node' in data)
 
     def _update_check(self, s: _Session, now: float) -> int | None:
         """Passive clock watch between reconnects.
@@ -851,7 +924,7 @@ class LocalMQTT:
         return jump
 
     async def _receive(self, s: _Session, topic: str, raw: bytes) -> None:
-        if not s.config_sent:
+        if not s.config_sent and s.report_until is None:
             raise w.WireError('startup required')
         kind=_topic_kind(topic)
         if topic not in (self.identity.telemetry_topic,self._node_topic,self._event_topic,self._update_topic):
@@ -869,6 +942,11 @@ class LocalMQTT:
             t=obj['telemetries']
             safe={k:t[k] for k in _SAFE_FIELDS if k in t and isinstance(t[k],(str,bool,int,float))}
             _LOGGER.debug('Cosa Local: telemetry keys=%s %s',sorted(k for k in t if k.isalnum())[:40],safe)
+        if not s.config_sent and self._must_wait(topic,obj):
+            if len(s.waiting)>=self.MAX_WAITING:
+                raise w.WireError('too many messages before startup')
+            s.waiting.append((topic,raw))
+            return
         if action=='OTACheckUpdateState':
             self._update_check(s,monotonic())
         if topic==self._node_topic and self._auto is not None:
@@ -917,8 +995,15 @@ class LocalMQTT:
                 return
             self.controller.receive(s.sid,topic,action,data)
         elif action=='deviceSetTemp':
+            data=obj
             self.controller.receive(s.sid,topic,action,obj)
-        # Unknown actions have no side effect and never refresh live state.
+        else:
+            return  # Unknown actions have no side effect and never refresh live state.
+        await self.controller.settle()
+        if s.report_until is not None:
+            s.unknown-=p.reported_fields(self.identity,action,data)
+            if not s.unknown:
+                await self._send_startup(s)
 
     async def close(self) -> None:
         self._closing=True

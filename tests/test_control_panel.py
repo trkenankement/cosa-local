@@ -1,11 +1,10 @@
 """Panel uses only bounded projections and confirmed typed operations."""
 import json
 import unittest
-from custom_components.cosa_local.control_panel import panel_view, control, copy_day
+from custom_components.cosa_local.control_panel import panel_view, control
 from custom_components.cosa_local.demo import DemoPeer
 from custom_components.cosa_local.ha_runtime import EntryRuntime
 from custom_components.cosa_local.protocol_core.runtime import Unavailable
-from custom_components.cosa_local.protocol_core.protocol import WeeklyProgram
 
 class Store:
     def __init__(self): self.pending=False
@@ -22,7 +21,7 @@ class PanelTests(unittest.IsolatedAsyncioTestCase):
         self.c.timeout=.03
     async def asyncTearDown(self):await self.runtime.close()
     async def action(self,op,params=None,revision=None):
-        return await control(self.runtime,revision or self.c.program_revision(),op,params or {})
+        return await control(self.runtime,revision or self.c.control_revision(),op,params or {})
     def test_minimal_projection(self):
         v=panel_view(self.runtime);c=v['control']
         self.assertEqual(c['temperature'],23.8);self.assertEqual(c['duration'],15)
@@ -63,7 +62,7 @@ class PanelTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(panel_view(self.runtime)['room'], {})
 
     async def test_room_data_does_not_unlock_writes(self):
-        revision = self.c.program_revision()
+        revision = self.c.control_revision()
         self.c.last_control_seen = None
         self.assertIn('temperature', panel_view(self.runtime)['room'])
         with self.assertRaises(Unavailable):
@@ -105,7 +104,7 @@ class PanelTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError):await self.action(op,params)
         self.assertFalse(self.sent)
     async def test_stale_control_revision(self):
-        rev=self.c.program_revision();await self.action('window_duration',{'minutes':30})
+        rev=self.c.control_revision();await self.action('window_duration',{'minutes':30})
         with self.assertRaises(Unavailable):await self.action('ventilation_on',revision=rev)
         self.assertEqual(len(self.sent),1)
     async def test_station_read_only(self):
@@ -115,35 +114,6 @@ class PanelTests(unittest.IsolatedAsyncioTestCase):
         # Leaving station for a tested mode is the way back to normal control.
         self.assertEqual(await self.action('manual',{'profile':'home'}),{'result':'confirmed'})
         self.assertEqual(self.c.snapshot().mode,'manual');self.assertEqual(len(self.sent),1)
-    async def test_copy_day_per_slot_and_no_other_changes(self):
-        self.peer.program=WeeklyProgram.decode(self.peer.program).edit_slot(0,0,'sleep').edit_slot(0,95,'custom').encode();self.peer._seed()
-        old=self.c.snapshot().program
-        result=await copy_day(self.runtime,self.c.program_revision(),0,6)
-        self.assertEqual(result,{'result':'confirmed','confirmed':2,'requested':2,'pending':False})
-        new=self.c.snapshot().program
-        self.assertEqual(new.rows[:6],old.rows[:6]);self.assertEqual(new.rows[6],old.rows[0]);self.assertEqual(len(self.sent),2)
-        current=old.encode()
-        for item in self.sent:
-            nxt=item['updates']['schedule'];self.assertEqual(sum(a!=b for a,b in zip(current,nxt)),1);current=nxt
-    async def test_copy_rejects_invalid_and_stale(self):
-        for source,dest in [(0,0),(7,2),(True,1),(1,False)]:
-            with self.assertRaises(ValueError):await copy_day(self.runtime,self.c.program_revision(),source,dest)
-        with self.assertRaises(Unavailable):await copy_day(self.runtime,'0'*64,0,6)
-        self.assertFalse(self.sent)
-    async def test_copy_interrupted_no_retry(self):
-        self.peer.program=WeeklyProgram.decode(self.peer.program).edit_slot(0,0,'sleep').edit_slot(0,1,'away').encode();self.peer._seed();original=self.peer.publish
-        async def disconnect_second(session,topic,payload):
-            if self.sent:self.sent.append(json.loads(payload));self.c.prepare_wire_send(session,topic,payload);return
-            await original(session,topic,payload)
-        self.peer.publish=disconnect_second
-        r=await copy_day(self.runtime,self.c.program_revision(),0,6)
-        self.assertEqual(r,{'result':'interrupted','confirmed':1,'requested':2,'pending':True});self.assertEqual(len(self.sent),2)
-        self.assertEqual(self.c.snapshot().program.rows[6][:2],'32')
-    async def test_copy_unknown_code_no_write(self):
-        self.peer.program='1'+self.peer.program[1:];self.peer._seed()
-        with self.assertRaises(ValueError):await copy_day(self.runtime,self.c.program_revision(),0,6)
-        self.assertFalse(self.sent)
-
     def test_auto_mode_pending_marker_keeps_controls(self):
         self.c.pending=True;self.c.auto_reconcile=True;v=panel_view(self.runtime)
         self.assertTrue(v['control']['capabilities']['normal']);self.assertFalse(v['status']['pending_write'])
