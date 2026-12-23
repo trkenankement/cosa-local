@@ -42,9 +42,12 @@ Hepsi çalışan Home Assistant'ta görüldü.
   - Yer: `protocol_core/runtime.py`, `_apply_program_changes`.
   - Yapılacak: programın tamamı tek komutla yazılsın. Kodda bu yol var (`operation == 'program'`) ama kullanılmıyor. Bugün de her komut programın tamamını taşıyor, yani mesaj biçimi aynı.
   - Bitti: 672 dilimlik değişiklik tek onayla, birkaç saniyede kaydedilir; onay gelmezse program yarım kalmaz. Gerçek cihazda da denenir (J01).
+  - Ek ölçüm: termostat 1 saniyede yanıt verirse 40 dilim bile sığmıyor (30/40).
+  - Tek komutla yazmak A39, A41 ve A45 ile birlikte tasarlanmalı; yanlış ele alınırsa bütün program etkilenir.
 - [ ] **A03 O an çalışan saat dilimi değiştirilince kayıt kesiliyor.** Haftalık moddayken şu anki dilim ve bir sonraki değiştirildi: 1/2 yazıldı, "İşlem kesildi".
   - Neden: ilk dilim yazılınca termostatın hedefi de değişiyor; kod bunu dışarıdan müdahale sanıyor.
   - Bitti: çalışan dilimi içeren değişiklik tek seferde kaydedilir. Dışarıdan gelen gerçek değişiklik yine fark edilir.
+  - Yalnız çalışan dilim değişince kayıt oluyor ama kırmızı "İşlem kesildi. Onaylanan dilim: 1/1" yazıyor.
 - [ ] **A04 "Özel" profili programda kullanılınca sıcaklık ayarı kayboluyor.** Tek bir dilim bile Özel olsa Genel sekmesindeki +/− düğmeleri yok oluyor. Home Assistant'ın termostat kartı ve otomasyonlar da etkileniyor: `climate.set_temperature` "desteklenmiyor" hatası veriyor.
   - Yer: `protocol_core/protocol.py:204` (`can_adjust_manual_target`), `climate.py`.
   - Bitti: K1 kararına göre sıcaklık her durumda panelden, termostat kartından ve otomasyondan değişir.
@@ -62,6 +65,7 @@ Hepsi çalışan Home Assistant'ta görüldü.
 - [ ] **A09 Hata yazısı işe uymuyor.** Profil değişikliği onaylanmayınca "Güncel programı okuyup kontrol edin" deniyor; programla ilgisi yok. Kod bütün hataları tek mesaja çeviriyor (`panel.js:302`).
   - Bitti: her işlem kendi hatasını ve ne yapılacağını söyler.
 - [ ] **A10 Eksik ya da ters seçim sessizce yok sayılıyor.** Başlangıç 10.00, bitiş 07.30 seçilip "Aralığı seç"e basılınca hiçbir şey olmuyor. Hiç gün seçmeden "Taslağa kopyala"ya basınca da öyle.
+  - Ters aralıkta bir mesaj var ama ekranın dışında kalıyor (telefonda 500 piksel yukarıda). Gün seçilmeyince de aynı, yanlış mesaj çıkıyor.
 - [ ] **A11 Ters tarih aralığında yanlış uyarı.** Bitiş başlangıçtan önceyse "Geçmişten en fazla 367 gün seçin." yazıyor.
 - [ ] **A12 Eksi tasarruf "kazanç" diye gösteriliyor.** İstatistikte büyük yazıyla "%−0,2", altında "gazın yaklaşık %−0,2 kadarını kazandırır".
   - Bitti: fark sıfıra yakınsa "Kombi ayarınız zaten uygun", eksiyse artacağı açıkça yazılır.
@@ -75,6 +79,7 @@ Hepsi çalışan Home Assistant'ta görüldü.
 - [ ] **A18 Simülasyon adı çevrilmemiş.** Türkçe Home Assistant'ta cihaz "Cosa Local (Simulation)", model "Synthetic V5"; varlık adlarına da `simulation` giriyor (`entity.py`).
 - [ ] **A19 Mod değişince program taslağı kilitleniyor.** Taslak açıkken termostat başka yerden "Dışarıda"ya alındı. Program aynı olduğu halde "Cihaz durumu değişti" çıktı ve Kaydet kapandı. Koda göre haftalık programın kendi saat geçişi de aynı sonucu verir (`runtime.py`, `program_revision`).
   - Bitti: taslak yalnız program gerçekten değiştiyse çakışma sorar.
+  - Kısa bir bağlantı kopması, açılan pencere ve panelin kendi sıcaklık düğmesi de aynı kilidi oluşturuyor (A43).
 
 ### Düğme testlerinde bulunanlar
 
@@ -88,6 +93,11 @@ Hepsi çalışan Home Assistant'ta görüldü.
   - Yer: `panel.js:302` (durum siliniyor, yeniden okunmuyor).
 - [ ] **A22 "Yeniden oku" kilidi açmıyor.** Yalnız Home Assistant'taki kaydı okuyor, termostata bir şey sormuyor. Kilit 42 saniye sonra da duruyordu; termostattan yeni bir durum gelince ya da yeniden bağlanınca açıldı.
   - Bitti: düğme gerçekten çözer ya da ekranda ne yapılacağı yazar.
+- [ ] **A39 Program kaydedilirken otomasyonlar ve termostat kartı çalışmıyor.** Kayıt sırasında gelen komut bekliyor, sonra "onaylanmadı" hatasıyla düşüyor ve değişiklik kayboluyor. Bekleme 5-14 saniye ölçüldü.
+  - Yer: `ha_runtime.py:281-289`; komutun dayandığı durum sırada beklerken eskiyor.
+  - Bitti: bekleyen komut kayıt bitince uygulanır.
+- [ ] **A40 Telefonda parmak program çizelgesindeyken sayfa kaymıyor.** Çizelge ekranın büyük bölümünü kapladığı için kullanıcı takılıyor. Telefon yan çevrilince de kaydırma hareketi günleri seçiyor.
+  - Yer: `panel.js:73` (`touch-action:none`). C08 ile birlikte yapılır.
 
 **P2**
 
@@ -95,7 +105,8 @@ Hepsi çalışan Home Assistant'ta görüldü.
   - Yer: `runtime.py:397`; kilit, ilgisiz bir mesajla da açılıyor. Açık bağlantıda onayın kaybolması nadir olmalı.
 - [ ] **A24 Hata yazısının süresi yanlış.** Sorun çözülünce de duruyor; bağlantı komut sırasında koparsa 1-3 saniyede kayboluyor ve komutun uygulanmadığı hiç yazmıyor (`panel.js:242-247`).
 - [ ] **A25 Sıcaklık değişikliği kaybolabiliyor.** + düğmesine basıp 0,8 saniye dolmadan başka sayfaya geçince komut gitmiyor, uyarı da çıkmıyor (`panel.js:223`).
-- [ ] **A26 Kısa süren Home Assistant yeniden başlatması taslağı siliyor.** Yaklaşık 4 saniyelik kesintide 4/4 kez taslak, sekme ve seçili cihaz kayboldu; daha uzun kesintide korunuyor.
+- [ ] **A26 Home Assistant yeniden başlayınca taslak silinebiliyor.** İki ajanın denemelerinin yaklaşık yarısında taslak, sekme ve seçili cihaz kayboldu.
+  - Ölçülen neden: tarayıcı, eklenti yüklenmeden önce yeniden bağlanırsa panel sayfadan kaldırılıyor (`panel.js:223`). Süre değil, zamanlama belirliyor.
 - [ ] **A27 Havalandırma düğmesinin neden kapalı olduğu yazmıyor.** Pencere algılama kapalıyken düğme sönük, açıklama yok.
 - [ ] **A28 İstasyon ve otomatik modda yazı düğmelerle çelişiyor.** "Diğer modlarda kontrol kapalıdır" yazıyor ama profil düğmeleri çalışıyor. +/− düğmelerinin neden olmadığı yazmıyor.
 - [ ] **A29 Termostattan yapılan değişiklikten hemen sonra ilk tıklama reddediliyor.** Altı denemenin dördünde "İşlem doğrulanamadı" çıktı; oysa komut hiç gönderilmemişti.
@@ -103,6 +114,12 @@ Hepsi çalışan Home Assistant'ta görüldü.
 - [ ] **A30 Kombi önerisi durmadan yükseliyor.** "Kombiyi 48 °C yaptım" düğmesine basınca hemen "48 yetmiyor, 51 deneyin" çıkıyor. Bastıkça 4 saniyede 65 °C'ye ulaştı.
   - Yer: `flow_ha.py:351`; kombi değeri değişince eski ölçümler silinmiyor.
 - [ ] **A31 Öneri uygulanmışken hâlâ kazanç vaat ediliyor.** Kombi önerilen 55 °C'deyken İstatistik "%2,1 kazandırır" diyor. Cihaz sekmesi tek sabit değer öneriyor, istatistik saat saat değişen eğriyle karşılaştırıyor (`panel.py:250`). A12'nin nedeni de muhtemelen bu.
+- [ ] **A41 Kayıt sırasında termostatta yapılan program değişikliği siliniyor.** Panel "Onaylanan dilim: 20/20" diyor, termostattaki değişiklik uyarısız geri alınıyor. Gerçek cihazda da bakılacak (J01).
+- [ ] **A42 +/− düğmesinden hemen sonra Kaydet'e basınca sıcaklık kayboluyor.** Program kaydediliyor, sıcaklık yazılmıyor, kırmızı "İşlem doğrulanamadı" çıkıyor (`panel.js:638`).
+- [ ] **A43 Panelin kendi sıcaklık değişikliği kendi taslağını kilitliyor.** "Karşılaştır"a basmak gerekiyor, o da geri alma geçmişini siliyor. A19 ile aynı kök.
+- [ ] **A44 Tek çakışan dilim bütün taslağı çıkmaza sokuyor.** Hangi dilimin çakıştığı görünmüyor; tek yol geri almak ya da taslağı silmek.
+  - Bitti: çakışan dilimler işaretlenir, "benimki" ya da "cihazdaki" seçilir.
+- [ ] **A45 Onay kaybolursa ekranda yanlış program kalıyor.** Sayfa yenilense de düzelmiyor, uyarı yok; sonraki kayıt gizli kalan dilimi geri yazabiliyor. A23 ile aynı kök.
 
 **P3**
 
@@ -113,6 +130,8 @@ Hepsi çalışan Home Assistant'ta görüldü.
 - [ ] **A36** Kombi değeri bilinmiyorken "Bu değer bu havada yetmiyor" yazıyor; önce değer sorulmalı.
 - [ ] **A37** "Isıtma aktif" sensörü Home Assistant'ta "Açık" yerine "Sıcak" görünüyor (`binary_sensor.py`).
 - [ ] **A38** İstatistik dosyası okunamazsa "Yeniden dene" hiç işe yaramıyor, Onarımlar'da da bildirim çıkmıyor.
+- [ ] **A46** Çizelgede klavye: Pazartesi'de yukarı ok 00.00'a, Pazar'da aşağı ok 23.45'e atlıyor. Boyadıktan sonra odak kayboluyor. Toplu seçim yok (`panel.js:634`).
+- [ ] **A47** Sonucu olmayan işlemler (aynı profille boyama gibi) boş bir "Geri al" adımı ekliyor ve seçimi siliyor.
 
 ---
 
@@ -153,11 +172,11 @@ Kural: her satır masaüstü ve telefonda, açık ve koyu temada, Türkçe ve İ
 
 | No | Düğme | Beklenen | Durum |
 | --- | --- | --- | --- |
-| B301 | Profil adı (Evde 22,0 °C …) ve sıcaklık +/− | Profil sıcaklığı değişir | ✅ Evde, ⬜ diğer üçü |
+| B301 | Profil adı (Evde 22,0 °C …) ve sıcaklık +/− | Profil sıcaklığı değişir | ✅ dördü de, ⚠️ A42, A43 |
 | B302 | Gün adı | Günün 96 dilimi seçilir | ✅ |
 | B303 | Kareye tıklama ve sürükleme | Dilimler seçilir | ✅ masaüstü |
-| B304 | Telefonda kareye dokunma | Dilim seçilir | ⚠️ C08 |
-| B305 | Klavyeyle kare seçme (ok, boşluk) | Odak ve seçim ilerler | ⬜ gerçek HA'da |
+| B304 | Telefonda kareye dokunma | Dilim seçilir | ⚠️ C08, A40 |
+| B305 | Klavyeyle kare seçme (ok, boşluk) | Odak ve seçim ilerler | ✅ oklar, boşluk, Enter; ⚠️ A46 |
 | B306 | Hafta içi, Hafta sonu, Seçimi temizle | Toplu seçim | ✅ |
 | B307 | Boyama düğmeleri (4 profil) | Seçilen dilimler taslakta değişir | ✅ |
 | B308 | Geri al | Son taslak adımı geri gelir | ✅ |
@@ -166,13 +185,13 @@ Kural: her satır masaüstü ve telefonda, açık ve koyu temada, Türkçe ve İ
 | B311 | Kaydet, 41 dilim | Onaylanır | ✅ 12,7 saniye, ⚠️ A02 |
 | B312 | Kaydet, 480 dilim | Onaylanır | ⚠️ A02 |
 | B313 | Kaydet, çalışan dilim | Onaylanır | ⚠️ A03 |
-| B314 | Güncel programla karşılaştır | Taslak ile cihaz birleştirilir | ✅ birleştirdi, ⚠️ A19 |
+| B314 | Güncel programla karşılaştır | Taslak ile cihaz birleştirilir | ✅ birleştirdi, ⚠️ A19, A44 |
 | B315 | Aralık seç | Seçilen gün ve saatler işaretlenir | ✅, ⚠️ A10 |
 | B316 | Gün kopyala | Gün taslağa kopyalanır | ✅, ⚠️ A16 |
 | B317 | Gün kopyala, hiç gün seçmeden | Ne yapılacağı yazar | ⚠️ A10 |
-| B318 | Mesai, Evden çalışma, Erken mesai, Akşam mesaisi | Taslağa yüklenir | ✅ (yalnız Mesai kaydedildi) |
-| B319 | Kaydederken bağlantı kopması | Durum açıkça yazar, taslak korunur | ⬜ |
-| B320 | İki tarayıcıda aynı anda düzenleme | Çakışma sorulur | ⬜ |
+| B318 | Mesai, Evden çalışma, Erken mesai, Akşam mesaisi | Taslağa yüklenir | ✅ dördü de; Akşam mesaisi 3 kez Kaydet istedi (A02) |
+| B319 | Kaydederken bağlantı kopması | Durum açıkça yazar, taslak korunur | ✅ taslak çoğunlukla korunuyor, ⚠️ A26, A45 |
+| B320 | İki tarayıcıda aynı anda düzenleme | Çakışma sorulur | ✅ çakışma fark ediliyor, ⚠️ A44 |
 
 ### B4. İstatistik sekmesi
 
@@ -270,6 +289,9 @@ Kural: her satır masaüstü ve telefonda, açık ve koyu temada, Türkçe ve İ
 - [ ] **C27 (P2) Yarım dönem tam dönemle karşılaştırılıyor.** "Bugün" bütün "Dün" ile, "Bu ay" bütün geçen ayla.
 - [ ] **C28 (P3) Kombi kartı** açılıştan sonra yaklaşık bir dakika görünmüyor; dış sıcaklık kaynağı yoksa hiç çıkmıyor. İkisi de açıklanmıyor.
 - [ ] **C29 (P3)** "Cihaz saat kaynağı" satırında ham `boot` sözcüğü görünüyor.
+- [ ] **C30 (P2) Seçili dilimler zor görünüyor.** Yalnız renk biraz açılıyor; mavi "Uyku" üzerinde neredeyse fark edilmiyor.
+- [ ] **C31 (P2) Hazır program, kaydedilmemiş taslağın yerine sormadan geçiyor.** "Geri al" ile dönülebiliyor.
+- [ ] **C32 (P2) Başarısız kayıttan sonra üst üste üç uyarı çıkıyor,** önce ne yapılacağı anlaşılmıyor.
 
 ---
 
@@ -375,11 +397,11 @@ Bunları ajan yapamaz; sizin termostatınız gerekir. Önce simülasyon ve sente
 | --- | --- | --- | --- | --- |
 | 1 | Test düzeni | D01 | Test ajanı | Sahte cihazla dört sekme otomatik açılır |
 | 2 | Kalan düğmeler | B tablosundaki ⬜ satırlar | Kullanıcı testi ajanı | Boş satır kalmaz, yeni bulgular A'ya eklenir |
-| 3 | Günlük hatalar | A01-A06, A20-A22, D02, D04 | Arka uç ve panel ajanı | P1 hataların testi geçer |
+| 3 | Günlük hatalar | A01-A06, A20-A22, A39-A41, A45, D02, D04 | Arka uç ve panel ajanı | P1 hataların testi geçer |
 | 4 | Gerçek cihaz | J01, J02 | Siz | Termostat ekranı ile panel aynı |
 | 5 | Tasarım | C01-C03, C08, sonra kalan C | Tasarım ajanı | Önce ekran taslağı, onayınızdan sonra kod |
 | 6 | Kod temizliği | E01-E12 | Kod temizliği ajanı | Davranış aynı, bütün testler yeşil |
-| 7 | Kalan hatalar | A07-A19, A23-A38, H | Panel ve metin ajanı | Her maddenin testi var |
+| 7 | Kalan hatalar | A07-A19, A23-A38, A42-A47, H | Panel ve metin ajanı | Her maddenin testi var |
 | 8 | Eksikler | F01-F08 | İlgili ajan | Madde madde |
 | 9 | Kalite ve belge | D05-D12, G, I | Test ve belge ajanı | Yeni sürüm hazır |
 
