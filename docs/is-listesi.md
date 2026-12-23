@@ -231,7 +231,7 @@ Kural: her satır masaüstü ve telefonda, açık ve koyu temada, Türkçe ve İ
 
 ## D. Kod testleri
 
-- [ ] **D01 (P1) Sentetik cihazı depoya ekle.** Bu incelemede kullanılan düzen (gerçek HA + TLS/MQTT ile bağlanan sahte Cosa + tıklayan tarayıcı) `tests/e2e` altına yazılsın. Gecikme, yanıtsız kalma, kopma ve dışarıdan değişiklik ayarlanabilsin. **Diğer test işleri buna dayanır; önce bu yapılmalı.**
+- [x] **D01 (P1) Sentetik cihazı depoya ekle.** Yapıldı: `tests/e2e`. Bu incelemede kullanılan düzen (gerçek HA + TLS/MQTT ile bağlanan sahte Cosa + tıklayan tarayıcı) `tests/e2e` altına yazılsın. Gecikme, yanıtsız kalma, kopma ve dışarıdan değişiklik ayarlanabilsin. **Diğer test işleri buna dayanır; önce bu yapılmalı.**
 - [ ] **D02 (P1) A01-A19 için birer test.** Önce hatayı gösteren test, sonra düzeltme.
 - [ ] **D03 (P1) B tablosunun tamamı otomatik test olsun.** Her düğme için en az bir başarı, bir hata.
 - [ ] **D04 (P1) Program kaydı:** 1, 41, 480 ve 672 dilim; 0,1, 1 ve 3 saniye gecikme; yarıda kopma; gece yarısı geçişi.
