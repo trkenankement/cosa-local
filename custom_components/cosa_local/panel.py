@@ -14,9 +14,9 @@ from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN
-from .program_editor import apply_range, apply_draft
-from .control_panel import panel_view, control, copy_day, ACTIONS
-from .protocol_core.runtime import Unavailable
+from .program_editor import apply_draft
+from .control_panel import panel_view, control, ACTIONS
+from .protocol_core.runtime import StaleState, UncertainWrite, Unavailable
 from .protocol_core.protocol import PROFILES
 
 PANEL_PATH = 'cosa-local'
@@ -30,6 +30,15 @@ def _runtime(hass, entry_id):
     return hass.data.get(DOMAIN, {}).get('entries', {}).get(entry_id)
 
 
+def _write_error(err):
+    """(code, message) of a refused or unconfirmed write; never the exception text."""
+    if isinstance(err, StaleState):
+        return 'stale', 'The state changed meanwhile; nothing was sent'
+    if isinstance(err, UncertainWrite):
+        return 'unconfirmed', 'Sent, but the device did not confirm it; no retry'
+    return 'cosa_unavailable', 'Not possible in the current device state; nothing was sent'
+
+
 async def setup(hass):
     # Domain setup runs once. A static file (not a directory) prevents browsing
     # configuration or other integration files. No user data in this file.
@@ -37,7 +46,7 @@ async def setup(hass):
         StaticPathConfig(ASSET_URL, str(Path(__file__).parent / 'frontend' / 'weekly-panel.js'), False)
     ])
     hass.data[DOMAIN] = {'entries': {}, 'panel_registered': False, 'panel_lock': asyncio.Lock()}
-    for command in (ws_entries, ws_program, ws_apply, ws_control, ws_copy_day, ws_draft, ws_statistics, ws_clear_statistics):
+    for command in (ws_entries, ws_program, ws_control, ws_draft, ws_resync, ws_statistics, ws_clear_statistics):
         websocket_api.async_register_command(hass, command)
 
 
@@ -108,27 +117,6 @@ def ws_program(hass, connection, msg):
 
 
 @websocket_api.require_admin
-@websocket_api.websocket_command({vol.Required('type'): 'cosa_local/program/apply',
-    vol.Required('entry_id'): vol.All(str, vol.Length(min=1, max=128)),
-    vol.Required('revision'): vol.All(str, vol.Length(min=64, max=64)),
-    vol.Required('day'): int, vol.Required('start'): int, vol.Required('end'): int,
-    vol.Required('profile'): vol.In(PROFILES)})
-@websocket_api.async_response
-async def ws_apply(hass, connection, msg):
-    runtime = _runtime(hass, msg['entry_id'])
-    if runtime is None or runtime.closed:
-        connection.send_error(msg['id'], 'not_found', 'Cosa entry unavailable')
-        return
-    try:
-        result = await apply_range(runtime, **{key: msg[key] for key in
-                                    ('revision', 'day', 'start', 'end', 'profile')})
-    except (ValueError, Unavailable, OSError, RuntimeError, TypeError):
-        connection.send_error(msg['id'], 'cosa_unavailable', 'Reload and review device state before editing')
-        return
-    connection.send_result(msg['id'], result)
-
-
-@websocket_api.require_admin
 @websocket_api.websocket_command({vol.Required('type'): 'cosa_local/control',
     vol.Required('entry_id'): vol.All(str, vol.Length(min=1, max=128)),
     vol.Required('revision'): vol.All(str, vol.Length(min=64, max=64)),
@@ -145,27 +133,8 @@ async def ws_control(hass, connection, msg):
     params = {k: msg[k] for k in ('profile', 'value', 'minutes', 'enabled', 'low', 'high') if k in msg}
     try:
         result = await control(runtime, msg['revision'], msg['operation'], params)
-    except (ValueError, Unavailable, OSError, RuntimeError, TypeError):
-        connection.send_error(msg['id'], 'cosa_unavailable', 'Reload and review device state; no retry')
-        return
-    connection.send_result(msg['id'], result)
-
-
-@websocket_api.require_admin
-@websocket_api.websocket_command({vol.Required('type'): 'cosa_local/program/copy_day',
-    vol.Required('entry_id'): vol.All(str, vol.Length(min=1, max=128)),
-    vol.Required('revision'): vol.All(str, vol.Length(min=64, max=64)),
-    vol.Required('source'): int, vol.Required('destination'): int})
-@websocket_api.async_response
-async def ws_copy_day(hass, connection, msg):
-    runtime = _runtime(hass, msg['entry_id'])
-    if runtime is None or runtime.closed:
-        connection.send_error(msg['id'], 'not_found', 'Cosa entry unavailable')
-        return
-    try:
-        result = await copy_day(runtime, msg['revision'], msg['source'], msg['destination'])
-    except (ValueError, Unavailable, OSError, RuntimeError, TypeError):
-        connection.send_error(msg['id'], 'cosa_unavailable', 'Reload and review program before editing')
+    except (ValueError, OSError, RuntimeError, TypeError) as err:
+        connection.send_error(msg['id'], *_write_error(err))
         return
     connection.send_result(msg['id'], result)
 
@@ -183,10 +152,30 @@ async def ws_draft(hass, connection, msg):
         return
     try:
         result = await apply_draft(runtime, msg['revision'], msg['rows'])
-    except (ValueError, Unavailable, OSError, RuntimeError, TypeError):
-        connection.send_error(msg['id'], 'cosa_unavailable', 'Review current program; no automatic retry')
+    except (ValueError, OSError, RuntimeError, TypeError) as err:
+        connection.send_error(msg['id'], *_write_error(err))
         return
     connection.send_result(msg['id'], result)
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required('type'): 'cosa_local/resync',
+    vol.Required('entry_id'): vol.All(str, vol.Length(min=1, max=128))})
+@websocket_api.async_response
+async def ws_resync(hass, connection, msg):
+    runtime = _runtime(hass, msg['entry_id'])
+    if runtime is None or runtime.closed:
+        connection.send_error(msg['id'], 'not_found', 'Cosa entry unavailable')
+        return
+    try:
+        started = await runtime.resync()
+    except (Unavailable, OSError):
+        connection.send_error(msg['id'], 'cosa_unavailable', 'The device session cannot be renewed')
+        return
+    if not started:
+        connection.send_error(msg['id'], 'not_needed', 'No write is unconfirmed')
+        return
+    connection.send_result(msg['id'], {'result': 'reconnecting'})
 
 
 @websocket_api.require_admin

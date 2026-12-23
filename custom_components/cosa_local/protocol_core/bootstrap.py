@@ -17,7 +17,7 @@ from copy import deepcopy
 import json
 import re
 import secrets
-from typing import Any, Mapping
+from typing import Any, Collection, Mapping
 
 from . import mqtt_wire as w
 from .credential_keys import has_credential_key
@@ -273,7 +273,13 @@ class AutoStartup:
         stored = self.state.endpoint.get('combiSettings')
         return {**(base if isinstance(base, Mapping) else {}), **(stored if isinstance(stored, Mapping) else {})}
 
-    def config(self) -> bytes:
+    def config(self, unknown: Collection[str] = ()) -> bytes:
+        """The startup ``config`` with the settings the device reported last.
+
+        ``unknown`` (protocol.SETTING_FIELDS) names settings that an unconfirmed
+        write may have changed. They are left out: the stored value could be the
+        old one and would undo the write, the written one would repeat it.
+        """
         cfg = deepcopy(self.template['config'])
         endpoint = cfg['endpoint']
         stored = dict(self.state.endpoint)
@@ -291,6 +297,10 @@ class AutoStartup:
                 endpoint[key] = {**endpoint[key], **value}
             else:
                 endpoint[key] = deepcopy(value)
+        for key in set(unknown) - {'operationMode'}:  # heating only, never written
+            endpoint.pop(key, None)
+            if isinstance(endpoint.get('combiSettings'), dict):
+                endpoint['combiSettings'].pop(key, None)
         return _encode(cfg)
 
     def relay_schedule(self) -> bytes | None:

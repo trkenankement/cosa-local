@@ -92,27 +92,60 @@ async def test_panel_websocket_error_codes(hass, hass_ws_client, simulation, mon
     msg = await call(2, type='cosa_local/program/get', entry_id=entry_id)
     assert msg['success'] and msg['result']['available'] and msg['result']['simulation']
 
-    apply = {'type': 'cosa_local/program/apply', 'entry_id': entry_id, 'revision': REVISION,
-             'day': 0, 'start': 0, 'end': 4, 'profile': 'home'}
-    msg = await call(3, **apply)  # stale revision
-    assert not msg['success'] and msg['error']['code'] == 'cosa_unavailable'
+    draft = {'type': 'cosa_local/program/draft', 'entry_id': entry_id, 'revision': REVISION, 'rows': ['3' * 96] * 7}
+    msg = await call(3, **draft)
+    assert not msg['success'] and msg['error']['code'] == 'stale'
 
     async def type_error(*args, **kwargs):
         raise TypeError('synthetic')
-    monkeypatch.setattr(panel, 'apply_range', type_error)
-    msg = await call(4, **apply)
+    monkeypatch.setattr(panel, 'apply_draft', type_error)
+    msg = await call(4, **draft)
     assert not msg['success'] and msg['error']['code'] == 'cosa_unavailable'
     assert 'synthetic' not in msg['error']['message']
 
     msg = await call(5, type='cosa_local/control', entry_id=entry_id, revision=REVISION,
                      operation='manual', profile='sleep')
-    assert not msg['success'] and msg['error']['code'] == 'cosa_unavailable'
+    assert not msg['success'] and msg['error']['code'] == 'stale'
 
     msg = await call(6, type='cosa_local/control', entry_id=entry_id, revision=REVISION, operation='bogus')
     assert not msg['success'] and msg['error']['code'] == 'invalid_format'
 
     msg = await call(7, type='cosa_local/statistics', entry_id=entry_id, days=7, tolerance=0.5)
     assert msg['success'] and msg['result'] == {'available': False, 'simulation': True}
+
+    revision = (await call(8, type='cosa_local/program/get', entry_id=entry_id))['result']['revision']
+
+    async def lost(session, topic, payload):
+        simulation.runtime_data.controller.prepare_wire_send(session, topic, payload)
+    monkeypatch.setattr(simulation.runtime_data.controller, 'timeout', 0.05)
+    monkeypatch.setattr(simulation.runtime_data.backend, 'publish', lost)
+    control = {'type': 'cosa_local/control', 'entry_id': entry_id, 'revision': revision}
+    msg = await call(9, **control, operation='manual', profile='sleep')
+    assert not msg['success'] and msg['error']['code'] == 'unconfirmed'
+    msg = await call(10, **control, operation='manual', profile='away')  # still locked
+    assert not msg['success'] and msg['error']['code'] == 'cosa_unavailable'
+
+
+async def test_resync_only_while_a_write_is_unconfirmed(hass, hass_ws_client, hass_admin_user, simulation):
+    client = await hass_ws_client(hass)
+    controller = simulation.runtime_data.controller
+
+    async def resync(msg_id, entry_id):
+        await client.send_json({'id': msg_id, 'type': 'cosa_local/resync', 'entry_id': entry_id})
+        return await client.receive_json()
+
+    assert (await resync(1, 'missing'))['error']['code'] == 'not_found'
+    assert (await resync(2, simulation.entry_id))['error']['code'] == 'not_needed'
+    controller.pending = True
+    session = controller.session
+    msg = await resync(3, simulation.entry_id)
+    assert msg['success'] and msg['result'] == {'result': 'reconnecting'}
+    assert controller.session != session and controller.writable
+    controller.pending = True
+    hass_admin_user.groups = []
+    assert (await resync(4, simulation.entry_id))['error']['code'] == 'unauthorized'
+    assert controller.pending
+    controller.pending = False
 
 
 async def test_panel_entries_carry_the_entry_title(hass, hass_ws_client, simulation):

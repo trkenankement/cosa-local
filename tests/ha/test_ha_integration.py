@@ -179,7 +179,6 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
     assert source, 'time source sensor'
 
     from homeassistant.components.climate import ClimateEntityFeature
-    from homeassistant.exceptions import HomeAssistantError
 
     async def mode_report(mode, option, target):
         pub(ID.telemetry_topic, {'action': 'telemetries', 'telemetries': {
@@ -268,21 +267,37 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
     await hass.async_block_till_done()
     assert [s for s in hass.states.async_all('sensor') if s.attributes.get('method') == 'radiator']
 
-    # A program referencing Custom removes the native target controls.
+    # A program that uses Custom: a new target changes the active profile's
+    # temperature in one command, without touching the mode or the program.
+    await mode_report('schedule', 'sleep', PROFILES['sleep'])
+    program = '5' + PROGRAM[1:]
     pub(ID.telemetry_topic, {'action': 'telemetries', 'telemetries': {
-        'schedule': '5' + PROGRAM[1:], 'schedulePresetType': 4, 'endpoint': E}})
+        'schedule': program, 'schedulePresetType': 4, 'endpoint': E}})
     await wr.drain()
     for _ in range(30):
         await asyncio.sleep(.05)
-        attrs = hass.states.get(climate.entity_id).attributes
-        if not attrs['supported_features'] & ClimateEntityFeature.TARGET_TEMPERATURE:
+        if entry.runtime_data.snapshot().program.encode() == program:
             break
-    assert attrs['temperature'] == 22.4
-    assert not attrs['supported_features'] & ClimateEntityFeature.TARGET_TEMPERATURE
-    with pytest.raises(HomeAssistantError):
-        await hass.services.async_call('climate', 'set_temperature',
-            {'entity_id': climate.entity_id, 'temperature': 24}, blocking=True)
+    entry.runtime_data.refresh()
+    await hass.async_block_till_done()
+    attrs = hass.states.get(climate.entity_id).attributes
+    assert attrs['temperature'] == PROFILES['sleep']
+    assert attrs['supported_features'] & ClimateEntityFeature.TARGET_TEMPERATURE
+    call = hass.async_create_task(hass.services.async_call('climate', 'set_temperature',
+        {'entity_id': climate.entity_id, 'temperature': 18.4}, blocking=True))
+    head, body = await asyncio.wait_for(w.read_packet(r), 3)
+    updates = json.loads(w.parse_publish(head, body)[1])['updates']
+    expected_profiles['sleep'] = 18.4
+    assert {k: v for k, v in updates.items() if k != 'updatedAt'} == {
+        f'{key}Temperature': value for key, value in expected_profiles.items()}
+    echo('schedule', 'sleep', 18.4)
+    await wr.drain()
+    await asyncio.wait_for(call, 5)
+    await hass.async_block_till_done()
+    attrs = hass.states.get(climate.entity_id).attributes
+    assert (attrs['temperature'], attrs['preset_mode']) == (18.4, 'schedule')
     assert dict(entry.runtime_data.snapshot().profiles) == expected_profiles
+    assert entry.runtime_data.snapshot().program.encode() == program
 
     # Diagnostics: Boolean status plus allow-listed, non-identifying details.
     from custom_components.cosa_local.diagnostics import async_get_config_entry_diagnostics

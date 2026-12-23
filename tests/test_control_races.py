@@ -5,7 +5,7 @@ import unittest
 
 from custom_components.cosa_local.ha_runtime import EntryRuntime
 from custom_components.cosa_local.local_control import LocalControl
-from custom_components.cosa_local.protocol_core.runtime import Unavailable
+from custom_components.cosa_local.protocol_core.runtime import StaleState, Unavailable
 from tests import test_runtime as fixture
 
 
@@ -71,6 +71,6 @@ class ControlRaces(unittest.IsolatedAsyncioTestCase):
         old = {'heating': True, 'cooling': False, 'pidWindowLow': .2, 'pidWindowHigh': .2}
         t.receiver(combiSettings=old)
         self.before_wire = lambda: t.receiver(combiSettings={**old, 'pidWindowHigh': .7})
-        with self.assertRaises(fixture.UncertainWrite):
-            await t.c.execute_if_revision(t.c.program_revision(), 'pid_window', low=.3, high=.2)
+        with self.assertRaises(StaleState):
+            await t.c.execute_if_revision(t.c.control_revision(), 'pid_window', low=.3, high=.2)
         self.assertFalse(t.transport.sent)

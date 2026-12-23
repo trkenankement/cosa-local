@@ -12,7 +12,7 @@ import unittest
 
 from custom_components.cosa_local.protocol_core import mqtt_wire as w, protocol as p
 from custom_components.cosa_local.protocol_core.pending_file import FilePendingStore
-from custom_components.cosa_local.protocol_core.runtime import Unavailable, UncertainWrite
+from custom_components.cosa_local.protocol_core.runtime import StaleState, Unavailable, UncertainWrite
 from custom_components.cosa_local.protocol_core.transport import LocalMQTT, PeerAuth, StartupPlan, server_context
 
 ID=p.DeviceIdentity('a'*24,'b'*24,'c'*24)
@@ -192,28 +192,25 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         await self.event(wr,{'action':'deviceSetTemp','targetTemperatures':{**PROFILES,'sleep':19.2}})
         await self.telemetry(wr,mode='manual',option='home',operationMode='heating',targetTemperature=22)
         self.assertEqual((await task).result,'confirmed')
-        task=asyncio.create_task(c.execute('program_slot',day=6,slot=95,profile='custom'))
-        _,raw=w.parse_publish(*(await self.receive(r)));u=w.decode_json(raw)['updates']
         expected=p.WeeklyProgram.decode(PROGRAM).edit_slot(6,95,'custom').encode()
+        task=asyncio.create_task(c.execute('program',schedule=expected))
+        _,raw=w.parse_publish(*(await self.receive(r)));u=w.decode_json(raw)['updates']
         self.assertEqual(u,{'schedule':expected,'schedulePresetType':4})
         await self.telemetry(wr,schedule=expected,schedulePresetType=4)
         self.assertEqual((await task).result,'confirmed');self.assertEqual(c.session,sid)
         self.assertEqual(c.snapshot().program.encode(),expected)
         self.assertFalse(await self.store.load_pending())
 
-    async def test_program_range_real_tls(self):
+    async def test_program_draft_real_tls(self):
         await self.start();r,wr=await self.ready();c=self.t.controller;sid=c.session
-        task=asyncio.create_task(c.apply_program_range(c.program_revision(),6,93,96,'custom'))
-        previous=p.WeeklyProgram.decode(PROGRAM)
-        for slot in range(93,96):
-            _,raw=w.parse_publish(*(await self.receive(r)));u=w.decode_json(raw)['updates']
-            expected=previous.edit_slot(6,slot,'custom')
-            self.assertEqual(u,{'schedule':expected.encode(),'schedulePresetType':4})
-            self.assertTrue(await self.store.load_pending())
-            await self.telemetry(wr,schedule=expected.encode(),schedulePresetType=4)
-            previous=expected
-        self.assertEqual(await task,{'result':'confirmed','confirmed':3,'requested':3,'pending':False})
-        self.assertEqual(c.session,sid);self.assertEqual(c.snapshot().program,previous)
+        rows=['3'*96]*7
+        task=asyncio.create_task(c.apply_program_draft(c.program_revision(),rows))
+        _,raw=w.parse_publish(*(await self.receive(r)));u=w.decode_json(raw)['updates']
+        self.assertEqual(u,{'schedule':','.join(rows),'schedulePresetType':4})
+        self.assertTrue(await self.store.load_pending())
+        await self.telemetry(wr,schedule=u['schedule'],schedulePresetType=4)
+        self.assertEqual(await task,{'result':'confirmed','confirmed':672,'requested':672,'pending':False,'conflict':False})
+        self.assertEqual(c.session,sid);self.assertEqual(list(c.snapshot().program.rows),rows)
         self.assertFalse(await self.store.load_pending())
 
     async def test_state_change_before_wire_send_fails_closed(self):
@@ -234,8 +231,8 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(c.snapshot().open_window_duration,30)
         finally:
             lock.release()
-        with self.assertRaises(UncertainWrite):await task
-        self.assertTrue(await self.store.load_pending())
+        with self.assertRaises(StaleState):await task
+        self.assertFalse(await self.store.load_pending()) # nothing sent, nothing unconfirmed
         await self.send(wr,w.packet(0xC0))
         self.assertEqual(await self.receive(r),(0xD0,b'')) # no updates packet
 

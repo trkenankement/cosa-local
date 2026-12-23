@@ -27,6 +27,13 @@ TESTED_MODES = ("manual", "schedule")
 READ_MODES = (*TESTED_MODES, "station", "auto", "ventilation")
 STARTUP_ACTIONS = ("config", "nodeSetup")
 CONTROL_FIELDS = frozenset(("mode", "option", "operationMode", "targetTemperature"))
+TEMPERATURE_FIELDS = MappingProxyType({k: k + "Temperature" for k in PROFILES})
+BAND_FIELDS = ("pidWindowLow", "pidWindowHigh")
+WINDOW_FIELDS = ("openWindowEnable", "openWindowDuration", "openWindowState")
+ROLLBACK_FIELDS = ("rollback", "rollbackAt")
+# Everything a command can change, named as in the startup ``config``.
+SETTING_FIELDS = frozenset((*CONTROL_FIELDS, *TEMPERATURE_FIELDS.values(), *BAND_FIELDS, *WINDOW_FIELDS,
+                            *ROLLBACK_FIELDS, "schedule"))
 SENSOR_FIELDS = frozenset(("temperature", "humidity", "rssi", "powerSource", "childLock", "combiState", "pairState", "failState", "openWindowState", "batteryChargeRatio", "batteryVoltage"))
 
 
@@ -202,10 +209,21 @@ def mode_command(s: Snapshot, mode: str, option: str | None = None) -> Command:
 
 
 def can_adjust_manual_target(s: Snapshot) -> bool:
-    """Only a confirmed, unused Custom profile can serve as a manual target."""
-    return (s.mode in TESTED_MODES and not (s.mode == "schedule" and s.option == "custom")
+    """The target temperature can be changed: normal heating and a known program."""
+    return (s.mode in TESTED_MODES
             and not (s.open_window_state or s.rollback or s.rollback_at)
-            and set("".join(s.program.rows)) <= (set(CODE_PROFILES) - {PROFILE_CODES["custom"]}))
+            and set("".join(s.program.rows)) <= set(CODE_PROFILES))
+
+
+def target_profile(s: Snapshot) -> str | None:
+    """The profile whose temperature a new target changes permanently.
+
+    ``None`` while the weekly program does not use Custom: Custom then takes
+    the new target and the device switches to manual. Otherwise a changed
+    Custom would also change the program, so the active profile is changed.
+    """
+    custom_in_use = PROFILE_CODES["custom"] in "".join(s.program.rows) or (s.mode == "schedule" and s.option == "custom")
+    return s.option if custom_in_use else None
 
 
 def temperature_command(s: Snapshot, profile: str, value: float, now: datetime) -> Command:
@@ -220,7 +238,7 @@ def temperature_command(s: Snapshot, profile: str, value: float, now: datetime) 
     return _command("profiles", u, {"mode": s.mode, "option": s.option, "profiles": p})
 
 
-def program_command(s: Snapshot, program: WeeklyProgram, *, bulk: bool = False) -> Command:
+def program_command(s: Snapshot, program: WeeklyProgram) -> Command:
     """The device always receives the complete 7x96 program string.
 
     Editing is independent of the active manual/schedule mode; the payload is
@@ -229,9 +247,8 @@ def program_command(s: Snapshot, program: WeeklyProgram, *, bulk: bool = False) 
     s.require_normal()
     if set(s.program.encode().replace(",", "") + program.encode().replace(",", "")) - set(CODE_PROFILES):
         raise ValueError("unsupported program code")
-    differences = sum(a != b for a, b in zip(s.program.encode(), program.encode()))
-    if differences < 1 or (not bulk and differences != 1):
-        raise ValueError("program unchanged or more than one slot in a single-slot edit")
+    if program == s.program:
+        raise ValueError("program unchanged")
     return _command("program", {"schedule": program.encode(), "schedulePresetType": 4}, {"schedule": program.encode(), "schedulePresetType": 4})
 
 
@@ -335,6 +352,43 @@ class Telemetry:
     topic: str
     action: str
     data: Mapping[str, Any]
+
+
+def written_fields(command: Command, base: Snapshot) -> frozenset[str]:
+    """SETTING_FIELDS that a command sent in state ``base`` may have changed."""
+    expected, kind = command.expectation(), command.kind
+    if kind == "program":
+        return frozenset(("schedule",))
+    if kind == "setting":
+        return frozenset(expected)
+    if kind == "combi":
+        return frozenset(BAND_FIELDS)
+    if kind == "mode":
+        return CONTROL_FIELDS
+    if kind in ("ventilation_on", "ventilation_off"):
+        return CONTROL_FIELDS | set(ROLLBACK_FIELDS)
+    if kind == "profiles":
+        changed = [k for k in PROFILES if not same_temp(expected["profiles"][k], base.profiles[k])]
+        target = ("targetTemperature",) if base.option in changed else ()
+        return frozenset((*(TEMPERATURE_FIELDS[k] for k in changed), *target))
+    return SETTING_FIELDS
+
+
+def reported_fields(identity: DeviceIdentity, action: str, data: Mapping[str, Any]) -> frozenset[str]:
+    """SETTING_FIELDS whose current value this device message states."""
+    if action == "deviceSetTemp":
+        temperatures = data.get("targetTemperatures")
+        if isinstance(temperatures, Mapping) and all(number(temperatures.get(k), MIN_TEMP, MAX_TEMP) for k in PROFILES):
+            return frozenset(TEMPERATURE_FIELDS.values())
+        return frozenset()
+    if action != "telemetries" or not identity.receiver_echo(data):
+        return frozenset()
+    fields = {k for k in (*WINDOW_FIELDS, *ROLLBACK_FIELDS, "schedule") if k in data}
+    if CONTROL_FIELDS <= data.keys():  # a partial control report is not a coherent state
+        fields |= CONTROL_FIELDS
+    if isinstance(data.get("combiSettings"), Mapping):
+        fields |= {k for k in BAND_FIELDS if k in data["combiSettings"]}
+    return frozenset(fields)
 
 
 def sensor_projection(identity: DeviceIdentity, event: Telemetry) -> dict[str, Any]:

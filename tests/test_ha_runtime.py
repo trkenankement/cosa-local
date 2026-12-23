@@ -62,7 +62,7 @@ class EntryRuntimeTests(unittest.IsolatedAsyncioTestCase):
         r=await self.start(True)
         await r.execute('temperature',profile='home',value=22.2)
         self.assertEqual(r.snapshot().target,22.2)
-        await r.execute('program_slot',day=6,slot=42,profile='custom')
+        await r.execute('program',schedule=r.snapshot().program.edit_slot(6,42,'custom').encode())
         self.assertEqual(r.snapshot().program.profile_at(6,42),'custom')
         await r.execute('schedule')
         self.assertEqual(r.snapshot().mode,'schedule')
