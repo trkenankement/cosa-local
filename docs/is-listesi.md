@@ -1,0 +1,340 @@
+# Cosa Local iş listesi
+
+23 Aralık 2026, sürüm 1.1.0 üzerinde yapılan baştan sona incelemenin sonucu. Bu aşamada koda dokunulmadı.
+
+## Nasıl okunur
+
+- Her maddenin bir numarası var (ör. **A02**). Ajana iş verirken numarayı söylemek yeterli.
+- **Öncelik:** P1 = günlük kullanımı bozuyor, P2 = kafa karıştırıyor ya da ileride sorun çıkarır, P3 = iyileştirme.
+- **Bitti** satırı, maddenin ne zaman kapanacağını söyler.
+- Satır numaraları 1.1.0 içindir. `panel.js` = `custom_components/cosa_local/frontend/weekly-panel.js`.
+
+### Neyle denendi
+
+- Gerçek Home Assistant 2026.12.2, Türkçe ve İngilizce arayüz, masaüstü ve telefon boyu, açık ve koyu tema.
+- Gerçek TLS/MQTT ile bağlanan **sentetik** bir Cosa (her komuta 0,3 saniyede yanıt veriyor) ve 75 günlük uydurma geçmiş.
+- Gerçek termostat kullanılmadı. Gerçek cihaz isteyen işler J bölümünde.
+- Mevcut testler: 469 birim, 61 Home Assistant, 64 tarayıcı testi geçti. Birim ve Home Assistant testlerinin toplam kapsamı %89. Aşağıdaki hataları bu testler yakalamıyor.
+
+## Önce sizin karar vereceğiniz konular
+
+| No | Soru | Önerim |
+| --- | --- | --- |
+| K1 | "Özel" profili haftalık programda kullanılıyorsa Genel sekmesindeki +/− neyi değiştirsin? | O an çalışan profilin sıcaklığını. Özel boştaysa bugünkü davranış kalsın. |
+| K2 | Panel tek dosya mı kalsın? | Birkaç küçük dosyaya bölünsün, derleme adımı eklenmesin. |
+| K3 | Eski kayıt biçimi (sürüm 3 öncesi) desteklensin mi? | Hayır, kaldırılsın. Bugünkü kurulum bu kayıtları zaten oluşturamıyor. |
+| K4 | `CONTRIBUTING.md` sıkışık yazımı "kasıtlı" sayıyor ve biçim düzeltmelerini reddediyor. Kural değişsin mi? | Evet. Değişmezse kod temizliği yapılamaz. |
+| K5 | "Haftalık programı HA yürütsün" açılınca program hemen uygulansın mı? | Evet. Bugün bir sonraki saat geçişine kadar hiçbir şey olmuyor. |
+
+---
+
+## A. Kesinleşen hatalar
+
+Hepsi çalışan Home Assistant'ta görüldü.
+
+### P1
+
+- [ ] **A01 Başarı mesajı gitmiyor (sizin bildirdiğiniz).** Havalandırma açılınca çıkan "Cihaz değişikliği doğruladı." yazısı diğer sekmelere geçince sayfanın en üstüne taşınıyor. 23 saniye sonra hâlâ duruyordu; süre sınırı yok.
+  - Yer: `panel.js:299` (mesaj yazılıyor), `592-599` (kendi yeri o sekmede yoksa en üste konuyor).
+  - Yapılacak: başarı bilgisi düğmenin yanında 2-3 saniye görünsün ve kaybolsun; sekme değişince silinsin. Hata mesajı kullanıcı kapatana ya da sorun çözülene kadar kalsın.
+  - Bitti: her komuttan sonra dört sekme gezilir, başarı yazısı hiçbirinde görünmez; hata yazısı görünür.
+- [ ] **A02 Büyük program değişikliği kaydedilemiyor.** Panel her 15 dakikalık dilimi ayrı komutla yolluyor ve 30 saniyede kesiyor. Ölçüm: 41 dilim 12,7 saniye sürdü; 480 dilimde (beş gün) 98 dilim yazıldı, "İşlem kesildi" çıktı. Kullanıcı aynı işi beş kez tekrarlamak zorunda.
+  - Yer: `protocol_core/runtime.py`, `_apply_program_changes`.
+  - Yapılacak: programın tamamı tek komutla yazılsın. Kodda bu yol var (`operation == 'program'`) ama kullanılmıyor. Bugün de her komut programın tamamını taşıyor, yani mesaj biçimi aynı.
+  - Bitti: 672 dilimlik değişiklik tek onayla, birkaç saniyede kaydedilir; onay gelmezse program yarım kalmaz. Gerçek cihazda da denenir (J01).
+- [ ] **A03 O an çalışan saat dilimi değiştirilince kayıt kesiliyor.** Haftalık moddayken şu anki dilim ve bir sonraki değiştirildi: 1/2 yazıldı, "İşlem kesildi".
+  - Neden: ilk dilim yazılınca termostatın hedefi de değişiyor; kod bunu dışarıdan müdahale sanıyor.
+  - Bitti: çalışan dilimi içeren değişiklik tek seferde kaydedilir. Dışarıdan gelen gerçek değişiklik yine fark edilir.
+- [ ] **A04 "Özel" profili programda kullanılınca sıcaklık ayarı kayboluyor.** Tek bir dilim bile Özel olsa Genel sekmesindeki +/− düğmeleri yok oluyor. Home Assistant'ın termostat kartı ve otomasyonlar da etkileniyor: `climate.set_temperature` "desteklenmiyor" hatası veriyor.
+  - Yer: `protocol_core/protocol.py:204` (`can_adjust_manual_target`), `climate.py`.
+  - Bitti: K1 kararına göre sıcaklık her durumda panelden, termostat kartından ve otomasyondan değişir.
+- [ ] **A05 Ayar onaylanmayınca Genel sekmesi açıklamasız kilitleniyor.** Düğmeler sönüyor, tek yazı "Yalnız doğrulanmış mod ve komutlar etkin". Açıklama ve "Yeniden oku" düğmesi yalnız Cihaz sekmesinde. Üstteki etiket yeşil "Yerel" kalıyor.
+  - Yer: `panel.js:490` (açıklama yalnız Cihaz sekmesinde çiziliyor).
+  - Bitti: dört sekmede de aynı uyarı ve çözüm düğmesi görünür; üst etiket "Onay bekleniyor" olur.
+- [ ] **A06 Kaydedilmemiş program taslağı sessizce siliniyor.** 18 dilim değiştirip başka bir Home Assistant sayfasına gidip dönünce taslak yoktu, uyarı da çıkmadı.
+  - Bitti: dönünce taslak yerinde olur ya da ayrılmadan önce sorulur.
+
+### P2
+
+- [ ] **A07 Panel yanlış cihazla açılıyor.** Gerçek cihaz varken önce Simülasyon seçili geliyor. Sayfadan çıkıp dönünce seçilen cihaz da sekme de unutuluyor.
+  - Bitti: gerçek cihaz önce gelir; son cihaz ve sekme hatırlanır.
+- [ ] **A08 Yarım kalan kayıttan sonra sayaç yanlış.** 98 dilim yazıldıktan sonra hâlâ "Değişecek dilim: 480" yazıyor ve yazılmış dilimler de değişecek gibi işaretli.
+- [ ] **A09 Hata yazısı işe uymuyor.** Profil değişikliği onaylanmayınca "Güncel programı okuyup kontrol edin" deniyor; programla ilgisi yok. Kod bütün hataları tek mesaja çeviriyor (`panel.js:302`).
+  - Bitti: her işlem kendi hatasını ve ne yapılacağını söyler.
+- [ ] **A10 Eksik ya da ters seçim sessizce yok sayılıyor.** Başlangıç 10.00, bitiş 07.30 seçilip "Aralığı seç"e basılınca hiçbir şey olmuyor. Hiç gün seçmeden "Taslağa kopyala"ya basınca da öyle.
+- [ ] **A11 Ters tarih aralığında yanlış uyarı.** Bitiş başlangıçtan önceyse "Geçmişten en fazla 367 gün seçin." yazıyor.
+- [ ] **A12 Eksi tasarruf "kazanç" diye gösteriliyor.** İstatistikte büyük yazıyla "%−0,2", altında "gazın yaklaşık %−0,2 kadarını kazandırır".
+  - Bitti: fark sıfıra yakınsa "Kombi ayarınız zaten uygun", eksiyse artacağı açıkça yazılır.
+- [ ] **A13 Birkaç dakikalık veriyle kesin sonuç gösteriliyor.** Beş dakikalık kayıtla "Konfor %0" ve "Bu dönemin %0 kadarı kayıtlı" çıktı.
+  - Bitti: yeterli kayıt yoksa oran yerine "Veri toplanıyor" yazılır.
+- [ ] **A14 Cosa adresi olarak Home Assistant'ın kendi adresi kabul ediliyor.** Kayıt uyarısız oluşuyor ve eşleştirme penceresi yanlış adrese açılıyor.
+  - Yer: `config_flow.py`, `_network_input`.
+- [ ] **A15 "Haftalık programı HA yürütsün" açılınca program uygulanmıyor.** Termostat manuel "Uyku"da kaldı, 45 saniye sonra da programdaki "Dışarıda"ya geçmedi. Karar: K5.
+- [ ] **A16 Gün kopyalamada hedef günler önceden seçili.** Salı-Cuma işaretli geliyor. Kaynak Cumartesi yapılınca da öyle kalıyor; dikkat etmeyen dört günü birden değiştirir (`_copyDays`, `panel.js:209`).
+- [ ] **A17 Havalandırma sürerken termostat kartı bunu göstermiyor.** Home Assistant'ta ön ayar boş görünüyor.
+- [ ] **A18 Simülasyon adı çevrilmemiş.** Türkçe Home Assistant'ta cihaz "Cosa Local (Simulation)", model "Synthetic V5"; varlık adlarına da `simulation` giriyor (`entity.py`).
+- [ ] **A19 Mod değişince program taslağı kilitleniyor.** Taslak açıkken termostat başka yerden "Dışarıda"ya alındı. Program aynı olduğu halde "Cihaz durumu değişti" çıktı ve Kaydet kapandı. Koda göre haftalık programın kendi saat geçişi de aynı sonucu verir (`runtime.py`, `program_revision`).
+  - Bitti: taslak yalnız program gerçekten değiştiyse çakışma sorar.
+
+---
+
+## B. Kullanıcı testleri: her düğme
+
+Durum: ✅ basıldı, beklenen oldu · ⚠️ basıldı, sorun var · ⬜ henüz denenmedi.
+
+Kural: her satır masaüstü ve telefonda, açık ve koyu temada, Türkçe ve İngilizce denenir. Her düğmede şu beş şeye bakılır: ne oldu, ne kadar sürdü, ne yazdı, yazı ne zaman gitti, hata olunca ne göründü.
+
+### B1. Üst bölüm
+
+| No | Düğme | Beklenen | Durum |
+| --- | --- | --- | --- |
+| B101 | Cihazdan oku | Güncel durum gelir, eski mesaj silinir | ✅ |
+| B102 | Cihaz seçimi | Seçilen cihazın verisi gelir | ⚠️ A07 |
+| B103 | Dört sekme, fareyle | Sekme açılır | ⚠️ A01 |
+| B104 | Dört sekme, klavyeyle (ok, Home, End) | Odak ve sekme birlikte ilerler | ✅ Home ve sağ ok denendi, ⬜ sol ok ve End |
+| B105 | Taslak varken cihaz değiştirme | Onay sorulur | ⬜ |
+| B106 | Telefonda menü düğmesi | Yan menü açılır | ⬜ düğme var, basılmadı |
+
+### B2. Genel sekmesi
+
+| No | Düğme | Beklenen | Durum |
+| --- | --- | --- | --- |
+| B201 | + ve − | Hedef değişir, Özel profille Manuel'e geçer | ✅, ⚠️ A04 |
+| B202 | Artı düğmesine 5 kez hızlı basma | Tek komut gider | ✅ |
+| B203 | + ve − alt/üst sınırda (5 ve 32 °C) | Düğme kapanır | ⬜ |
+| B204 | Evde, Uyku, Dışarıda, Özel | Profil manuel olarak uygulanır | ✅ |
+| B205 | Haftalık program | Programa döner | ✅ |
+| B206 | Manuel | O anki profille manuele geçer | ✅ |
+| B207 | Havalandırmayı aç / kapat | Açılır, bitiş saati yazar, kapanınca eski moda döner | ✅, ⚠️ A01 |
+| B208 | Pencere algılama kapalıyken havalandırma | Neden kapalı olduğu yazar | ⬜ panelde |
+| B209 | Onay gelmeyen komut | Uyarı ve çözüm görünür | ⚠️ A05, A09 (8,8 saniye beklendi) |
+| B210 | Cihaz bağlı değilken | "Cihaza ulaşılamıyor" yazar | ✅ |
+| B211 | İstasyon ve otomatik modda sekme | Moddan çıkış yolu açık | ⬜ |
+
+### B3. Program sekmesi
+
+| No | Düğme | Beklenen | Durum |
+| --- | --- | --- | --- |
+| B301 | Profil adı (Evde 22,0 °C …) ve sıcaklık +/− | Profil sıcaklığı değişir | ✅ Evde, ⬜ diğer üçü |
+| B302 | Gün adı | Günün 96 dilimi seçilir | ✅ |
+| B303 | Kareye tıklama ve sürükleme | Dilimler seçilir | ✅ masaüstü |
+| B304 | Telefonda kareye dokunma | Dilim seçilir | ⚠️ C08 |
+| B305 | Klavyeyle kare seçme (ok, boşluk) | Odak ve seçim ilerler | ⬜ gerçek HA'da |
+| B306 | Hafta içi, Hafta sonu, Seçimi temizle | Toplu seçim | ✅ |
+| B307 | Boyama düğmeleri (4 profil) | Seçilen dilimler taslakta değişir | ✅ |
+| B308 | Geri al | Son taslak adımı geri gelir | ✅ |
+| B309 | Vazgeç | Onay sorar, taslağı siler | ✅ |
+| B310 | Kaydet, 1 dilim | Onaylanır | ✅ 0,4 saniye |
+| B311 | Kaydet, 41 dilim | Onaylanır | ✅ 12,7 saniye, ⚠️ A02 |
+| B312 | Kaydet, 480 dilim | Onaylanır | ⚠️ A02 |
+| B313 | Kaydet, çalışan dilim | Onaylanır | ⚠️ A03 |
+| B314 | Güncel programla karşılaştır | Taslak ile cihaz birleştirilir | ✅ birleştirdi, ⚠️ A19 |
+| B315 | Aralık seç | Seçilen gün ve saatler işaretlenir | ✅, ⚠️ A10 |
+| B316 | Gün kopyala | Gün taslağa kopyalanır | ✅, ⚠️ A16 |
+| B317 | Gün kopyala, hiç gün seçmeden | Ne yapılacağı yazar | ⚠️ A10 |
+| B318 | Mesai, Evden çalışma, Erken mesai, Akşam mesaisi | Taslağa yüklenir | ✅ (yalnız Mesai kaydedildi) |
+| B319 | Kaydederken bağlantı kopması | Durum açıkça yazar, taslak korunur | ⬜ |
+| B320 | İki tarayıcıda aynı anda düzenleme | Çakışma sorulur | ⬜ |
+
+### B4. İstatistik sekmesi
+
+| No | Düğme | Beklenen | Durum |
+| --- | --- | --- | --- |
+| B401 | Bugün, Dün, 7 gün, Bu ay, Geçen ay, 30 gün, 365 gün | Dönem değişir | ✅, ⚠️ C11 |
+| B402 | Özel tarih aralığı → Göster | Aralık gelir | ✅, ⚠️ A11 |
+| B403 | Yenile | Veri yeniden okunur | ✅ |
+| B404 | Tekrar dene (okuma hatasında) | Yeniden okur | ⬜ |
+| B405 | Ayrıntılar, Nasıl hesaplandı?, Geçmişi yönet | Açılır | ✅ |
+| B406 | CSV indir | Dosya iner | ✅, ⚠️ C12 |
+| B407 | İstatistikleri sil → vazgeç | Silinmez | ✅ |
+| B408 | İstatistikleri sil → onayla | Silinir, eski veri görünmez | ⬜ |
+| B409 | Hiç veri yokken sekme | "Veri toplanıyor" yazar | ⚠️ A13 |
+
+### B5. Cihaz sekmesi
+
+| No | Düğme | Beklenen | Durum |
+| --- | --- | --- | --- |
+| B501 | Açık pencere algılama | Açılır / kapanır | ✅ |
+| B502 | Havalandırma süresi | Süre değişir | ✅ 30 ve 15 dk |
+| B503 | Isıtma aralığı: Değiştir, Vazgeç, Kaydet | Aralık yazılır | ✅ |
+| B504 | Öneriyi izle / Sabit tut, kombi değeri +/− | Tercih ve değer saklanır | ✅ |
+| B505 | "Öneriyi kombiye girdim", "Kombiyi X yaptım" | Değer kaydedilir | ⬜ düğmeler görünmedi, koşulu kurulacak |
+| B506 | Kadran adımı | Genel sekmesinde +/− adımı değişir | ✅, sayfa yenilenince unutulur (F05) |
+| B507 | Hesap ayrıntıları, Gelişmiş | Açılır | ✅ |
+| B508 | Yeniden oku / Yeniden dene | Durum yenilenir | ⬜ |
+
+### B6. Kurulum ve ayar pencereleri
+
+| No | Adım | Durum |
+| --- | --- | --- |
+| B601 | Yeni ya da sıfırlanmış Cosa kur | ✅ kayıt oluştu, sentetik cihaz eşleşti, ⚠️ A14 |
+| B602 | Aynı adımda boş ve hatalı adres | ✅ hata doğru alanda çıktı |
+| B603 | Başlangıç dosyasıyla bağla | ⬜ form açıldı, dosyayla denenmedi |
+| B604 | Önce simülasyonla dene | ✅ |
+| B605 | Ağ ön kontrolü | ✅, ⚠️ H05 |
+| B606 | Yapılandır → Wi-Fi kurulumu | ⬜ yalnız hatalı giriş denendi |
+| B607 | Yapılandır → Yeniden eşleştir | ⬜ yalnız onaysız gönderim denendi |
+| B608 | Yapılandır → Yerel DNS / saat | ✅ ikisi de açıldı, doğru yanıt verdi |
+| B609 | Yapılandır → HA denetimli kontrol | ⚠️ A15, ⬜ elektrik kesintisi senaryosu |
+| B610 | Yapılandır → Dış sıcaklık kaynağı | ✅ |
+| B611 | Yapılandır → Petek suyu sıcaklığı | ✅ geçersiz değerler reddedildi, ⬜ kombi çıkışına yazma |
+| B612 | Yapılandır → İstatistik ve depolama | ✅ kapatıp açma, ⬜ süre değiştirme |
+| B613 | Yeniden yapılandır (IP değişimi) | ⬜ form açıldı |
+| B614 | Simülasyon kaydında Yapılandır | ⚠️ H04 |
+| B615 | Tanılamayı indir | ✅ adres ve kimlik yok |
+| B616 | Kaydı silme ve yeniden ekleme | ⬜ |
+| B617 | Onarımlar: dosya, saat, izin, port, adres, depolama bildirimleri | ⬜ her biri üretilip düğmesine basılacak |
+| B618 | Home Assistant'ı yeniden başlatma | ✅ cihaz kendiliğinden bağlandı |
+
+### B7. Home Assistant varlıkları
+
+| No | Varlık | Durum |
+| --- | --- | --- |
+| B701 | Termostat: ön ayarlar | ✅ |
+| B702 | Termostat: sıcaklık ayarı | ⚠️ A04 |
+| B703 | Termostat kartı, ayrıntı penceresi, kapatma isteği | ⬜ kart, ✅ kapatma hata veriyor (cihazda kapalı modu yok) |
+| B704 | Dört profil sıcaklığı | ✅ Uyku, ⬜ diğerleri |
+| B705 | Kombide ayarlı petek suyu sıcaklığı, petek suyu ayarı | ✅ |
+| B706 | Havalandırma süresi, pencere algılama, havalandırma düğmeleri | ✅ |
+| B707 | Sensörler: her birinin adı, birimi, simgesi | ⬜ tek tek |
+| B708 | Yönetici olmayan kullanıcı | ✅ panel menüde yok, komutlar reddedildi |
+
+---
+
+## C. Tasarım
+
+- [ ] **C01 (P1) Tek bir tasarım sistemi.** Bugün aynı sınıflar üst üste birkaç kez tanımlı (`main` yedi yerde, ekran boyu kuralları dahil). Renk, yazı boyu, boşluk, köşe ve düğme türleri tek yerde tanımlansın.
+- [ ] **C02 (P1) Bildirim düzeni.** Başarı kısa ve yerinde, hata kalıcı ve çözüm düğmeli, bekleme düğmenin içinde. A01, A05 ve A09 buna göre yapılsın.
+- [ ] **C03 (P1) Kaydederken ilerleme.** Uzun kayıtta tek bilgi küçük bir "Değişiklikler doğrulanıyor…" yazısı; ne kadar kaldığı görünmüyor. A02 çözülse de bekleme durumu görünsün.
+- [ ] **C04 (P2) Genel sekmesi sırası.** 1280×900 ekranda profil düğmeleri katlamanın altında kalıyor. Oda sıcaklığı ile hedef aynı kadranda gösterilsin, profiller yukarı alınsın.
+- [ ] **C05 (P2) Kadran yalnız resim.** Sürüklenmiyor. Ya sürüklenebilsin ya da daha az yer kaplasın.
+- [ ] **C06 (P2) Kadran altındaki açıklama sola yaslı,** diğer her şey ortalı.
+- [ ] **C07 (P2) "Manuel profil · seçerseniz haftalık program durur"** yazısı zaten manueldeyken de duruyor.
+- [ ] **C08 (P1) Telefonda program karelerine dokunulamıyor.** Kareler 3 piksel genişlikte ve dokunmaya kapalı. Telefon için gün gün, kalın bloklu ayrı bir düzenleyici tasarlansın.
+- [ ] **C09 (P2) Telefonda boşa giden üst satır.** Menü simgesi tek başına bir satır kaplıyor; başlıkla aynı satıra alınsın.
+- [ ] **C10 (P2) Telefonda gün seçimi taşıyor.** "Paz" tek başına alt satıra iniyor; "Cum" ve "Cmt" yazıları çizelgeye değiyor.
+- [ ] **C11 (P2) İstatistik grafiği.** 30 günde liste kutunun içinde kesiliyor. Tarihler `2026-12-17` biçiminde. Sütun grafik, "17 Ara" biçimi ve üzerine gelince ayrıntı olsun.
+- [ ] **C12 (P3) CSV.** Dosya adı `cosa-custom.csv` tarihi söylemiyor; değerler 15 haneli; Türkçe Excel virgülle ayrılan dosyayı tek sütunda açabilir.
+- [ ] **C13 (P2) Home Assistant'a uygun onay pencereleri.** Bugün 8 yerde tarayıcının `confirm`, 2 yerde `alert` penceresi çıkıyor. "Değişen zaman dilimleri cihaza sırayla yazılsın mı? 41" sorusu da anlaşılır yazılsın.
+- [ ] **C14 (P2) "Güncel programla karşılaştır" düğmeye benzemiyor,** düz yazı gibi duruyor.
+- [ ] **C15 (P2) Küçük yazılar.** 10 ve 11 piksellik yazılar en az 12 piksel olsun.
+- [ ] **C16 (P2) Küçük dokunma alanları.** Telefonda CSV, silme ve "Taslağa kopyala" düğmeleri 19, açılır başlıklar 20 piksel yüksekliğinde. En az 44 piksel olsun.
+- [ ] **C17 (P2) Renk karşıtlığı.** "Yerel" etiketi açık temada 2,9, koyu temada 4,3. En az 4,5 olmalı.
+- [ ] **C18 (P3) Simgeler.** "Bağlantı sağlığı" kartındaki yedi satırın hepsi aynı bilgi simgesi. "Programın kazancı" satırındaki simge adı tanımlı olmadığı için yedeğe düşüyor.
+- [ ] **C19 (P2) Cihaz sekmesi sadeleşsin.** Günlük ayarlar üstte, teknik satırlar (yanıt süresi, eğri değeri, öğrenilen kaydırma) tek "Ayrıntılar" altında.
+- [ ] **C20 (P2) Anlaşılır dil.** "Isıtma aralığı", "Yazma incelemesi gerekli", "Öğrenilen kaydırma", "Aç/kapa kaybı" gibi ifadeler gözden geçirilsin. Türkçe ve İngilizce birlikte.
+- [ ] **C21 (P3) Yüzde ve saat biçimi.** İngilizcede "48%" ile "47 %" bir arada; saat dile göre yazılsın.
+- [ ] **C22 (P3) Ekran okuyucu ve klavye turu.** Bütün panel yalnız klavyeyle ve ekran okuyucuyla kullanılsın.
+- [ ] **C23 (P3) Orta boy ekranlar.** 768 ve 1024 piksel ile çok geniş ekran denenmedi.
+
+---
+
+## D. Kod testleri
+
+- [ ] **D01 (P1) Sentetik cihazı depoya ekle.** Bu incelemede kullanılan düzen (gerçek HA + TLS/MQTT ile bağlanan sahte Cosa + tıklayan tarayıcı) `tests/e2e` altına yazılsın. Gecikme, yanıtsız kalma, kopma ve dışarıdan değişiklik ayarlanabilsin. **Diğer test işleri buna dayanır; önce bu yapılmalı.**
+- [ ] **D02 (P1) A01-A19 için birer test.** Önce hatayı gösteren test, sonra düzeltme.
+- [ ] **D03 (P1) B tablosunun tamamı otomatik test olsun.** Her düğme için en az bir başarı, bir hata.
+- [ ] **D04 (P1) Program kaydı:** 1, 41, 480 ve 672 dilim; 0,1, 1 ve 3 saniye gecikme; yarıda kopma; gece yarısı geçişi.
+- [ ] **D05 (P2) Kapsamı düşük dosyalar:** `config_flow.py` %72, `panel.py` %74, `number.py` %79, `native_config.py` %80, `select.py` %81, `climate.py` %82, `local_services.py` %82.
+- [ ] **D06 (P2) Görünüm testi.** Dört sekme × telefon/masaüstü × açık/koyu ekran görüntüsü karşılaştırması.
+- [ ] **D07 (P2) JavaScript denetimi.** Bugün yalnız yazım hatası kontrolü var. ESLint ve küçük birim testleri eklensin.
+- [ ] **D08 (P2) Tür denetimi (mypy)** `protocol_core` ile başlasın.
+- [ ] **D09 (P2) Çeviri testi.** Türkçe ve İngilizce anahtarlar bugün eşit (216/216); koddaki sabit İngilizce metni de yakalasın.
+- [ ] **D10 (P2) Güvenlik incelemesi.** Eşleştirme, ağ dinleyicileri ve özel dosyalar. Bulgular herkese açık bu dosyaya değil, size yazılır.
+- [ ] **D11 (P3) Uzun süre testi.** 24 saat çalışma, tekrar tekrar kopma, bellek ve disk yazımı.
+- [ ] **D12 (P3) Tarayıcı testleri** Playwright'ın kendi Chromium'u yoksa açılmıyor (64 hata). `COSA_TEST_CHROMIUM` ayarı belgelere yazılsın.
+
+---
+
+## E. Kod temizliği
+
+- [ ] **E01 (P1) Paneli böl.** `panel.js` 125 KB; 133 satır 200 karakterden uzun, en uzunu 7.494. Metinler, stil, ortak parçalar ve dört sekme ayrı dosya olsun (K2).
+- [ ] **E02 (P1) Çeviri tek yerde.** 225 yerde satır içi `tr?'…':'…'` var. Hepsi tek metin dosyasına taşınsın.
+- [ ] **E03 (P1) Hataları yutma.** 13 satırda `catch(_)` gerçek nedeni atıyor. Hata türü kullanıcıya doğru mesaj, günlüğe ayrıntı olarak gitsin.
+- [ ] **E04 (P1) Kullanılmayan kodu sil.** Kaldırmadan önce arama ve testle doğrulanır:
+  - Panel: `apply()` (251), `copyDay()` (305), `renderCopy()` (554) ve yalnız onların kullandığı alanlar.
+  - Arka uç: `cosa_local/program/apply` ve `cosa_local/program/copy_day` komutları, `control_panel.copy_day`, `program_editor.apply_range`, `apply_program_range`, `copy_program_day`.
+  - `native_config.port_open`, `_create(…, profile=…)`.
+  - Kullanılmıyor görünen yaklaşık 35 panel metni.
+- [ ] **E05 (P2) Eski kayıt yolu (K3).** `load_enrollment`, `StartupPlan`, `approve_startup`, `enable_discovery`, `async_step_legacy`, `tools/setup_preflight.py`. `async_step_legacy` simülasyonda hâlâ açılıyor; önce H04.
+- [ ] **E06 (P2) Uzun fonksiyonları böl.** `flow_ha._tick` 139, `transport._handle` 131, `__init__.async_setup_entry` 107, `transport._observe` 85, `statistics.observe` 83 satır.
+- [ ] **E07 (P2) Ortak çalışma nesnesi.** 87 `getattr(…)` çağrısı var; özellikler sonradan ekleniyor. Alanları belli tek bir sınıf olsun.
+- [ ] **E08 (P2) Fonksiyon içi `import`ları yukarı al** (72 satır), yalnız gerçekten gereken yerde kalsın.
+- [ ] **E09 (P2) Tek biçim.** `ruff format` ve ek kurallar (K4). Davranış değişikliğiyle aynı pakete konmasın.
+- [ ] **E10 (P2) Yalnız değişen yeri çiz.** Panel her değişiklikte 672 kareyi baştan kuruyor.
+- [ ] **E11 (P3) 5 saniyelik sorgu yerine abonelik.** Durum değişince Home Assistant panele haber versin.
+- [ ] **E12 (P3) Sabit İngilizce hatalar.** `climate.py:75, 82, 91` ve `select.py:25, 69, 77` çeviri sistemine taşınsın.
+
+---
+
+## F. Eksik özellikler
+
+- [ ] **F01 (P1) Gerçekçi simülasyon.** Bugün oda hep 23,8 °C, kombi hiç yanmıyor, program ilerlemiyor, istatistik ve petek suyu kartı yok. Cihazı olmayan biri panelin yarısını deneyemiyor.
+- [ ] **F02 (P2) Kurulum sihirbazı.** Kayıt oluşunca kullanıcı ne yapacağını bilmiyor; Wi-Fi adımı ayrı menüde. Kayıt → Wi-Fi kurulumu → cihaz bağlandı onayı tek akış olsun. Panelde de "Cihaz henüz bağlanmadı, sıradaki adım" kartı.
+- [ ] **F03 (P2) BSSID'yi elle yazdırma.** Kullanıcıdan modemin MAC adresi isteniyor. Otomatik bulma ya da adım adım açıklama araştırılsın.
+- [ ] **F04 (P2) Konfor toleransı seçimi.** Arka uç 0,3 / 0,5 / 0,7 / 1,0 destekliyor, panel hep 0,5 kullanıyor.
+- [ ] **F05 (P3) Panel tercihlerini hatırla.** Kadran adımı, son sekme, son dönem.
+- [ ] **F06 (P3) Hazır programı düzenleme ve kendi şablonunu kaydetme.**
+- [ ] **F07 (P3) Home Assistant panosu için küçük kart.**
+- [ ] **F08 (P3) Varlık simgeleri (`icons.json`)** ve kalite ölçeği dosyası.
+
+---
+
+## G. Belgeler
+
+- [ ] **G01 (P2)** `petek-suyu-sicakligi.md` karşılaştırma tablosu alt sınırı 30 °C varsayılan diyor; kodda varsayılan 38 °C (`flow.py:21`).
+- [ ] **G02 (P2)** `protokol.md` günlük satırını `Cosa Local clock request from device` yazıyor; kod farklı yazıyor.
+- [ ] **G03 (P2)** `verim-ve-tasarruf.md` depoda olmayan bir "araştırma raporuna" gönderiyor.
+- [ ] **G04 (P2)** Program kaydetme davranışı A02'den sonra yeniden yazılsın.
+- [ ] **G05 (P3)** `README.md` sadeleşsin; ekran görüntüleri yeni tasarımla yenilensin; `README.en.md` eşitlensin.
+- [ ] **G06 (P3)** `CONTRIBUTING.md` K4 kararına göre güncellensin.
+- [ ] **G07 (P3)** Kendi kurulumunuzu anlatan notlar (0.13.x, 0.14.x) kullanıcı belgelerinden ayrılsın.
+
+## H. Kurulum ve ayar metinleri
+
+- [ ] **H01 (P2)** Aynı alan üç ayrı adla geçiyor: "önerilir", "isteğe bağlı", "isteğe bağlı izin listesi". İlk kurulumda metin "isteğe bağlı", alan adı "önerilir" diyor.
+- [ ] **H02 (P2)** DNS ve saat kutuları ilk kurulum formundan çıkarılsın; çoğu kişiye gerekmiyor.
+- [ ] **H03 (P2)** Petek suyu formunda 14 alan alt alta. Temel ve ileri diye ayrılsın, her alana bir cümle açıklama eklensin.
+- [ ] **H04 (P2)** Simülasyonda "Yapılandır" eski kayıtlara ait "incele / onayla" formunu açıyor. Simülasyonda ayar yoksa düğme hiç çıkmasın.
+- [ ] **H05 (P3)** Ağ ön kontrolü, Cosa Local'in kendi kullandığı portu "kullanımda" diye gösteriyor; "Cosa Local kullanıyor" yazmalı.
+- [ ] **H06 (P2)** Dış sıcaklık adımı "Seçmezseniz bu hesaplar veri alamaz" diyor; tek hava durumu varlığı varsa kendiliğinden kullanılıyor.
+- [ ] **H07 (P3)** "Bağlantı: Kontrol edilebilir." cümlesi anlaşılır yazılsın.
+- [ ] **H08 (P3)** Yeniden yapılandırma hatası adresin yalnız başlangıç dosyalı kayıtlarda olduğunu söylüyor; dosyasız kayıtlarda da var.
+
+## I. Depo ve dallar
+
+- [ ] **I01** GitHub'da tek ana dal vardı: `main`. Başka dal yoktu, eski dallar daha önce silinmiş. Silinecek dal yok. Bu listenin dalı (`claude/gifted-edison-1j5jer`) iş bitince silinir.
+- [ ] **I02** Düzeltmeler küçük paketler halinde ilerlesin: her paket ayrı dal, testler yeşil olunca `main`, sonra dal silinir.
+- [ ] **I03** Birleşen dalların kendiliğinden silinmesi ayarı açılsın (GitHub ayarı, siz yaparsınız).
+- [ ] **I04** 1.1.0'dan sonraki ilk sürümde A01-A06 yer alsın.
+
+## J. Yalnız gerçek cihazla yapılabilecekler
+
+Bunları ajan yapamaz; sizin termostatınız gerekir. Önce simülasyon ve sentetik cihazda geçmeliler.
+
+- [ ] **J01 (P1)** Programın tek komutla yazılması (A02): bir gün, beş gün, tüm hafta. Termostat ekranıyla karşılaştırma.
+- [ ] **J02 (P1)** Çalışan dilimin değişmesi (A03).
+- [ ] **J03 (P2)** Cihazın gerçek yanıt süresi. Cihaz sekmesinde "Yanıt süresi" satırında yazıyor.
+- [ ] **J04 (P2)** Havalandırmanın süresi dolunca kendiliğinden bitmesi.
+- [ ] **J05 (P2)** Uzun kopma: modem bir saat kapalı, elektrik kesintisi, Home Assistant yeniden başlatma.
+- [ ] **J06 (P2)** Yerel saat hizmeti (DNS + 80 portu).
+- [ ] **J07 (P2)** İnternet kapalıyken bir hafta kullanım.
+- [ ] **J08 (P3)** OpenTherm bağlı cihaz ve başka modeller.
+
+---
+
+## Çalışma sırası
+
+| Sıra | Paket | Maddeler | Kim | Ne zaman biter |
+| --- | --- | --- | --- | --- |
+| 1 | Test düzeni | D01 | Test ajanı | Sahte cihazla dört sekme otomatik açılır |
+| 2 | Kalan düğmeler | B tablosundaki ⬜ satırlar | Kullanıcı testi ajanı | Boş satır kalmaz, yeni bulgular A'ya eklenir |
+| 3 | Günlük hatalar | A01-A06, D02, D04 | Arka uç ve panel ajanı | P1 hataların testi geçer |
+| 4 | Gerçek cihaz | J01, J02 | Siz | Termostat ekranı ile panel aynı |
+| 5 | Tasarım | C01-C03, C08, sonra kalan C | Tasarım ajanı | Önce ekran taslağı, onayınızdan sonra kod |
+| 6 | Kod temizliği | E01-E12 | Kod temizliği ajanı | Davranış aynı, bütün testler yeşil |
+| 7 | Kalan hatalar | A07-A19, H | Panel ve metin ajanı | Her maddenin testi var |
+| 8 | Eksikler | F01-F08 | İlgili ajan | Madde madde |
+| 9 | Kalite ve belge | D05-D12, G, I | Test ve belge ajanı | Yeni sürüm hazır |
+
+Her paketten sonra ayrı bir ajan işi baştan dener. Yapan ile denetleyen aynı olmaz.
