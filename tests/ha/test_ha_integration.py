@@ -84,8 +84,10 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
     history = await hass.config_entries.options.async_configure(menu['flow_id'], {'next_step_id': 'history'})
     assert history['step_id'] == 'history'
     await hass.config_entries.options.async_configure(history['flow_id'], {
-        'history_minutes': 60, 'history_days': 90, 'history_enabled': True, 'history_outdoor': False})
-    assert entry.options['history_minutes'] == 60 and not entry.options['history_outdoor']
+        'history_minutes': '60', 'history_days': '90', 'history_enabled': True, 'history_outdoor': False})
+    # The dialog works with texts; the options keep their numbers.
+    assert (entry.options['history_minutes'], entry.options['history_days']) == (60, 90)
+    assert not entry.options['history_outdoor']
     menu = await hass.config_entries.options.async_init(entry.entry_id)
     # No device IP: the pairing step carries the "first device is trusted" warning.
     pair = await hass.config_entries.options.async_configure(menu['flow_id'], {'next_step_id': 'pair'})
@@ -497,6 +499,46 @@ async def test_startup_file_that_was_not_imported_raises_no_notice(hass, name, c
     finally:
         if remove is not None:
             remove()
+
+
+@pytest.mark.parametrize(('oldest', 'days', 'asked'), [(40, 30, True), (20, 30, False), (400, 367, False), (None, 7, True)])
+async def test_shorter_retention_is_confirmed_first(hass, oldest, days, asked):
+    """oldest: age of the first record in days; None: the records are not readable."""
+    import time
+    from types import SimpleNamespace
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from custom_components.cosa_local.statistics import LocalStatistics
+    statistics = LocalStatistics()
+    now = time.time()
+    if oldest is not None:
+        statistics.hours = {int(now // 3600 - oldest * 24) * 3600: [0.0], int(now // 3600) * 3600: [0.0]}
+    entry = MockConfigEntry(domain=DOMAIN, state=config_entries.ConfigEntryState.LOADED,
+                            data={'kind': 'device'}, options={'flow_method': 'sat', 'history_minutes': 30})
+    entry.add_to_hass(hass)
+    entry.runtime_data = SimpleNamespace(auto=object(), diagnostics=dict,
+                                         statistics=None if oldest is None else statistics)
+    options = hass.config_entries.options
+    menu = await options.async_init(entry.entry_id)
+    form = await options.async_configure(menu['flow_id'], {'next_step_id': 'history'})
+    assert {str(key): key.default() for key in form['data_schema'].schema} == {
+        'history_enabled': True, 'history_outdoor': True, 'history_minutes': '30', 'history_days': '367'}
+    answer = {'history_enabled': True, 'history_outdoor': True, 'history_minutes': '60', 'history_days': str(days)}
+    result = await options.async_configure(form['flow_id'], answer)
+    if asked:
+        assert result['type'] is FlowResultType.MENU and result['step_id'] == 'history_confirm'
+        assert entry.options == {'flow_method': 'sat', 'history_minutes': 30}  # nothing saved yet
+        from homeassistant.util import dt as dt_util
+        cutoff = int(now // 3600) * 3600 - days * 86400
+        assert result['description_placeholders'] == {
+            'date': dt_util.as_local(dt_util.utc_from_timestamp(cutoff)).strftime('%Y-%m-%d %H:%M')}
+        back = await options.async_configure(result['flow_id'], {'next_step_id': 'history'})
+        assert back['step_id'] == 'history' and entry.options['history_minutes'] == 30
+        assert {str(key): key.default() for key in back['data_schema'].schema}['history_days'] == str(days)
+        await options.async_configure(back['flow_id'], answer)
+        result = await options.async_configure(back['flow_id'], {'next_step_id': 'history_apply'})
+    assert result['type'] is FlowResultType.CREATE_ENTRY
+    assert entry.options == {'flow_method': 'sat', 'history_enabled': True, 'history_outdoor': True,
+                             'history_minutes': 60, 'history_days': days}
 
 
 async def test_remove_entry_deletes_private_storage(hass):

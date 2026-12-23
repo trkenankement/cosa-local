@@ -117,9 +117,12 @@
         "title": "Local services",
         "description": "Enable only if your router sends the Cosa's DNS queries to this HA address. DNS answers only the Cosa server and clock names, never forwards. The clock service answers from the HA system clock.",
         "data": {
-          "device_ip": "Cosa IPv4 (optional allowlist)",
+          "device_ip": "Cosa IPv4 address (optional)",
           "dns": "Local DNS service (port 53)",
           "clock": "Local clock service (port 80)"
+        },
+        "data_description": {
+          "device_ip": "With an address, only this device gets DNS and clock answers, and only it can pair. If you leave the field empty, these services answer any device on your home network (only the Cosa server names and the time), and while you re-pair, the first device that logs in is trusted. A Cosa that is already paired stays paired either way."
         }
       },
       "legacy": {
@@ -167,12 +170,20 @@
       },
       "history": {
         "title": "Statistics and storage",
-        "description": "Shorter retention removes older records. Disabling outdoor history stops new outdoor readings from being stored on disk. Clear existing statistics in the panel.",
+        "description": "If you shorten the retention, older records are deleted; if there are any, you are asked first. Disabling outdoor history stops new outdoor readings from being stored on disk. Clear existing statistics in the panel.",
         "data": {
           "history_enabled": "Collect statistics",
           "history_outdoor": "Store outdoor temperature history",
-          "history_minutes": "Save interval (minutes)",
-          "history_days": "Retention (days)"
+          "history_minutes": "Save interval",
+          "history_days": "Retention"
+        }
+      },
+      "history_confirm": {
+        "title": "Delete older records?",
+        "description": "With this retention, all statistics recorded before {date} are deleted. This cannot be undone. To keep a summary, first download it as CSV in the Statistics tab of the panel.\n\nNothing has been changed yet. If you close this window, everything stays as it is.",
+        "menu_options": {
+          "history_apply": "Save and delete the older records",
+          "history": "Go back without deleting"
         }
       },
       "outdoor": {
@@ -426,6 +437,23 @@
       "options": {
         "radiator": "Radiators",
         "underfloor": "Underfloor"
+      }
+    },
+    "history_minutes": {
+      "options": {
+        "15": "15 minutes",
+        "30": "30 minutes",
+        "60": "60 minutes",
+        "120": "120 minutes"
+      }
+    },
+    "history_days": {
+      "options": {
+        "7": "7 days",
+        "30": "30 days",
+        "90": "90 days",
+        "180": "180 days",
+        "367": "367 days"
       }
     }
   },

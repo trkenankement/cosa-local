@@ -1,13 +1,16 @@
 """Native HA configuration flow. No raw secrets or protocol messages in UI data."""
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
+from time import time
 
 import probatio as vol
 from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers import selector
+from homeassistant.util import dt as dt_util
 
 from . import flow
 from .bootstrap_file import read_bootstrap
@@ -104,6 +107,20 @@ async def _new_host_errors(hass, host: str, services: dict, *, per_service: bool
     return errors
 
 
+def _typed_ip(user_input: dict) -> str:
+    """The optional Cosa address; a cleared field is missing from the input."""
+    return (user_input.get('device_ip') or '').strip()
+
+
+def _optional_text(key: str, value: str | None) -> vol.Optional:
+    """Optional text field filled with ``value`` that the user can also clear.
+
+    Not a default: the dialog leaves out an empty field, and a default would
+    then silently put the old value back.
+    """
+    return vol.Optional(key, description={'suggested_value': value or ''})
+
+
 async def _source_ip(hass) -> str:
     try:
         from homeassistant.components.network import async_get_source_ip
@@ -117,6 +134,30 @@ async def _source_ip(hass) -> str:
 _OUTDOOR_SELECTOR = selector.EntitySelector(selector.EntitySelectorConfig(
     filter=[selector.EntityFilterSelectorConfig(domain='sensor', device_class='temperature'),
             selector.EntityFilterSelectorConfig(domain='weather')]))
+
+HISTORY_MINUTES = (15, 30, 60, 120)
+HISTORY_DAYS = (7, 30, 90, 180, 367)
+
+
+def _number_choice(key: str, numbers: tuple[int, ...]) -> selector.SelectSelector:
+    """A choice of numbers with their unit, translated under ``selector.<key>``.
+
+    The dialog marks a choice as selected only when its value is a text, so the
+    form works with texts; the numbers are stored (see _history_options).
+    """
+    return selector.SelectSelector(selector.SelectSelectorConfig(
+        options=[str(number) for number in numbers], translation_key=key, mode=selector.SelectSelectorMode.LIST))
+
+
+def _retention_cutoff(now: float, days: int) -> int:
+    """Oldest hour that LocalStatistics.prune() keeps."""
+    return int(now // 3600) * 3600 - days * 86400
+
+
+def _history_options(user_input: dict) -> dict:
+    return {**user_input, 'history_minutes': int(user_input['history_minutes']),
+            'history_days': int(user_input['history_days'])}
+
 
 class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
@@ -132,6 +173,7 @@ class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_network_check(self, user_input=None):
         errors = {}
+        typed = user_input or {}
         if user_input is not None:
             try:
                 status = await self.hass.async_add_executor_job(check_ports, user_input['host'], user_input.get('device') or None)
@@ -142,7 +184,8 @@ class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             except (ValueError, KeyError, TypeError):
                 errors['base'] = 'invalid_address'
         return self.async_show_form(step_id='network_check',
-            data_schema=vol.Schema({vol.Required('host', default=await _source_ip(self.hass)): str, vol.Optional('device'): str}), errors=errors)
+            data_schema=vol.Schema({vol.Required('host', default=typed.get('host') or await _source_ip(self.hass)): str,
+                                    _optional_text('device', typed.get('device')): str}), errors=errors)
 
     async def async_step_network_result(self, user_input=None):
         """Results in words; the user can go on with the setup or check again."""
@@ -159,7 +202,7 @@ class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         except ValueError:
             errors['host'] = 'invalid_address'
         try:
-            clients = [_private_ipv4(user_input['device_ip'])] if user_input.get('device_ip') else []
+            clients = [_private_ipv4(typed)] if (typed := _typed_ip(user_input)) else []
         except ValueError:
             errors['device_ip'] = 'invalid_address'
         if not errors:
@@ -187,7 +230,7 @@ class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         schema = vol.Schema({
             vol.Required('bootstrap', default=defaults.get('bootstrap', DEFAULT_BOOTSTRAP)): str,
             vol.Required('host', default=defaults.get('host') or await _source_ip(self.hass)): str,
-            vol.Optional('device_ip', default=defaults.get('device_ip', '')): str,
+            _optional_text('device_ip', defaults.get('device_ip')): str,
             vol.Required('dns', default=defaults.get('dns', False)): bool,
             vol.Required('clock', default=defaults.get('clock', False)): bool,
             vol.Optional('outdoor_entity', description={'suggested_value': defaults.get('outdoor_entity')}): _OUTDOOR_SELECTOR,
@@ -248,7 +291,7 @@ class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         defaults = user_input or {}
         schema = vol.Schema({
             vol.Required('host', default=defaults.get('host') or await _source_ip(self.hass)): str,
-            vol.Optional('device_ip', default=defaults.get('device_ip', '')): str,
+            _optional_text('device_ip', defaults.get('device_ip')): str,
             vol.Required('dns', default=defaults.get('dns', False)): bool,
             vol.Required('clock', default=defaults.get('clock', False)): bool,
             vol.Optional('outdoor_entity', description={'suggested_value': defaults.get('outdoor_entity')}): _OUTDOOR_SELECTOR,
@@ -305,6 +348,8 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
         self._task = None
         self._native = None
         self._result = None
+        self._history = None  # chosen but not yet saved statistics settings
+        self._history_cutoff = None
 
     async def async_step_init(self, user_input=None):
         entry = self.config_entry
@@ -357,7 +402,7 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
         errors = {}
         if user_input is not None:
             try:
-                clients = [_private_ipv4(user_input['device_ip'])] if user_input.get('device_ip') else []
+                clients = [_private_ipv4(typed)] if (typed := _typed_ip(user_input)) else []
             except ValueError:
                 errors['device_ip'] = 'invalid_address'
             else:
@@ -376,21 +421,51 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
                 # control settings, only the device profile changed here.
                 return self.async_create_entry(data=dict(self.config_entry.options))
         svc = profile['services']
+        shown = user_input or {'device_ip': (svc['clients'] or [''])[0], 'dns': svc['dns'], 'clock': svc['clock']}
         return self.async_show_form(step_id='services', errors=errors, data_schema=vol.Schema({
-            vol.Optional('device_ip', default=(svc['clients'] or [''])[0]): str,
-            vol.Required('dns', default=svc['dns']): bool,
-            vol.Required('clock', default=svc['clock']): bool}))
+            _optional_text('device_ip', shown.get('device_ip')): str,
+            vol.Required('dns', default=shown['dns']): bool,
+            vol.Required('clock', default=shown['clock']): bool}))
 
     async def async_step_history(self, user_input=None):
-        options = dict(self.config_entry.options)
+        options = {**self.config_entry.options, **(self._history or {})}
         if user_input is not None:
-            return self.async_create_entry(data={**options, **user_input})
+            self._history = _history_options(user_input)
+            self._history_cutoff = self._deleted_before(self._history['history_days'])
+            if self._history_cutoff is not None:
+                return await self.async_step_history_confirm()
+            return await self.async_step_history_apply()
         return self.async_show_form(step_id='history', data_schema=vol.Schema({
             vol.Required('history_enabled', default=options.get('history_enabled', True)): bool,
             vol.Required('history_outdoor', default=options.get('history_outdoor', True)): bool,
-            vol.Required('history_minutes', default=options.get('history_minutes', 15)): vol.In([15, 30, 60, 120]),
-            vol.Required('history_days', default=options.get('history_days', 367)): vol.In([7, 30, 90, 180, 367]),
+            vol.Required('history_minutes', default=str(options.get('history_minutes', 15))):
+                _number_choice('history_minutes', HISTORY_MINUTES),
+            vol.Required('history_days', default=str(options.get('history_days', 367))):
+                _number_choice('history_days', HISTORY_DAYS),
         }))
+
+    def _deleted_before(self, days: int) -> datetime | None:
+        """Start of what a shorter retention keeps; None when no record is older."""
+        if days >= self.config_entry.options.get('history_days', 367):
+            return None
+        statistics = getattr(self._loaded_runtime(), 'statistics', None)
+        now = time()
+        if statistics is None:  # not readable now: ask rather than delete unseen
+            return dt_util.as_local(dt_util.utc_from_timestamp(_retention_cutoff(now, days)))
+        # Records may be ahead of a clock that is still wrong after a restart.
+        cutoff = _retention_cutoff(max(now, statistics.through or 0), days)
+        if min(statistics.hours, default=cutoff) >= cutoff:
+            return None
+        return dt_util.as_local(dt_util.utc_from_timestamp(cutoff))
+
+    async def async_step_history_confirm(self, user_input=None):
+        """Shorter retention deletes records: nothing is saved before a yes."""
+        return self.async_show_menu(
+            step_id='history_confirm', menu_options=['history_apply', 'history'],
+            description_placeholders={'date': self._history_cutoff.strftime('%Y-%m-%d %H:%M')})
+
+    async def async_step_history_apply(self, user_input=None):
+        return self.async_create_entry(data={**self.config_entry.options, **self._history})
 
     async def async_step_control(self, user_input=None):
         """HA-side control authority (opt-in). Takes effect without a reload."""
