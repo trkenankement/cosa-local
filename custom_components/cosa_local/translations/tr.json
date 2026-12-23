@@ -364,7 +364,8 @@
           "delete_failed": "Dosya silinemedi. Dosyayı yapılandırma klasöründen kendiniz silin (File editor, Samba ya da SSH); bu bildirim en geç 5 dakika içinde kalkar."
         },
         "abort": {
-          "entry_missing": "Bu bildirimin ait olduğu Cosa Local kaydı artık yok."
+          "entry_missing": "Bu bildirimin ait olduğu Cosa Local kaydı artık yok.",
+          "file_changed": "Başlangıç dosyası artık yapılandırma klasöründe değil ya da yerinde başka bir dosya var. Hiçbir şey silinmedi, bu bildirim kaldırıldı."
         }
       }
     },

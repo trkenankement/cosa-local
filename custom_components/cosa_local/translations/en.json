@@ -364,7 +364,8 @@
           "delete_failed": "The file could not be deleted. Delete it from the config folder yourself (File editor, Samba or SSH); this notice then clears within 5 minutes."
         },
         "abort": {
-          "entry_missing": "The Cosa Local entry this notice belongs to no longer exists."
+          "entry_missing": "The Cosa Local entry this notice belongs to no longer exists.",
+          "file_changed": "The startup file is no longer in the config folder, or it is now a different file. Nothing was deleted, and this notice is cleared."
         }
       }
     },

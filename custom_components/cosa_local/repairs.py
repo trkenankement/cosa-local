@@ -6,17 +6,18 @@ import probatio as vol
 from homeassistant.components.repairs import ConfirmRepairFlow, RepairsFlow
 from homeassistant.core import HomeAssistant
 
-from .bootstrap_file import delete_leftover_bootstrap, leftover_bootstrap
+from .bootstrap_file import delete_leftover_bootstrap, imported_template, leftover_bootstrap
 from .const import DEFAULT_BOOTSTRAP
 
 BOOTSTRAP_PREFIX = 'bootstrap_file_'
 
 
 class BootstrapFileFlow(RepairsFlow):
-    """Confirm, then delete the startup file from the config folder.
+    """Confirm, then delete the imported startup file from the config folder.
 
     Cosa Local already keeps its own private copy, so nothing it needs is
-    lost. Only the file names the entry was set up with are touched.
+    lost. Only a file whose content matches that copy is deleted: another one
+    under the same name may be the only copy of another device's file.
     """
 
     def __init__(self, entry_id: str) -> None:
@@ -31,27 +32,28 @@ class BootstrapFileFlow(RepairsFlow):
             return self.async_abort(reason='entry_missing')
         config_dir = self.hass.config.config_dir
         names = (entry.data.get('bootstrap'), DEFAULT_BOOTSTRAP)
+        template = await self.hass.async_add_executor_job(imported_template, config_dir, entry.data['storage'])
         errors = {}
         if user_input is not None:
             try:
-                await self.hass.async_add_executor_job(delete_leftover_bootstrap, config_dir, names)
-                left = await self.hass.async_add_executor_job(leftover_bootstrap, config_dir, names)
+                if await self.hass.async_add_executor_job(delete_leftover_bootstrap, config_dir, names, template):
+                    await self._check_again(entry)
+                    return self.async_create_entry(data={})
             except OSError:
-                left = ...
-            if left is None:
-                # Let the periodic check see the folder is clean; a file put back
-                # later then raises the issue again.
-                check = getattr(getattr(entry, 'runtime_data', None), 'bootstrap_issue_check', None)
-                if check is not None:
-                    await check()
-                return self.async_create_entry(data={})
-            errors['base'] = 'delete_failed'
-        try:
-            found = await self.hass.async_add_executor_job(leftover_bootstrap, config_dir, names)
-        except OSError:
-            found = None
+                errors['base'] = 'delete_failed'
+        found = await self.hass.async_add_executor_job(leftover_bootstrap, config_dir, names, template)
+        if found is None:
+            await self._check_again(entry)
+            return self.async_abort(reason='file_changed')
         return self.async_show_form(step_id='confirm', data_schema=vol.Schema({}), errors=errors,
-                                    description_placeholders={'file': found or DEFAULT_BOOTSTRAP})
+                                    description_placeholders={'file': found})
+
+    @staticmethod
+    async def _check_again(entry) -> None:
+        """Clear the notice now; a file put back later then raises it again."""
+        check = getattr(getattr(entry, 'runtime_data', None), 'bootstrap_issue_check', None)
+        if check is not None:
+            await check()
 
 
 class StatisticsClockFlow(RepairsFlow):

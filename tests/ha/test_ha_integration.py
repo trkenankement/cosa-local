@@ -363,18 +363,32 @@ async def test_service_port_issue_created_and_removed(hass):
     assert service_issue(hass, entry, SimpleNamespace(services=None)) is None
 
 
+async def entry_from_startup_file(hass, name='my_cosa.json'):
+    """An entry with a private copy of the synthetic startup file."""
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from custom_components.cosa_local.device_store import DeviceStore
+    from custom_components.cosa_local.private import create_entry_directory, entry_directory
+    from custom_components.cosa_local.protocol_core.bootstrap import import_bootstrap
+
+    def create():
+        token = create_entry_directory(hass.config.config_dir)
+        DeviceStore(entry_directory(hass.config.config_dir, token)).create(import_bootstrap(bootstrap()), '192.168.1.5')
+        return token
+    token = await hass.async_add_executor_job(create)
+    return MockConfigEntry(domain=DOMAIN, data={'kind': 'device', 'storage': token, 'format': 3, 'bootstrap': name})
+
+
 async def test_bootstrap_file_issue_created_and_cleared(hass, monkeypatch):
     from datetime import timedelta
     from pathlib import Path
     from types import SimpleNamespace
     from homeassistant.helpers import issue_registry as ir
     from homeassistant.util import dt as dt_util
-    from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed
     from custom_components.cosa_local import bootstrap_issue
     path = Path(hass.config.path('my_cosa.json'))
-    await hass.async_add_executor_job(path.write_bytes, b'{}')
-    entry = MockConfigEntry(domain=DOMAIN, data={'kind': 'device', 'storage': 'f' * 32, 'format': 3,
-                                                 'bootstrap': 'my_cosa.json'})
+    await hass.async_add_executor_job(path.write_bytes, bootstrap())
+    entry = await entry_from_startup_file(hass)
     remove = await bootstrap_issue(hass, entry, SimpleNamespace(auto=object()))
     try:
         registry = ir.async_get(hass)
@@ -389,7 +403,7 @@ async def test_bootstrap_file_issue_created_and_cleared(hass, monkeypatch):
     finally:
         remove()  # also on failure: no lingering 5-minute timer
     # A check still reading the folder when the entry unloads does not bring the issue back.
-    await hass.async_add_executor_job(path.write_bytes, b'{}')
+    await hass.async_add_executor_job(path.write_bytes, bootstrap())
     remove = await bootstrap_issue(hass, entry, SimpleNamespace(auto=object()))
     assert registry.async_get_issue(DOMAIN, 'bootstrap_file_' + entry.entry_id) is not None
     await hass.async_add_executor_job(path.unlink)
@@ -405,20 +419,18 @@ async def test_bootstrap_file_issue_created_and_cleared(hass, monkeypatch):
     assert await bootstrap_issue(hass, entry, SimpleNamespace(auto=None)) is None
 
 
-async def test_bootstrap_file_repair_flow_deletes_the_file(hass):
+async def test_bootstrap_file_repair_flow_deletes_the_file(hass, monkeypatch):
     from pathlib import Path
     from types import SimpleNamespace
     from homeassistant.components.repairs import repairs_flow_manager
     from homeassistant.helpers import issue_registry as ir
     from homeassistant.setup import async_setup_component
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
     from custom_components.cosa_local import bootstrap_issue
     hass.config.components.add(DOMAIN)  # loaded, so Repairs uses its repairs platform
     assert await async_setup_component(hass, 'repairs', {})
     path = Path(hass.config.path('my_cosa.json'))
-    await hass.async_add_executor_job(path.write_bytes, b'{}')
-    entry = MockConfigEntry(domain=DOMAIN, data={'kind': 'device', 'storage': 'f' * 32, 'format': 3,
-                                                 'bootstrap': 'my_cosa.json'})
+    await hass.async_add_executor_job(path.write_bytes, bootstrap())
+    entry = await entry_from_startup_file(hass)
     entry.add_to_hass(hass)
     entry.runtime_data = SimpleNamespace(auto=object())
     remove = await bootstrap_issue(hass, entry, entry.runtime_data)
@@ -435,21 +447,56 @@ async def test_bootstrap_file_repair_flow_deletes_the_file(hass):
         assert not await hass.async_add_executor_job(path.exists)
         assert registry.async_get_issue(DOMAIN, issue_id) is None
         # A file put back later raises the notice again.
-        await hass.async_add_executor_job(path.write_bytes, b'{}')
+        await hass.async_add_executor_job(path.write_bytes, bootstrap())
         await entry.runtime_data.bootstrap_issue_check()
         assert registry.async_get_issue(DOMAIN, issue_id) is not None
         # A file that cannot be deleted keeps the form open with an error.
-        await hass.async_add_executor_job(path.unlink)
-        await hass.async_add_executor_job(path.mkdir)
+        def refuse(*args, **kwargs):
+            raise PermissionError
         result = await manager.async_init(DOMAIN, context={'issue_id': issue_id})
-        result = await manager.async_configure(result['flow_id'], {})
+        with monkeypatch.context() as patch:
+            patch.setattr('custom_components.cosa_local.bootstrap_file.os.unlink', refuse)
+            result = await manager.async_configure(result['flow_id'], {})
         assert result['type'] == 'form' and result['errors'] == {'base': 'delete_failed'}
-        manager.async_abort(result['flow_id'])
         assert registry.async_get_issue(DOMAIN, issue_id) is not None
+        # Replaced since the notice: the other file stays and the notice goes.
+        other = bootstrap().replace(E.encode(), b'9' * 24)
+        await hass.async_add_executor_job(path.write_bytes, other)
+        result = await manager.async_configure(result['flow_id'], {})
+        assert (result['type'], result['reason']) == ('abort', 'file_changed')
+        assert await hass.async_add_executor_job(path.read_bytes) == other
+        assert registry.async_get_issue(DOMAIN, issue_id) is None
     finally:
         remove()
-        if await hass.async_add_executor_job(path.is_dir):
-            await hass.async_add_executor_job(path.rmdir)
+
+
+@pytest.mark.parametrize(('name', 'content'), [
+    ('cosa_bootstrap.json', b'{}'),  # not a startup file
+    ('cosa_bootstrap.json', bootstrap().replace(E.encode(), b'9' * 24)),  # another device's
+    (None, bootstrap()),  # set up without a file
+])
+async def test_startup_file_that_was_not_imported_raises_no_notice(hass, name, content):
+    from pathlib import Path
+    from types import SimpleNamespace
+    from homeassistant.helpers import issue_registry as ir
+    from custom_components.cosa_local import bootstrap_issue
+    from custom_components.cosa_local.repairs import BootstrapFileFlow
+    path = Path(hass.config.path('cosa_bootstrap.json'))
+    await hass.async_add_executor_job(path.write_bytes, content)
+    entry = await entry_from_startup_file(hass, name)
+    entry.add_to_hass(hass)
+    entry.runtime_data = SimpleNamespace(auto=object())
+    remove = await bootstrap_issue(hass, entry, entry.runtime_data)
+    try:
+        assert ir.async_get(hass).async_get_issue(DOMAIN, 'bootstrap_file_' + entry.entry_id) is None
+        if name is not None:  # a dialog left open from an earlier version does not delete it either
+            flow = BootstrapFileFlow(entry.entry_id)
+            flow.hass = hass
+            assert (await flow.async_step_confirm({}))['reason'] == 'file_changed'
+        assert await hass.async_add_executor_job(path.read_bytes) == content
+    finally:
+        if remove is not None:
+            remove()
 
 
 async def test_remove_entry_deletes_private_storage(hass):
