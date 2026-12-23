@@ -17,10 +17,13 @@
         "data": {
           "bootstrap": "Başlangıç dosyasının adı (HA yapılandırma klasöründe)",
           "host": "HA yerel IPv4 adresi",
-          "device_ip": "Cosa IPv4 adresi (önerilir; eşleştirmeyi ve DNS/saati bu cihazla sınırlar)",
+          "device_ip": "Cosa IPv4 adresi (önerilir)",
           "dns": "Yerel DNS servisi (port 53)",
           "clock": "Yerel saat servisi (port 80)",
           "outdoor_entity": "Dış sıcaklık kaynağı (sensör ya da hava durumu varlığı; petek suyu önerisi ve verimlilik için)"
+        },
+        "data_description": {
+          "device_ip": "Eşleştirmeyi, DNS ve saat yanıtlarını yalnızca bu cihazla sınırlar."
         }
       },
       "network_check": {
@@ -51,10 +54,13 @@
         "description": "**Yeni ya da fabrika ayarlarına döndürülmüş Cosa için bunu seçin.** Cihaz kimliğini Home Assistant kendisi üretir: başlangıç dosyası ya da Cosa hesabı gerekmez.\n\n1. Yerel Home Assistant IP adresini onaylayın (MQTT/TLS, 8883 portu). TLS sertifikası HA içinde üretilir.\n2. Bitirince **Yapılandır → Cihazı Home Assistant'a yönlendir (Wi-Fi kurulumu)** adımını açın, Cosa'yı Wi-Fi kurulum moduna alın (kombi kontrol ünitesindeki Wi-Fi tuşuna basın; ışık hızlı yanıp söner) ve Wi-Fi adı ile parolanızı girin. Parola bir kez kullanılır, saklanmaz.\n3. Cosa IP adresi isteğe bağlıdır: eşleştirme, Wi-Fi kurulumuna yanıt veren cihaza bağlanır.\n\nTermostat kendi programını ve ayarlarını korur. Termostat ile alıcının birbirine zaten eşleşmiş olması gerekir; bu fiziksel adımı yazılım yapamaz.",
         "data": {
           "host": "HA yerel IPv4 adresi",
-          "device_ip": "Cosa IPv4 adresi (önerilir; eşleştirmeyi ve DNS/saati bu cihazla sınırlar)",
+          "device_ip": "Cosa IPv4 adresi (önerilir)",
           "dns": "Yerel DNS servisi (port 53)",
           "clock": "Yerel saat servisi (port 80)",
           "outdoor_entity": "Dış sıcaklık kaynağı (sensör ya da hava durumu varlığı; petek suyu önerisi ve verimlilik için)"
+        },
+        "data_description": {
+          "device_ip": "Eşleştirmeyi, DNS ve saat yanıtlarını yalnızca bu cihazla sınırlar."
         }
       }
     },

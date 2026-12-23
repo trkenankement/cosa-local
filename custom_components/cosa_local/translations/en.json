@@ -17,10 +17,13 @@
         "data": {
           "bootstrap": "Start file name (in the HA configuration folder)",
           "host": "HA LAN IPv4 address",
-          "device_ip": "Cosa IPv4 address (recommended; limits pairing and DNS/clock to this device)",
+          "device_ip": "Cosa IPv4 address (recommended)",
           "dns": "Local DNS service (port 53)",
           "clock": "Local clock service (port 80)",
           "outdoor_entity": "Outdoor temperature source (sensor or weather entity; used for water temperature advice and efficiency)"
+        },
+        "data_description": {
+          "device_ip": "Limits pairing and the DNS and clock answers to this device."
         }
       },
       "network_check": {
@@ -51,10 +54,13 @@
         "description": "**Use this for a new or factory-reset Cosa.** Home Assistant generates the device identity itself: you need no startup file and no Cosa account.\n\n1. Confirm the local Home Assistant IP address (MQTT/TLS, port 8883). The TLS certificate is generated inside HA.\n2. When you finish, open **Configure → Point the device to Home Assistant (Wi-Fi setup)**, put the Cosa in Wi-Fi setup mode (press the Wi-Fi button on the combi control unit; its LED then blinks fast) and enter your Wi-Fi name and password. The password is used once and is not stored.\n3. The Cosa IP address is optional: pairing is bound to the device that answers the Wi-Fi setup.\n\nThe thermostat keeps its own program and settings. The thermostat and receiver must already be paired with each other; the software cannot do that physical step.",
         "data": {
           "host": "HA LAN IPv4 address",
-          "device_ip": "Cosa IPv4 address (recommended; limits pairing and DNS/clock to this device)",
+          "device_ip": "Cosa IPv4 address (recommended)",
           "dns": "Local DNS service (port 53)",
           "clock": "Local clock service (port 80)",
           "outdoor_entity": "Outdoor temperature source (sensor or weather entity; used for water temperature advice and efficiency)"
+        },
+        "data_description": {
+          "device_ip": "Limits pairing and the DNS and clock answers to this device."
         }
       }
     },
