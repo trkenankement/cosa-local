@@ -84,8 +84,10 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
     history = await hass.config_entries.options.async_configure(menu['flow_id'], {'next_step_id': 'history'})
     assert history['step_id'] == 'history'
     await hass.config_entries.options.async_configure(history['flow_id'], {
-        'history_minutes': 60, 'history_days': 90, 'history_enabled': True, 'history_outdoor': False})
-    assert entry.options['history_minutes'] == 60 and not entry.options['history_outdoor']
+        'history_minutes': '60', 'history_days': '90', 'history_enabled': True, 'history_outdoor': False})
+    # The dialog works with texts; the options keep their numbers.
+    assert (entry.options['history_minutes'], entry.options['history_days']) == (60, 90)
+    assert not entry.options['history_outdoor']
     menu = await hass.config_entries.options.async_init(entry.entry_id)
     # No device IP: the pairing step carries the "first device is trusted" warning.
     pair = await hass.config_entries.options.async_configure(menu['flow_id'], {'next_step_id': 'pair'})
@@ -378,18 +380,32 @@ async def test_service_port_issue_created_and_removed(hass):
     assert service_issue(hass, entry, SimpleNamespace(services=None)) is None
 
 
+async def entry_from_startup_file(hass, name='my_cosa.json'):
+    """An entry with a private copy of the synthetic startup file."""
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from custom_components.cosa_local.device_store import DeviceStore
+    from custom_components.cosa_local.private import create_entry_directory, entry_directory
+    from custom_components.cosa_local.protocol_core.bootstrap import import_bootstrap
+
+    def create():
+        token = create_entry_directory(hass.config.config_dir)
+        DeviceStore(entry_directory(hass.config.config_dir, token)).create(import_bootstrap(bootstrap()), '192.168.1.5')
+        return token
+    token = await hass.async_add_executor_job(create)
+    return MockConfigEntry(domain=DOMAIN, data={'kind': 'device', 'storage': token, 'format': 3, 'bootstrap': name})
+
+
 async def test_bootstrap_file_issue_created_and_cleared(hass, monkeypatch):
     from datetime import timedelta
     from pathlib import Path
     from types import SimpleNamespace
     from homeassistant.helpers import issue_registry as ir
     from homeassistant.util import dt as dt_util
-    from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed
     from custom_components.cosa_local import bootstrap_issue
     path = Path(hass.config.path('my_cosa.json'))
-    await hass.async_add_executor_job(path.write_bytes, b'{}')
-    entry = MockConfigEntry(domain=DOMAIN, data={'kind': 'device', 'storage': 'f' * 32, 'format': 3,
-                                                 'bootstrap': 'my_cosa.json'})
+    await hass.async_add_executor_job(path.write_bytes, bootstrap())
+    entry = await entry_from_startup_file(hass)
     remove = await bootstrap_issue(hass, entry, SimpleNamespace(auto=object()))
     try:
         registry = ir.async_get(hass)
@@ -404,7 +420,7 @@ async def test_bootstrap_file_issue_created_and_cleared(hass, monkeypatch):
     finally:
         remove()  # also on failure: no lingering 5-minute timer
     # A check still reading the folder when the entry unloads does not bring the issue back.
-    await hass.async_add_executor_job(path.write_bytes, b'{}')
+    await hass.async_add_executor_job(path.write_bytes, bootstrap())
     remove = await bootstrap_issue(hass, entry, SimpleNamespace(auto=object()))
     assert registry.async_get_issue(DOMAIN, 'bootstrap_file_' + entry.entry_id) is not None
     await hass.async_add_executor_job(path.unlink)
@@ -420,20 +436,18 @@ async def test_bootstrap_file_issue_created_and_cleared(hass, monkeypatch):
     assert await bootstrap_issue(hass, entry, SimpleNamespace(auto=None)) is None
 
 
-async def test_bootstrap_file_repair_flow_deletes_the_file(hass):
+async def test_bootstrap_file_repair_flow_deletes_the_file(hass, monkeypatch):
     from pathlib import Path
     from types import SimpleNamespace
     from homeassistant.components.repairs import repairs_flow_manager
     from homeassistant.helpers import issue_registry as ir
     from homeassistant.setup import async_setup_component
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
     from custom_components.cosa_local import bootstrap_issue
     hass.config.components.add(DOMAIN)  # loaded, so Repairs uses its repairs platform
     assert await async_setup_component(hass, 'repairs', {})
     path = Path(hass.config.path('my_cosa.json'))
-    await hass.async_add_executor_job(path.write_bytes, b'{}')
-    entry = MockConfigEntry(domain=DOMAIN, data={'kind': 'device', 'storage': 'f' * 32, 'format': 3,
-                                                 'bootstrap': 'my_cosa.json'})
+    await hass.async_add_executor_job(path.write_bytes, bootstrap())
+    entry = await entry_from_startup_file(hass)
     entry.add_to_hass(hass)
     entry.runtime_data = SimpleNamespace(auto=object())
     remove = await bootstrap_issue(hass, entry, entry.runtime_data)
@@ -450,21 +464,96 @@ async def test_bootstrap_file_repair_flow_deletes_the_file(hass):
         assert not await hass.async_add_executor_job(path.exists)
         assert registry.async_get_issue(DOMAIN, issue_id) is None
         # A file put back later raises the notice again.
-        await hass.async_add_executor_job(path.write_bytes, b'{}')
+        await hass.async_add_executor_job(path.write_bytes, bootstrap())
         await entry.runtime_data.bootstrap_issue_check()
         assert registry.async_get_issue(DOMAIN, issue_id) is not None
         # A file that cannot be deleted keeps the form open with an error.
-        await hass.async_add_executor_job(path.unlink)
-        await hass.async_add_executor_job(path.mkdir)
+        def refuse(*args, **kwargs):
+            raise PermissionError
         result = await manager.async_init(DOMAIN, context={'issue_id': issue_id})
-        result = await manager.async_configure(result['flow_id'], {})
+        with monkeypatch.context() as patch:
+            patch.setattr('custom_components.cosa_local.bootstrap_file.os.unlink', refuse)
+            result = await manager.async_configure(result['flow_id'], {})
         assert result['type'] == 'form' and result['errors'] == {'base': 'delete_failed'}
-        manager.async_abort(result['flow_id'])
         assert registry.async_get_issue(DOMAIN, issue_id) is not None
+        # Replaced since the notice: the other file stays and the notice goes.
+        other = bootstrap().replace(E.encode(), b'9' * 24)
+        await hass.async_add_executor_job(path.write_bytes, other)
+        result = await manager.async_configure(result['flow_id'], {})
+        assert (result['type'], result['reason']) == ('abort', 'file_changed')
+        assert await hass.async_add_executor_job(path.read_bytes) == other
+        assert registry.async_get_issue(DOMAIN, issue_id) is None
     finally:
         remove()
-        if await hass.async_add_executor_job(path.is_dir):
-            await hass.async_add_executor_job(path.rmdir)
+
+
+@pytest.mark.parametrize(('name', 'content'), [
+    ('cosa_bootstrap.json', b'{}'),  # not a startup file
+    ('cosa_bootstrap.json', bootstrap().replace(E.encode(), b'9' * 24)),  # another device's
+    (None, bootstrap()),  # set up without a file
+])
+async def test_startup_file_that_was_not_imported_raises_no_notice(hass, name, content):
+    from pathlib import Path
+    from types import SimpleNamespace
+    from homeassistant.helpers import issue_registry as ir
+    from custom_components.cosa_local import bootstrap_issue
+    from custom_components.cosa_local.repairs import BootstrapFileFlow
+    path = Path(hass.config.path('cosa_bootstrap.json'))
+    await hass.async_add_executor_job(path.write_bytes, content)
+    entry = await entry_from_startup_file(hass, name)
+    entry.add_to_hass(hass)
+    entry.runtime_data = SimpleNamespace(auto=object())
+    remove = await bootstrap_issue(hass, entry, entry.runtime_data)
+    try:
+        assert ir.async_get(hass).async_get_issue(DOMAIN, 'bootstrap_file_' + entry.entry_id) is None
+        if name is not None:  # a dialog left open from an earlier version does not delete it either
+            flow = BootstrapFileFlow(entry.entry_id)
+            flow.hass = hass
+            assert (await flow.async_step_confirm({}))['reason'] == 'file_changed'
+        assert await hass.async_add_executor_job(path.read_bytes) == content
+    finally:
+        if remove is not None:
+            remove()
+
+
+@pytest.mark.parametrize(('oldest', 'days', 'asked'), [(40, 30, True), (20, 30, False), (400, 367, False), (None, 7, True)])
+async def test_shorter_retention_is_confirmed_first(hass, oldest, days, asked):
+    """oldest: age of the first record in days; None: the records are not readable."""
+    import time
+    from types import SimpleNamespace
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from custom_components.cosa_local.statistics import LocalStatistics
+    statistics = LocalStatistics()
+    now = time.time()
+    if oldest is not None:
+        statistics.hours = {int(now // 3600 - oldest * 24) * 3600: [0.0], int(now // 3600) * 3600: [0.0]}
+    entry = MockConfigEntry(domain=DOMAIN, state=config_entries.ConfigEntryState.LOADED,
+                            data={'kind': 'device'}, options={'flow_method': 'sat', 'history_minutes': 30})
+    entry.add_to_hass(hass)
+    entry.runtime_data = SimpleNamespace(auto=object(), diagnostics=dict,
+                                         statistics=None if oldest is None else statistics)
+    options = hass.config_entries.options
+    menu = await options.async_init(entry.entry_id)
+    form = await options.async_configure(menu['flow_id'], {'next_step_id': 'history'})
+    assert {str(key): key.default() for key in form['data_schema'].schema} == {
+        'history_enabled': True, 'history_outdoor': True, 'history_minutes': '30', 'history_days': '367'}
+    answer = {'history_enabled': True, 'history_outdoor': True, 'history_minutes': '60', 'history_days': str(days)}
+    result = await options.async_configure(form['flow_id'], answer)
+    if asked:
+        assert result['type'] is FlowResultType.MENU and result['step_id'] == 'history_confirm'
+        assert entry.options == {'flow_method': 'sat', 'history_minutes': 30}  # nothing saved yet
+        from homeassistant.util import dt as dt_util
+        cutoff = int(now // 3600) * 3600 - days * 86400
+        assert result['description_placeholders'] == {
+            'date': dt_util.as_local(dt_util.utc_from_timestamp(cutoff)).strftime('%Y-%m-%d %H:%M')}
+        back = await options.async_configure(result['flow_id'], {'next_step_id': 'history'})
+        assert back['step_id'] == 'history' and entry.options['history_minutes'] == 30
+        assert {str(key): key.default() for key in back['data_schema'].schema}['history_days'] == str(days)
+        await options.async_configure(back['flow_id'], answer)
+        result = await options.async_configure(back['flow_id'], {'next_step_id': 'history_apply'})
+    assert result['type'] is FlowResultType.CREATE_ENTRY
+    assert entry.options == {'flow_method': 'sat', 'history_enabled': True, 'history_outdoor': True,
+                             'history_minutes': 60, 'history_days': days}
 
 
 async def test_remove_entry_deletes_private_storage(hass):

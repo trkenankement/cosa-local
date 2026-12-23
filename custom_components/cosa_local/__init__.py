@@ -239,27 +239,32 @@ BOOTSTRAP_CHECK = timedelta(minutes=5)
 
 
 async def bootstrap_issue(hass, entry, runtime):
-    """Repairs issue while an imported startup file is still in the config folder.
+    """Repairs issue while the imported startup file is still in the config folder.
 
     The file holds the device identity and HA backups include the config
     folder; Cosa Local keeps its own private copy. Checked at setup and every
     few minutes; the issue clears once the file is gone. The issue is fixable:
-    its repair flow deletes the file. Returns the remover
-    (None for entries that were not set up from a startup file).
+    its repair flow deletes the file. A file that this entry did not import may
+    be its owner's only copy, so its content must match the private copy.
+    Returns the remover (None for entries that were not set up from a file).
     """
     if getattr(runtime, 'auto', None) is None:
         return None
     from homeassistant.helpers import issue_registry as ir
     from homeassistant.helpers.event import async_track_time_interval
-    from .bootstrap_file import leftover_bootstrap
+    from .bootstrap_file import imported_template, leftover_bootstrap
     from .const import DEFAULT_BOOTSTRAP
     issue_id = 'bootstrap_file_' + entry.entry_id
+    if entry.data.get('bootstrap', DEFAULT_BOOTSTRAP) is None:
+        return None
     names = (entry.data.get('bootstrap'), DEFAULT_BOOTSTRAP)
+    # The template never changes after setup, so it is read once.
+    template = await hass.async_add_executor_job(imported_template, hass.config.config_dir, entry.data['storage'])
     shown = {'file': ..., 'removed': False}  # never equal to a result: the first check always acts
 
     async def check(_now=None):
         try:
-            found = await hass.async_add_executor_job(leftover_bootstrap, hass.config.config_dir, names)
+            found = await hass.async_add_executor_job(leftover_bootstrap, hass.config.config_dir, names, template)
         except OSError:
             return
         # A check still reading the folder when the entry unloaded must not

@@ -47,10 +47,32 @@ def read_bootstrap(config_dir: str, name: str) -> dict:
     return import_bootstrap(raw)
 
 
-def leftover_bootstrap(config_dir: str, names) -> str | None:
-    """File name of a startup file still directly in the config folder, or None.
+def imported_template(config_dir: str, storage: str) -> dict | None:
+    """What an entry kept of its startup file, or None when it is not readable."""
+    from .device_store import DeviceStore
+    from .private import entry_directory
+    try:
+        return DeviceStore(entry_directory(config_dir, storage)).load()['template']
+    except (OSError, ValueError, KeyError):
+        return None
 
-    Checked with lstat: a symlink named like the file also counts. Names with
+
+def _is_imported(config_dir: str, name: str, template: dict | None) -> bool:
+    """True when importing this file now would give exactly the kept template.
+
+    The file name proves nothing: another device's file may have the same one.
+    A file that cannot be read or is no startup file was never imported.
+    """
+    try:
+        return template is not None and read_bootstrap(config_dir, name) == template
+    except (OSError, ValueError):
+        return False
+
+
+def leftover_bootstrap(config_dir: str, names, template: dict | None) -> str | None:
+    """File name of the imported startup file still in the config folder, or None.
+
+    ``template`` is the entry's private copy (see imported_template). Names with
     a folder part other than the config folder itself are ignored.
     """
     base = Path(config_dir)
@@ -59,43 +81,36 @@ def leftover_bootstrap(config_dir: str, names) -> str | None:
             continue
         candidate = Path(name)
         path = candidate if candidate.is_absolute() else base / candidate
-        if path.parent != base or not path.name.endswith('.json'):
-            continue
-        try:
-            os.lstat(path)
-        except FileNotFoundError:
-            continue
-        return path.name
+        if path.parent == base and _is_imported(config_dir, path.name, template):
+            return path.name
     return None
 
 
-def delete_leftover_bootstrap(config_dir: str, names) -> list[str]:
-    """Delete the startup files still directly in the config folder.
+def delete_leftover_bootstrap(config_dir: str, names, template: dict | None) -> list[str]:
+    """Delete the imported startup file and copies of it under ``names``.
 
-    Uses the same names as leftover_bootstrap. Only a regular file or a
-    symlink (the link itself, never its target) is removed, by its name inside
-    the config folder; a folder or any other kind of entry is left alone and
-    keeps the Repairs notice open. Returns the deleted file names.
+    Every file is compared again right before it is deleted, and it must still
+    be the same file on disk afterwards: it may have been replaced since the
+    notice. Returns the deleted file names; OSError when one cannot be deleted.
     """
-    base = Path(config_dir)
     deleted = []
-    dfd = os.open(base, os.O_RDONLY | os.O_DIRECTORY)
+    dfd = os.open(config_dir, os.O_RDONLY | os.O_DIRECTORY)
     try:
         for name in dict.fromkeys(names):
-            found = leftover_bootstrap(config_dir, (name,))
-            if found is None:
-                continue
             try:
-                info = os.lstat(found, dir_fd=dfd)
+                before = os.lstat(Path(name).name, dir_fd=dfd) if isinstance(name, str) and name else None
             except FileNotFoundError:
                 continue
-            if not (stat.S_ISREG(info.st_mode) or stat.S_ISLNK(info.st_mode)):
+            found = leftover_bootstrap(config_dir, (name,), template)
+            if found is None or not _same_file(before, os.lstat(found, dir_fd=dfd)):
                 continue
-            try:
-                os.unlink(found, dir_fd=dfd)
-            except FileNotFoundError:
-                continue
+            os.unlink(found, dir_fd=dfd)
             deleted.append(found)
     finally:
         os.close(dfd)
     return deleted
+
+
+def _same_file(before: os.stat_result, after: os.stat_result) -> bool:
+    return all(getattr(before, field) == getattr(after, field)
+               for field in ('st_dev', 'st_ino', 'st_size', 'st_mtime_ns'))

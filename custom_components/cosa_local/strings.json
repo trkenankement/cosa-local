@@ -17,10 +17,13 @@
         "data": {
           "bootstrap": "Start file name (in the HA configuration folder)",
           "host": "HA LAN IPv4 address",
-          "device_ip": "Cosa IPv4 address (recommended; limits pairing and DNS/clock to this device)",
+          "device_ip": "Cosa IPv4 address (recommended)",
           "dns": "Local DNS service (port 53)",
           "clock": "Local clock service (port 80)",
           "outdoor_entity": "Outdoor temperature source (sensor or weather entity; used for water temperature advice and efficiency)"
+        },
+        "data_description": {
+          "device_ip": "Limits pairing and the DNS and clock answers to this device."
         }
       },
       "network_check": {
@@ -51,10 +54,13 @@
         "description": "**Use this for a new or factory-reset Cosa.** Home Assistant generates the device identity itself: you need no startup file and no Cosa account.\n\n1. Confirm the local Home Assistant IP address (MQTT/TLS, port 8883). The TLS certificate is generated inside HA.\n2. When you finish, open **Configure → Point the device to Home Assistant (Wi-Fi setup)**, put the Cosa in Wi-Fi setup mode (press the Wi-Fi button on the combi control unit; its LED then blinks fast) and enter your Wi-Fi name and password. The password is used once and is not stored.\n3. The Cosa IP address is optional: pairing is bound to the device that answers the Wi-Fi setup.\n\nThe thermostat keeps its own program and settings. The thermostat and receiver must already be paired with each other; the software cannot do that physical step.",
         "data": {
           "host": "HA LAN IPv4 address",
-          "device_ip": "Cosa IPv4 address (recommended; limits pairing and DNS/clock to this device)",
+          "device_ip": "Cosa IPv4 address (recommended)",
           "dns": "Local DNS service (port 53)",
           "clock": "Local clock service (port 80)",
           "outdoor_entity": "Outdoor temperature source (sensor or weather entity; used for water temperature advice and efficiency)"
+        },
+        "data_description": {
+          "device_ip": "Limits pairing and the DNS and clock answers to this device."
         }
       }
     },
@@ -117,9 +123,12 @@
         "title": "Local services",
         "description": "Enable only if your router sends the Cosa's DNS queries to this HA address. DNS answers only the Cosa server and clock names, never forwards. The clock service answers from the HA system clock.",
         "data": {
-          "device_ip": "Cosa IPv4 (optional allowlist)",
+          "device_ip": "Cosa IPv4 address (optional)",
           "dns": "Local DNS service (port 53)",
           "clock": "Local clock service (port 80)"
+        },
+        "data_description": {
+          "device_ip": "With an address, only this device gets DNS and clock answers, and only it can pair. If you leave the field empty, these services answer any device on your home network (only the Cosa server names and the time), and while you re-pair, the first device that logs in is trusted. A Cosa that is already paired stays paired either way."
         }
       },
       "legacy": {
@@ -167,12 +176,20 @@
       },
       "history": {
         "title": "Statistics and storage",
-        "description": "Shorter retention removes older records. Disabling outdoor history stops new outdoor readings from being stored on disk. Clear existing statistics in the panel.",
+        "description": "If you shorten the retention, older records are deleted; if there are any, you are asked first. Disabling outdoor history stops new outdoor readings from being stored on disk. Clear existing statistics in the panel.",
         "data": {
           "history_enabled": "Collect statistics",
           "history_outdoor": "Store outdoor temperature history",
-          "history_minutes": "Save interval (minutes)",
-          "history_days": "Retention (days)"
+          "history_minutes": "Save interval",
+          "history_days": "Retention"
+        }
+      },
+      "history_confirm": {
+        "title": "Delete older records?",
+        "description": "With this retention, all statistics recorded before {date} are deleted. This cannot be undone. To keep a summary, first download it as CSV in the Statistics tab of the panel.\n\nNothing has been changed yet. If you close this window, everything stays as it is.",
+        "menu_options": {
+          "history_apply": "Save and delete the older records",
+          "history": "Go back without deleting"
         }
       },
       "outdoor": {
@@ -364,7 +381,8 @@
           "delete_failed": "The file could not be deleted. Delete it from the config folder yourself (File editor, Samba or SSH); this notice then clears within 5 minutes."
         },
         "abort": {
-          "entry_missing": "The Cosa Local entry this notice belongs to no longer exists."
+          "entry_missing": "The Cosa Local entry this notice belongs to no longer exists.",
+          "file_changed": "The startup file is no longer in the config folder, or it is now a different file. Nothing was deleted, and this notice is cleared."
         }
       }
     },
@@ -425,6 +443,23 @@
       "options": {
         "radiator": "Radiators",
         "underfloor": "Underfloor"
+      }
+    },
+    "history_minutes": {
+      "options": {
+        "15": "15 minutes",
+        "30": "30 minutes",
+        "60": "60 minutes",
+        "120": "120 minutes"
+      }
+    },
+    "history_days": {
+      "options": {
+        "7": "7 days",
+        "30": "30 days",
+        "90": "90 days",
+        "180": "180 days",
+        "367": "367 days"
       }
     }
   },
