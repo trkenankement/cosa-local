@@ -44,6 +44,13 @@ Tam durumdaki başlıca alanlar: `mode, option, targetTemperature, operationMode
 | `updates` | Komutlar: mod, profil sıcaklıkları, program, pencere algılama, havalandırma |
 | `WeatherInfoResponse` | `updates.temperature` (dış sıcaklık, °C) |
 
+### Onaylanmayan yazmadan sonra `config`
+
+- Haftalık program tek `updates` komutuyla, 672 dilimin tamamı olarak gönderilir. Yazma, cihaz aynı programı kendi bildiriminde yayınlayınca onaylanır.
+- `config` cihazın son bildirdiği ayarları taşır. Onaylanmayan bir yazmadan sonra bu ayarlar eski olabilir ve cihazın uyguladığı değişikliği geri alabilir.
+- Bu yüzden Cosa Local böyle bir bağlantıda önce cihazın kendi bildirimini en çok 3 saniye bekler, `config` mesajını sonra gönderir. Cihazın bu sürede bildirmediği ve yazmadan etkilenmiş olabilecek alanlar `config` içinde yer almaz.
+- Bu sıra sahte cihazla sınandı. Gerçek termostatın eksik alanlı `config` mesajına nasıl davrandığı henüz denenmedi.
+
 ### Çocuk kilidi uzaktan değiştirilemiyor (2026-12-10 denemesi)
 
 Kilit yalnız termostatın menüsünden (P04) değişir; termostat değişikliği `{endpoint, childLock}` ile bildirir. `updates` ile denenen üç biçimin hiçbiri termostata ulaşmadı (P04 `0` kaldı, kilit bildirimi gelmedi):
