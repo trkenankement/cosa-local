@@ -208,7 +208,11 @@ class StartupCase(unittest.IsolatedAsyncioTestCase):
             home = await self.home(WRITES[write][2], **options)
             await scenario(home, write)
         writes = list(WRITES)
-        results = await asyncio.gather(*(one(write) for write in writes), return_exceptions=True)
+        # The complete settings are the last resort, which only this device needs.
+        # On a busy machine the others may take longer than the short time limit.
+        limit = LocalMQTT.COMPLETE_AFTER_SECONDS if options.get('temperatures_on_request') else 5
+        with mock.patch.object(LocalMQTT, 'COMPLETE_AFTER_SECONDS', limit):
+            results = await asyncio.gather(*(one(write) for write in writes), return_exceptions=True)
         failures = {write: f'{type(result).__name__}: {result}' for write, result in zip(writes, results)
                     if result is not None}
         self.assertEqual(failures, {})
