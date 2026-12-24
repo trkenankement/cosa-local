@@ -13,6 +13,7 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 
+from . import efficiency
 from .const import DOMAIN
 from .program_editor import apply_draft
 from .control_panel import panel_view, control, ACTIONS
@@ -225,19 +226,12 @@ def _file_size(path):
 
 def _efficiency(runtime, entry, stats, days, zone, summary, dates):
     """Estimated savings for the statistics range (docs/verim-ve-tasarruf.md)."""
-    from . import efficiency, flow
     if entry is None:
         return {'available': False, 'reason': 'entry'}
-    cfg = flow.settings(entry.options)
-    report = getattr(runtime, 'flow_report', None) or {}
-    offset = report.get('trim', 0.0) if isinstance(report.get('trim'), (int, float)) else 0.0
     snap = runtime.snapshot()
-    comfort = snap.profiles['home'] if snap is not None else None
-    # The hand value is the boiler's own flow only without an output entity.
-    current = None if entry.options.get('flow_output_entity') else getattr(runtime, 'boiler_set', None)
-    return efficiency.estimate(
-        stats.hourly(days, zone, **dates), cfg, lambda room, out: flow.calculate(cfg, room, out, None, offset)['flow'],
-        comfort, current, summary.get('cycle'))
+    return efficiency.for_boiler(
+        stats.hourly(days, zone, **dates), entry.options, getattr(runtime, 'flow_report', None),
+        getattr(runtime, 'boiler_set', None), snap.profiles['home'] if snap is not None else None, summary.get('cycle'))
 
 
 @websocket_api.require_admin

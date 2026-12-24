@@ -87,6 +87,31 @@ class EstimateTests(unittest.TestCase):
         self.assertIsNone(r['schedule'])
 
 
+class RecommendationTests(unittest.TestCase):
+    """Statistics compare with what the device tab recommends, nothing else."""
+
+    def saving(self, current, report, **options):
+        rows = [('2026-12-%02d' % (1 + h // 24), 21.0, 12.0 - h % 24, 3600.0, 1800.0, 3600.0, 21.0) for h in range(72)]
+        return e.for_boiler(rows, options, report, current, comfort=21.0)['flow']
+
+    def test_nothing_to_gain_on_the_recommended_value(self):
+        self.assertEqual(self.saving(55.0, {'manual': 55, 'trim': 0.0})['saving'], 0.0)
+
+    def test_saving_belongs_to_the_one_recommended_value(self):
+        result = self.saving(65.0, {'manual': 50, 'trim': 0.0})
+        self.assertGreater(result['saving'], 0)
+        self.assertEqual((result['basis'], result['recommended']), ('fixed', 50))
+        self.assertLess(self.saving(45.0, {'manual': 50, 'trim': 0.0})['saving'], 0)
+
+    def test_no_recommendation_no_saving(self):
+        self.assertNotIn('saving', self.saving(55.0, None))
+
+    def test_a_boiler_entity_follows_the_curve(self):
+        result = self.saving(None, {'flow': 48.0, 'trim': 0.0}, flow_output_entity='number.boiler')
+        self.assertEqual(result['basis'], 'curve')
+        self.assertNotIn('saving', result)
+
+
 class StatisticsOutdoorTests(unittest.TestCase):
     def test_outdoor_recorded_and_version_one_upgraded(self):
         t = 1796601600

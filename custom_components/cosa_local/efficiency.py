@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import math
 
+from . import flow
+
 # Methane, 25 C reference (NIST): higher / lower heating value per mole.
 HHV, LHV = 890.3, 802.3                  # kJ/mol CH4
 H2O_PER_FUEL = 2.0                       # CH4 + 2 O2 -> CO2 + 2 H2O
@@ -231,6 +233,32 @@ def estimate(rows, flow_cfg, curve, comfort=None, current=None, cycle=None) -> d
     if recommended:
         result['flow'] = {k: (round(v * 100, 1) if k == 'saving' else round(v / (HHV / LHV) * 100, 1))
                           for k, v in recommended.items()}
+    return result
+
+
+def for_boiler(rows, options, report, hand_set, comfort=None, cycle=None) -> dict:
+    """``estimate`` against what the device tab recommends, so both say the same.
+
+    A boiler set by hand stays on one value: the comparison is that one
+    recommended value (``report['manual']``), not a curve nobody can follow by
+    hand. A boiler entity does follow the curve; its present value changes all
+    the time, so there is no saving to state.
+    """
+    cfg, report = flow.settings(options), report or {}
+    trim = report.get('trim')
+    trim = trim if flow.stored_number(trim) else 0.0
+
+    def curve(room, outdoor):
+        return flow.calculate(cfg, room, outdoor, None, trim)['flow']
+    fixed = None if options.get('flow_output_entity') else report.get('manual')
+    if fixed is None:
+        result = estimate(rows, cfg, curve, comfort, None, cycle)
+        extra = {'basis': 'curve'}
+    else:
+        result = estimate(rows, cfg, lambda _room, _outdoor: fixed, comfort, hand_set, cycle)
+        extra = {'basis': 'fixed', 'recommended': fixed}
+    if 'flow' in result:
+        result['flow'].update(extra)
     return result
 
 
