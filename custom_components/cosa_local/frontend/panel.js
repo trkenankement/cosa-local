@@ -382,6 +382,7 @@ class CosaLocalPanel extends HTMLElement {
     try {
       await this.#readView(visit);
       this.#missedPolls = 0;
+      if (this.isCurrent(visit)) this.feedback.settle(); // an old state would say nothing about the last command
     } catch (error) {
       const reason = reportFailure('reading the device', error);
       if (this.isCurrent(visit)) this.#missPoll(reason);
@@ -389,7 +390,6 @@ class CosaLocalPanel extends HTMLElement {
     if (this.#polling === request) this.#polling = null;
     if (this.isCurrent(visit) && !this.busy) {
       this.#pollSoon();
-      this.feedback.settle();
       this.render();
     }
     if (this.tab === 'statistics' && this.stats.isOld()) void this.stats.read();
