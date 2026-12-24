@@ -8,7 +8,7 @@ Hangi özelliğin hangi cihazda, ne zaman ve nasıl doğrulandığı. Simülasyo
 | --- | --- | --- |
 | Bağlantı ve eşleşme (MQTT / TLS 8883) | Doğrulandı | Cihaz bağlı ve eşli; 11 Aralık 2026'dan beri çalışıyor |
 | Mod ve profil değişimi, hedef sıcaklık | Doğrulandı | Aynı kurulum, `climate` varlığı |
-| Haftalık program yazımı | Doğrulandı | Programlar cihaza doğru yazıldı (20 Aralık 2026). 1.2.0b1 ile gelen tek komutla kayıt gerçek cihazda **denenmedi** |
+| Haftalık program yazımı | Doğrulandı | Programlar cihaza doğru yazıldı (20 Aralık 2026). 1.2.0 ile gelen tek komutla kayıt gerçek cihazda **denenmedi** |
 | Pencere algılama ve havalandırma süresi ayarı | Doğrulandı (ayar) | Ayar değerleri cihazdan geri okunuyor |
 | Termostat aç/kapa aralığı (PID) yazımı | Doğrulandı | 0,2 → 0,3 → 0,2 yazıldı, ısıtma ayarı değişmedi |
 | Cihaz saati ve sıçramalar | Gözlendi, açıklanmadı | [Protokol](protokol.md#saat-sıçramaları-2026-12-0708-gözlemi-hastime-boot): saat bazen yaklaşık 174-198 s basamak atlıyor |

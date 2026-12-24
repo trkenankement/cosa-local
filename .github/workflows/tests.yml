@@ -37,8 +37,11 @@ jobs:
         run: mypy
       - name: Unit tests
         run: python -m pytest -q tests --ignore=tests/ha --ignore=tests/browser
-      - name: Panel JavaScript syntax
-        run: for file in custom_components/cosa_local/frontend/*.js; do node --check "$file" || exit 1; done
+      - name: Panel JavaScript
+        run: |
+          npm install --no-save --ignore-scripts --no-audit --no-fund eslint@10.17.0 @eslint/js@10.0.1 globals@17.15.1
+          npx eslint custom_components/cosa_local/frontend
+          for file in custom_components/cosa_local/frontend/*.js; do node --check "$file" || exit 1; done
 
   ha:
     name: Home Assistant Core tests (${{ matrix.version }})
