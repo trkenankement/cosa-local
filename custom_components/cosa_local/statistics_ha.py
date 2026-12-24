@@ -9,6 +9,9 @@ from .statistics import LocalStatistics, numeric
 from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
+SETTLE_AFTER = 15 * 60          # s of steady clock before a gap is taken as time switched off
+SETTLE_MAX_GAP = 62 * 86400     # longer gaps need the thermostat's clock or the user
+CLOCKS_AGREE = 5 * 60           # s between this clock and the thermostat's
 
 
 async def attach(hass, entry, runtime):
@@ -67,6 +70,7 @@ async def _load(runtime):
         runtime.statistics_store = store
         runtime.statistics_saved_at = monotonic()
         runtime.history_outdoor = getattr(entry, "options", {}).get("history_outdoor", True)
+        runtime.statistics_gap = (now - watermark, elapsed) if now - watermark > 86400 else None
         if uncertain:
             _hold(runtime, now, elapsed)
         else:
@@ -85,13 +89,44 @@ def _outdoor(runtime, now):
     return average.value if at is not None and 0 <= now - at <= 600 else None
 
 
+def _thermostat_agrees(runtime):
+    """True/False from the thermostat's own clock, None when it says nothing.
+
+    Only ``boot`` is an independent clock: ``nuvia`` may be the time this Home
+    Assistant handed out itself.
+    """
+    read = getattr(runtime, 'device_clock', None)
+    source, offset = read() if read is not None else (None, None)
+    return abs(offset) <= CLOCKS_AGREE if source == 'boot' and offset is not None else None
+
+
+def _settles_itself(runtime):
+    """A gap that is believable as "Home Assistant was off" and loses no history."""
+    gap = getattr(runtime, 'statistics_gap', None)
+    if gap is None or _thermostat_agrees(runtime) is False:
+        return False
+    kept = getattr(runtime.statistics_entry, 'options', {}).get('history_days', 367) * 86400
+    return gap[0] <= min(SETTLE_MAX_GAP, kept)
+
+
+def _settle(runtime, elapsed):
+    """Accept the date after a long time switched off without asking the user."""
+    gap = getattr(runtime, 'statistics_gap', None)
+    if gap is None:
+        return
+    if _thermostat_agrees(runtime) or (_settles_itself(runtime) and elapsed - gap[1] >= SETTLE_AFTER):
+        confirm_clock(runtime, runtime.shadow_offset)
+
+
 def _hold(runtime, now, elapsed):
     """Keep a suspect timeline separate, even after a long stable offset."""
     from homeassistant.helpers import issue_registry as ir
     if runtime.statistics_shadow is None or abs(now - elapsed - runtime.shadow_offset) > 30:
+        if runtime.statistics_shadow is not None:
+            runtime.statistics_gap = None  # the clock moved again: not just time switched off
         runtime.statistics_shadow = LocalStatistics(now=now)
         runtime.shadow_offset = now - elapsed
-    if not runtime.statistics_clock_issue:
+    if not runtime.statistics_clock_issue and not _settles_itself(runtime):
         key = runtime.statistics_entry.entry_id
         ir.async_create_issue(runtime.statistics_store.hass, DOMAIN, 'statistics_clock_' + key,
                               is_fixable=True, severity=ir.IssueSeverity.WARNING,
@@ -105,7 +140,7 @@ def _release(runtime):
         ir.async_delete_issue(runtime.statistics_store.hass, DOMAIN,
                               'statistics_clock_' + runtime.statistics_entry.entry_id)
     runtime.statistics_clock_issue = False
-    runtime.statistics_shadow = None
+    runtime.statistics_shadow = runtime.statistics_gap = None
 
 
 def confirm_clock(runtime, offset):
@@ -203,6 +238,7 @@ def tick(runtime):
             shadow = getattr(runtime, 'statistics_shadow', None)
             if shadow is not None and abs(now - monotonic() - runtime.shadow_offset) < 30:
                 shadow.observe(now, sample if enabled else None, _outdoor(runtime, now) if outdoor else None)
+                _settle(runtime, monotonic())
             return
         stats.observe(now, sample if enabled else None, _outdoor(runtime, now) if outdoor else None)
         clock = monotonic()
