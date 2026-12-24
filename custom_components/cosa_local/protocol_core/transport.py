@@ -65,7 +65,7 @@ class PeerAuth:
             raise ValueError('invalid enrollment salt')
 
     @staticmethod
-    def digest_credentials(username: str, password: bytes, salt: bytes | None = None) -> bytes:
+    def digest_credentials(username: str | None, password: bytes | None, salt: bytes | None = None) -> bytes:
         # Use a high-entropy locally enrolled password. Never print or persist it.
         if not username or not isinstance(password,bytes) or not password:
             raise ValueError('credentials required')
@@ -260,7 +260,7 @@ class LocalMQTT:
         self._pairing_until=pairing_until
         self._pairing_peer: str | None = None  # optional source IP the pairing is bound to
         self._trusted_peer: str | None = None  # device's LAN IP: never evicted by other hosts
-        self._previous_auth=None  # kept while a re-pair window is open
+        self._previous_auth: PeerAuth | None=None  # kept while a re-pair window is open
         self._evicted: dict = {}  # cancelled pre-auth connections still shutting down
         self._on_paired=on_paired
         self._on_state=on_state
@@ -329,11 +329,13 @@ class LocalMQTT:
         Unlike _login_ok this never pairs, restores a previous pairing or
         upgrades a digest: during a pairing window no takeover happens.
         """
-        return self._takeover_candidate(peer) and self.auth.accepts(connect,cert)
+        return self.auth is not None and self._takeover_candidate(peer) and self.auth.accepts(connect,cert)
 
     async def _take_over(self) -> bool:
         """Close the live session, then let the caller start a fresh one."""
         old,s=self._task,self._session
+        if old is None or s is None:
+            return False
         # Claim the slot first: a second newcomer is refused while this runs.
         self._task=asyncio.current_task()
         _LOGGER.info('Cosa Local: device reconnected; closing its previous session')
@@ -685,6 +687,7 @@ class LocalMQTT:
                 ssl_handshake_timeout=self.connect_timeout, ssl_shutdown_timeout=1)
             writer = asyncio.StreamWriter(transport, protocol, reader, loop)
             task = asyncio.current_task()
+            assert task is not None  # a coroutine always runs in a task
             self._handlers[task] = writer
             if self._closing or self._session_busy(self._peers.get(task)):
                 return
@@ -1065,7 +1068,7 @@ class LocalMQTT:
                 s.node_sent=True
             return
         if topic==self._event_topic and action=='WeatherInfoRequest' and self._auto is not None:
-            value=None
+            value: Any=None
             if callable(self.outdoor_temperature):
                 try:
                     value=self.outdoor_temperature()

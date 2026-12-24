@@ -18,7 +18,7 @@ from email.utils import formatdate
 import ipaddress
 import logging
 import struct
-from typing import Callable, Iterable
+from typing import Any, Callable, Iterable
 
 from .addresses import is_lan_ipv4, lan_ipv4
 
@@ -47,7 +47,7 @@ def _client_ok(addr: str, allowed: frozenset[str]) -> bool:
 
 
 def _qname(packet: bytes, pos: int) -> tuple[str, int]:
-    labels = []
+    labels: list[str] = []
     while True:
         if pos >= len(packet):
             raise ValueError('truncated name')
@@ -89,7 +89,7 @@ def dns_answer(query: bytes, answer_ip: str) -> tuple[bytes, str | None] | None:
 class _DnsUdp(asyncio.DatagramProtocol):
     def __init__(self, service):
         self.service = service
-        self.transport = None
+        self.transport: Any = None
 
     def connection_made(self, transport):
         self.transport = transport

@@ -102,7 +102,7 @@ class WeeklyProgram:
             raise ValueError("expected seven 96-digit rows")
 
     @classmethod
-    def decode(cls, value: str) -> WeeklyProgram:
+    def decode(cls, value: Any) -> WeeklyProgram:
         if not isinstance(value, str):
             raise ValueError("program must be a string")
         return cls(tuple(value.split(",")))
@@ -231,7 +231,7 @@ def temperature_command(s: Snapshot, profile: str, value: float, now: datetime) 
     value = round(round(value / TEMP_STEP) * TEMP_STEP, 1)
     p = dict(s.profiles)
     p[profile] = value
-    u = {k+"Temperature": p[k] for k in PROFILES}
+    u: dict[str, Any] = {k+"Temperature": p[k] for k in PROFILES}
     u["updatedAt"] = timestamp(now)
     return _command("profiles", u, {"mode": s.mode, "option": s.option, "profiles": p})
 
@@ -319,12 +319,12 @@ def ventilation_start(s: Snapshot, now: datetime) -> Command:
 
 
 def can_stop_ventilation(s: Snapshot) -> bool:
-    return (s.mode == "ventilation" and bool(s.rollback)
+    return (s.mode == "ventilation" and s.rollback is not None
             and s.rollback.get("mode") in TESTED_MODES and s.rollback.get("option") in PROFILES)
 
 
 def ventilation_stop(s: Snapshot) -> Command:
-    if not can_stop_ventilation(s):
+    if s.rollback is None or not can_stop_ventilation(s):
         raise ValueError("confirmed ventilation return state required")
     mode, option = s.rollback["mode"], s.rollback["option"]
     u = {"mode": mode, "previousMode": "ventilation", "previousOption": s.option, "previousOperationMode": "heating", "rollback": None, "rollbackAt": None}

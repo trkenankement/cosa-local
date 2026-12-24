@@ -74,7 +74,7 @@ class Result:
 @dataclass(frozen=True, repr=False)
 class _Request:
     """The state a queued service call was made in."""
-    session: str
+    session: str | None
     snapshot: p.Snapshot
     band: tuple[Any, Any]
     saves: int
@@ -83,7 +83,7 @@ class _Request:
 @dataclass(frozen=True, repr=False)
 class _ProgramSave:
     """Our own program save; ``conflict``: another program was reported meanwhile."""
-    session: str
+    session: str | None
     before: p.WeeklyProgram
     after: p.WeeklyProgram
     conflict: bool = False
@@ -283,10 +283,13 @@ class Controller:
         self.auto_reconcile = auto_reconcile
         self.combi_fallback = None  # () -> startup combiSettings (HA layer)
         self.session: str | None = None
-        self.connected_at = self.connected_clock = None
-        self.last_confirmed_at = self.last_latency_ms = None
-        self.last_problem = self.problem_at = None
-        self.disconnects = deque(maxlen=86400)
+        self.connected_at: int | None = None
+        self.connected_clock = 0.0  # only meaningful while a session is open
+        self.last_confirmed_at: int | None = None
+        self.last_latency_ms: int | None = None
+        self.last_problem: str | None = None
+        self.problem_at: int | None = None
+        self.disconnects: deque[float] = deque(maxlen=86400)
         self.live = LiveState(identity)
         self.sequence = 0
         self.last_seen: float | None = None
@@ -299,7 +302,7 @@ class Controller:
         self._changed = asyncio.Event()
         self._confirmation: p.Confirmation | None = None
         self._wire_sent = False
-        self._permit = None
+        self._permit: Callable[[], Any] | None = None
         self._wire_base: p.Snapshot | None = None
         self._writing = False  # pending only because a command is being confirmed now
         # Settings the pending write may have changed and the device has not
@@ -729,10 +732,12 @@ class Controller:
             return False
         return now.snapshot == asked.snapshot or self._only_program_saved(asked, now)
 
-    def _same_target(self, asked: _Request) -> bool:
+    def _same_target(self, asked: _Request | None) -> bool:
         """A saved program can turn "Custom and manual" into a permanent change of
         a profile, or point to another profile. That is not what was asked for."""
-        return p.target_profile(self.snapshot()) == p.target_profile(asked.snapshot)
+        now = self.snapshot()
+        return (now is not None and asked is not None
+                and p.target_profile(now) == p.target_profile(asked.snapshot))
 
     def _only_program_saved(self, asked: _Request, now: _Request) -> bool:
         save = self._last_save
@@ -856,7 +861,7 @@ class Controller:
         if self.session != session:
             raise UncertainWrite('connection changed; no retry')
         current = self.snapshot()
-        if not self._confirmation.complete or current is None:
+        if self._confirmation is None or not self._confirmation.complete or current is None:
             return False
         # The device confirmed our program and then somebody edited it there:
         # the save is done, the conflict is reported with its result.
