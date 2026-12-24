@@ -63,7 +63,7 @@ def is_enabled(browser, selector):
 
 
 def is_pressed(browser, profile):
-    return browser.page.locator(f'#profile-{profile}').get_attribute('aria-pressed') == 'true'
+    return browser.page.locator(f'#profile-{profile}').get_attribute('aria-checked') == 'true'
 
 
 def paint(browser, day=5, profile='away'):
@@ -142,7 +142,7 @@ def test_lost_command_keeps_the_screen_and_explains_itself(ha, phone):
       window.pills = new Set(); window.cards = [];
       new MutationObserver(() => {
         pills.add(panel.shadowRoot.querySelector('.localStatus')?.textContent);
-        cards.push(panel.shadowRoot.querySelectorAll('.profileButtons').length);
+        cards.push(panel.shadowRoot.querySelectorAll('.modeGroup').length);
       }).observe(panel.shadowRoot, {childList: true, subtree: true});
     }""")
     lose_confirmation(ha, phone, 'drop_commands')
@@ -157,8 +157,9 @@ def test_lock_is_explained_on_all_tabs(ha, browser):
     lose_confirmation(ha, browser, 'drop_replies')
     for tab in PANEL_TABS:
         browser.open_tab(tab)
-        assert 'Son ayar doğrulanmadı' in shown(browser, '#pendingNotice')
-        # One button: next to the control used, on the other tabs in the notice.
+        assert 'Bu sürede ayarlar kilitli.' in shown(browser, '#pendingNotice')
+        # One box with one button: the message at the control used, on the other tabs the notice.
+        assert ('Son ayar doğrulanmadı' in browser.text()) is (tab != 'general')
         here, other = ('#resync-here', '#resync') if tab == 'general' else ('#resync', '#resync-here')
         assert is_enabled(browser, here)
         assert browser.page.locator(other).count() == 0
@@ -173,7 +174,7 @@ def test_button_releases_the_lock(ha, browser, how, result, profile):
     browser.page.click('#resync-here')
     browser.wait_until(lambda: shown(browser, '#pendingNotice') is None, timeout=30)
     assert (message(browser) or '').startswith(result)
-    assert pill(browser) == 'Yerel'
+    assert pill(browser) == 'Bağlı'
     assert is_pressed(browser, profile)
     assert ha.device.thermostat.option == profile
     assert len(ha.device.commands) == sent  # nothing is repeated
@@ -189,7 +190,7 @@ def test_error_survives_a_lost_connection(ha, browser):
     assert message(browser).startswith('Profil değişikliği')
     ha.device.drop_commands = False
     ha.device.reconnect()
-    browser.wait_until(lambda: pill(browser) == 'Yerel', timeout=20)
+    browser.wait_until(lambda: pill(browser) == 'Bağlı', timeout=20)
     assert message(browser).startswith('Profil değişikliği uygulanmadı')
 
 
@@ -212,7 +213,8 @@ def test_click_after_a_change_at_the_thermostat(ha, browser):
         pytest.fail('the panel read the change before the click; the test needs a stale page')
     calls = browser.click('#profile-sleep')
     assert calls[0].answer['error']['code'] == 'stale'
-    assert message(browser) == 'Durum bu sırada değişti, komut gönderilmedi. Yeni durumu görüp tekrar deneyin.'
+    assert shown(browser, '#panelStatus .statusText') == (
+        'Durum bu sırada değişti, komut gönderilmedi. Yeni durumu görüp tekrar deneyin.')
     assert is_pressed(browser, 'away')
     assert len(ha.device.commands) == sent
     browser.click('#profile-sleep')
@@ -294,8 +296,9 @@ def test_finger_on_the_program_scrolls_the_page(phone, size):
     phone.page.set_viewport_size({'width': size[0], 'height': size[1]})
     phone.open_tab('program')
     phone.wait_until(lambda: is_enabled(phone, '#grid-day-2'))
-    phone.page.locator('.draftGrid').evaluate("grid => grid.scrollIntoView({block: 'center'})")
-    before, box = scroll_top(phone), phone.page.locator('[data-cell="230"]').bounding_box()
+    week, touched = ('.weekBars', '#grid-day-2 .profileBar') if size[0] < 650 else ('.draftGrid', '[data-cell="230"]')
+    phone.page.locator(week).evaluate("week => week.scrollIntoView({block: 'center'})")
+    before, box = scroll_top(phone), phone.page.locator(touched).bounding_box()
     touch = phone.page.context.new_cdp_session(phone.page)
     for step in range(11):
         point = {'x': box['x'], 'y': box['y'] + 10 - 12 * step}
@@ -338,7 +341,7 @@ def test_program_edited_at_the_thermostat_while_saving(ha, browser):
     paint(browser)
     ha.device.reply_delay = 1.5
     sent = len(ha.device.commands)
-    browser.page.click('#draft-save')
+    browser.press('#draft-save')
     ha.device.wait_command(lambda updates: 'schedule' in updates, after=sent)
     ha.device.set_program(['5' * 96, *PROGRAM[1:]])
     browser.wait_until(lambda: message(browser) and 'termostatta da değiştirildi' in message(browser))

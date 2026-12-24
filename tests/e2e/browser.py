@@ -11,7 +11,7 @@ import json
 import time
 from typing import TYPE_CHECKING, Any
 
-from playwright.sync_api import ConsoleMessage, Dialog, Error, Locator, Page, Playwright, WebSocket, sync_playwright
+from playwright.sync_api import ConsoleMessage, Error, Locator, Page, Playwright, WebSocket, sync_playwright
 
 from . import harness
 
@@ -27,7 +27,7 @@ VIEWPORTS = {
 }
 LOCALES = {'tr': 'tr-TR', 'en': 'en-GB'}
 # Read by the panel itself every few seconds, not caused by a click.
-POLLING = ('cosa_local/entries', 'cosa_local/program/get')
+POLLING = ('cosa_local/entries', 'cosa_local/program/get', 'cosa_local/templates/list')
 
 # Failed Home Assistant commands reject with a plain object. The browser reports
 # those only as "Object", so the page prints their content under this mark.
@@ -111,8 +111,8 @@ class Browser:
     * ``language``: by default the language of the instance.
     * ``path``: page to open; ``None`` opens the panel and selects the device.
 
-    ``accept_dialogs`` answers the confirmation questions of the panel; their
-    texts are kept in ``dialogs``.
+    ``click`` answers the confirmation question that the panel shows; the titles
+    are kept in ``dialogs``.
     """
 
     def __init__(self, instance: Instance, *, viewport: str = 'desktop', dark: bool = False,
@@ -121,7 +121,6 @@ class Browser:
         self.errors: list[PageError] = []
         self.calls: list[PanelCall] = []
         self.dialogs: list[str] = []
-        self.accept_dialogs = True
         self._closed = False
         playwright = SharedPlaywright.acquire()
         try:
@@ -146,7 +145,6 @@ class Browser:
         page.set_default_timeout(10000)
         page.on('pageerror', self._record_exception)
         page.on('console', self._record_console)
-        page.on('dialog', self._answer_dialog)
         page.on('websocket', self._record_calls)
         return page
 
@@ -209,6 +207,14 @@ class Browser:
         """Text of the whole Home Assistant page, through all shadow roots."""
         return self.page.evaluate(ALL_TEXT)
 
+    def press(self, selector: str) -> None:
+        """Click, and say yes if the panel asks first."""
+        self.page.locator(selector).first.click()
+        self.page.wait_for_timeout(50)
+        if self.page.locator('#dialog').count():
+            self.dialogs.append(self.page.locator('#dialog-title').inner_text())
+            self.page.locator('#dialog-ok').click()
+
     def click(self, selector: str, *, settle: float = 0.5, timeout: float = 45) -> list[PanelCall]:
         """Click and return the commands this caused, with their answers.
 
@@ -216,7 +222,7 @@ class Browser:
         answered, or until ``timeout``: an unanswered command has no answer.
         """
         first = len(self.calls)
-        self.page.locator(selector).first.click()
+        self.press(selector)
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             before = len(self.calls)
@@ -253,13 +259,6 @@ class Browser:
     def _record_console(self, message: ConsoleMessage) -> None:
         if message.type == 'error':
             self.errors.append(PageError('console', message.text, message.location.get('url', '')))
-
-    def _answer_dialog(self, dialog: Dialog) -> None:
-        self.dialogs.append(f'{dialog.type}: {dialog.message}')
-        if self.accept_dialogs:
-            dialog.accept()
-        else:
-            dialog.dismiss()
 
     def _record_calls(self, socket: WebSocket) -> None:
         waiting: dict[int, PanelCall] = {}

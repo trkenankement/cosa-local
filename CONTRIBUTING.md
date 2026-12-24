@@ -37,6 +37,8 @@ python3 -m pytest -q tests/browser
 - Davranışı değiştiren her istek, düzeltmeden önce başarısız olan bir test ve gerekiyorsa [sürüm senaryosu](docs/surum-senaryolari.md) satırı ekler.
 - Cihaza yazan değişiklikler "doğrulanmadan yazma yok" ilkesine uymalı: komut yalnız cihazdan geri okunarak doğrulanır, doğrulanamazsa kendiliğinden tekrarlanmaz.
 - Kullanıcının gördüğü her metin Türkçe ve İngilizce eklenir (`strings.json`, `translations/`). Türkçe metin "siz" der ve teknik sözcük kullanmaz. Eksik metin testte hata verir.
+- Panelin kaynağı `custom_components/cosa_local/frontend/` içindedir ve derleme adımı yoktur. `panel.js` sayfayı ve okumaları yönetir; her sekmenin bir `tab-*.js` dosyası vardır.
+- Panelin her metni `texts.js` içinde `[Türkçe, İngilizce]` çifti olarak, görünümü `styles*.js` içinde durur. `commands.js` cihaza komutları tek tek gönderir ve sonucu bildirir.
 - Gerçek cihazda denenmemiş bir şeyi belgelerde denenmiş gibi yazmayın. Gerçek denemeler [doğrulama kaydına](docs/dogrulama.md) girer.
 
 ## Sürüm

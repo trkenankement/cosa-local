@@ -6,7 +6,7 @@ import pytest
 from .harness import start_instance
 
 ASSETS = '/cosa_local_assets/'
-OLD_TITLE, NEW_TITLE = 'Oda sıcaklığı', 'Oda sıcaklığı (yeni)'
+OLD_TITLE, NEW_TITLE = 'Nasıl ısıtsın?', 'Nasıl ısıtsın? (yeni)'
 
 
 @pytest.fixture
@@ -70,7 +70,7 @@ def test_page_that_stays_open_during_an_update_keeps_working(ha):
     # Home Assistant replaces the panel while reconnecting; a locator looks for the current one again each time.
     browser.panel.locator('main', has_text='v99.0.1').wait_for(timeout=60000)
     browser.click('#profile-away')
-    assert browser.page.locator('#profile-away').get_attribute('aria-pressed') == 'true'
+    assert browser.page.locator('#profile-away').get_attribute('aria-checked') == 'true'
     assert browser.panel_errors == []
     browser.page.reload()
     browser.wait_panel()

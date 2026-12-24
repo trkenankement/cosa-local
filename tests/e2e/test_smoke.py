@@ -13,8 +13,8 @@ def test_device_pairs(ha):
 
 
 @pytest.mark.parametrize(('viewport', 'dark', 'language', 'heading'), [
-    ('desktop', False, 'tr', 'Oda sıcaklığı'),
-    ('phone', True, 'en', 'Room temperature'),
+    ('desktop', False, 'tr', 'Nasıl ısıtsın?'),
+    ('phone', True, 'en', 'How should it heat?'),
 ])
 def test_all_tabs_open(ha, viewport, dark, language, heading):
     browser = ha.open_browser(viewport=viewport, dark=dark, language=language)
