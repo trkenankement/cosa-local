@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 from custom_components.cosa_local.local_control import LocalControl, MIN_INTERVAL
 from custom_components.cosa_local.protocol_core import protocol as p
+from tests.fakes import FakeRuntime
 
 
 def program(home_everywhere_but_sleep_from_slot=None):
@@ -28,7 +29,7 @@ def fake(options, snapshot, clock):
     async def execute(op, **kw):
         calls.append((op, kw))
         return SimpleNamespace(result='confirmed')
-    runtime = SimpleNamespace(snapshot=lambda: snapshot[0], execute=execute, auto=object())
+    runtime = FakeRuntime(snapshot=lambda: snapshot[0], execute=execute, auto=object())
     entry = SimpleNamespace(options=options)
     lc = LocalControl(runtime, entry, monotonic=lambda: clock[0])
     return lc, calls
@@ -126,7 +127,7 @@ class RetryTests(unittest.TestCase):
                 failures.pop()
                 raise RuntimeError('stale')
 
-        runtime = SimpleNamespace(snapshot=lambda: s[0], execute=execute, auto=object())
+        runtime = FakeRuntime(snapshot=lambda: s[0], execute=execute, auto=object())
         lc = LocalControl(runtime, SimpleNamespace(options={'ha_schedule': True}), monotonic=lambda: clock[0])
 
         async def run():

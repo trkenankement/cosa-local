@@ -66,12 +66,12 @@ class BoilerSetNumber(CosaEntity, RestoreNumber):
 
     @property
     def native_value(self):
-        return getattr(self.runtime, 'boiler_set', None)
+        return self.runtime.boiler_set
 
     async def async_set_native_value(self, value):
         self.runtime.boiler_set = float(value)
         self.async_write_ha_state()
-        advisor = getattr(self.runtime, 'flow_advisor', None)
+        advisor = self.runtime.flow_advisor
         if advisor is not None:
             await advisor.tick(write=False)   # the panel sees the new advice at once
         self.runtime.refresh()

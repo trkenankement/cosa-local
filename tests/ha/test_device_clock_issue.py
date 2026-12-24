@@ -8,6 +8,7 @@ from homeassistant.helpers import issue_registry as ir  # noqa: E402
 from homeassistant.helpers.translation import async_get_translations  # noqa: E402
 from custom_components.cosa_local import clock_health  # noqa: E402
 from custom_components.cosa_local.const import DOMAIN  # noqa: E402
+from tests.fakes import FakeRuntime  # noqa: E402
 
 
 async def shown(hass, language):
@@ -22,7 +23,7 @@ async def shown(hass, language):
 
 async def test_drift_is_told_in_hours_and_minutes_and_follows_the_clock(hass, enable_custom_integrations):
     clock = ['boot', -3701]
-    runtime = SimpleNamespace(auto=object(), closed=False, device_clock=lambda: tuple(clock),
+    runtime = FakeRuntime(auto=object(), closed=False, device_clock=lambda: tuple(clock),
                               controller=SimpleNamespace(session_alive=lambda: True))
     tick, remove = clock_health.attach(hass, SimpleNamespace(entry_id='clock'), runtime)
     tick()

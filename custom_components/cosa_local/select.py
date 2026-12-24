@@ -46,8 +46,8 @@ class BoilerModeSelect(CosaEntity, SelectEntity, RestoreEntity):
     async def async_added_to_hass(self):
         await super().async_added_to_hass()
         last = await self.async_get_last_state()
-        advisor = getattr(self.runtime, 'flow_advisor', None)
-        if getattr(advisor, 'has_stored_mode', False):
+        advisor = self.runtime.flow_advisor
+        if advisor is not None and advisor.has_stored_mode:
             return
         if last is not None and last.state in BOILER_MODES:
             self.runtime.boiler_mode = last.state
@@ -63,12 +63,12 @@ class BoilerModeSelect(CosaEntity, SelectEntity, RestoreEntity):
 
     @property
     def current_option(self):
-        return getattr(self.runtime, 'boiler_mode', 'follow')
+        return self.runtime.boiler_mode
 
     async def async_select_option(self, option):
         if option not in BOILER_MODES:
             raise invalid('unknown_choice')
-        advisor = getattr(self.runtime, 'flow_advisor', None)
+        advisor = self.runtime.flow_advisor
         if advisor is not None:
             try:
                 await advisor.confirm_mode(option)
@@ -78,7 +78,7 @@ class BoilerModeSelect(CosaEntity, SelectEntity, RestoreEntity):
                 raise HomeAssistantError(translation_domain=DOMAIN, translation_key='choice_not_saved') from err
         self.runtime.boiler_mode = option
         self.async_write_ha_state()
-        advisor = getattr(self.runtime, 'flow_advisor', None)
+        advisor = self.runtime.flow_advisor
         if advisor is not None:
             await advisor.tick(write=False)   # the panel sees the new advice at once
         self.runtime.refresh()

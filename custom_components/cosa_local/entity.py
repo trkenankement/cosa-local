@@ -39,8 +39,7 @@ class CosaEntity(Entity):
             self._attr_name = None
         else:
             self._attr_translation_key = "power_source" if key == "powerSource" else key
-        versions = getattr(self.runtime, 'device_versions', None)
-        firmware, _thermostat, hardware = versions() if versions is not None else (None, None, None)
+        firmware, _thermostat, hardware = self.runtime.device_versions()
         self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry.entry_id)},
             # The title of a simulation is in the language of Home Assistant.
             name=entry.title if self.runtime.simulation else 'Cosa Local',
@@ -74,8 +73,7 @@ class CosaEntity(Entity):
         self.async_write_ha_state()
 
     async def command(self, action, **parameters):
-        controller = getattr(self.runtime, 'controller', None)
-        if controller is not None and not controller.writable:
+        if not self.runtime.controller.writable:
             # Same reason the panel shows: the last write is not confirmed yet.
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key='review_required')
         try:

@@ -50,7 +50,7 @@ def attach(hass, entry, runtime):
     issue_id = 'device_clock_' + entry.entry_id
 
     def tick():
-        if getattr(runtime, 'auto', None) is None or runtime.closed:
+        if runtime.auto is None or runtime.closed:
             return
         if not runtime.controller.session_alive():
             return  # keep the last verdict while disconnected

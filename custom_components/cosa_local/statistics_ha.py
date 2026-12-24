@@ -25,12 +25,11 @@ async def attach(hass, entry, runtime):
 
 async def load_again(runtime):
     """The panel asks for statistics that could not be read earlier."""
-    lock = getattr(runtime, 'statistics_lock', None)
+    lock = runtime.statistics_lock
     if lock is None:
         return
     async with lock:
-        if getattr(runtime, 'statistics', None) is None and not runtime.closed and not getattr(
-                runtime, 'statistics_closing', False):
+        if runtime.statistics is None and not runtime.closed and not runtime.statistics_closing:
             await _load(runtime)
 
 
@@ -69,12 +68,12 @@ async def _load(runtime):
         runtime.statistics = LocalStatistics(data, watermark if uncertain else now)
         runtime.statistics_store = store
         runtime.statistics_saved_at = monotonic()
-        runtime.history_outdoor = getattr(entry, "options", {}).get("history_outdoor", True)
+        runtime.history_outdoor = entry.options.get("history_outdoor", True)
         runtime.statistics_gap = (now - watermark, elapsed) if now - watermark > 86400 else None
         if uncertain:
             _hold(runtime, now, elapsed)
         else:
-            runtime.statistics.prune(now, getattr(entry, 'options', {}).get('history_days', 367))
+            runtime.statistics.prune(now, entry.options.get('history_days', 367))
         _storage_issue(runtime, failed=False)
     except Exception as error:
         _LOGGER.warning('Cosa Local statistics storage unavailable (%s); control continues', type(error).__name__)
@@ -84,8 +83,8 @@ async def _load(runtime):
 
 def _outdoor(runtime, now):
     """The flow advisor's smoothed outdoor temperature if it is current."""
-    average = getattr(getattr(runtime, 'flow_advisor', None), 'recorded_outdoor', None)
-    at = getattr(average, 'at', None)
+    average = runtime.flow_advisor.recorded_outdoor if runtime.flow_advisor is not None else None
+    at = None if average is None else average.at
     return average.value if at is not None and 0 <= now - at <= 600 else None
 
 
@@ -95,23 +94,22 @@ def _thermostat_agrees(runtime):
     Only ``boot`` is an independent clock: ``nuvia`` may be the time this Home
     Assistant handed out itself.
     """
-    read = getattr(runtime, 'device_clock', None)
-    source, offset = read() if read is not None else (None, None)
+    source, offset = runtime.device_clock()
     return abs(offset) <= CLOCKS_AGREE if source == 'boot' and offset is not None else None
 
 
 def _settles_itself(runtime):
     """A gap that is believable as "Home Assistant was off" and loses no history."""
-    gap = getattr(runtime, 'statistics_gap', None)
+    gap = runtime.statistics_gap
     if gap is None or _thermostat_agrees(runtime) is False:
         return False
-    kept = getattr(runtime.statistics_entry, 'options', {}).get('history_days', 367) * 86400
+    kept = runtime.statistics_entry.options.get('history_days', 367) * 86400
     return gap[0] <= min(SETTLE_MAX_GAP, kept)
 
 
 def _settle(runtime, elapsed):
     """Accept the date after a long time switched off without asking the user."""
-    gap = getattr(runtime, 'statistics_gap', None)
+    gap = runtime.statistics_gap
     if gap is None:
         return
     if _thermostat_agrees(runtime) or (_settles_itself(runtime) and elapsed - gap[1] >= SETTLE_AFTER):
@@ -135,7 +133,7 @@ def _hold(runtime, now, elapsed):
 
 
 def _release(runtime):
-    if getattr(runtime, 'statistics_clock_issue', False):
+    if runtime.statistics_clock_issue:
         from homeassistant.helpers import issue_registry as ir
         ir.async_delete_issue(runtime.statistics_store.hass, DOMAIN,
                               'statistics_clock_' + runtime.statistics_entry.entry_id)
@@ -146,9 +144,9 @@ def _release(runtime):
 def confirm_clock(runtime, offset):
     """Only merge the timeline actually reviewed by the user."""
     now, elapsed = time(), monotonic()
-    shadow = getattr(runtime, 'statistics_shadow', None)
-    if (shadow is None or runtime.closed or getattr(runtime, 'statistics_closing', False)
-            or getattr(runtime, 'clearing', False) or abs(offset - runtime.shadow_offset) > 30
+    shadow = runtime.statistics_shadow
+    if (shadow is None or runtime.closed or runtime.statistics_closing
+            or runtime.clearing or abs(offset - runtime.shadow_offset) > 30
             or abs(now - elapsed - offset) > 30):
         return False
     stats = runtime.statistics
@@ -173,11 +171,11 @@ def _clock_ready(runtime, stats, now, elapsed):
     # Compare elapsed time, not successive wall readings. A bad future
     # timestamp must never trigger retention or advance the watermark.
     offset = now - elapsed
-    reference = getattr(runtime, 'statistics_offset', None)
+    reference = runtime.statistics_offset
     last = stats.through if stats.through is not None else max(stats.hours, default=None)
     if (reference is not None and last is not None
             and (offset - reference > 86400 or reference - offset > 3600
-                 or getattr(runtime, 'statistics_shadow', None) is not None)
+                 or runtime.statistics_shadow is not None)
             and (now - last > 86400 or last - now > 3600)):
         stats.last = stats.cycle_start = None
         _hold(runtime, now, elapsed)
@@ -192,7 +190,7 @@ def _clock_ready(runtime, stats, now, elapsed):
         runtime.statistics_jump = None
         return True
     stats.last = stats.cycle_start = None
-    pending = getattr(runtime, 'statistics_jump', None)
+    pending = runtime.statistics_jump
     if pending is None or abs(offset - pending[0]) > 30:
         runtime.statistics_jump = (offset, elapsed)
         return False
@@ -206,8 +204,8 @@ def _clock_ready(runtime, stats, now, elapsed):
 
 
 def tick(runtime):
-    stats = getattr(runtime, 'statistics', None)
-    if stats is None or runtime.closed or getattr(runtime, 'statistics_closing', False) or getattr(runtime, 'clearing', False):
+    stats = runtime.statistics
+    if stats is None or runtime.closed or runtime.statistics_closing or runtime.clearing:
         return
     try:
         snap = runtime.snapshot()
@@ -216,33 +214,33 @@ def tick(runtime):
             runtime.sensor('temperature'), snap.target, heat == 'on',
             snap.mode, snap.option, snap.open_window_state)
         now = time()
-        options = getattr(getattr(runtime, 'statistics_entry', None), 'options', {})
+        options = runtime.statistics_entry.options
         ready = _clock_ready(runtime, stats, now, monotonic())
-        if ready and getattr(runtime, 'statistics_shadow', None) is not None:
+        if ready and runtime.statistics_shadow is not None:
             _release(runtime)
-        if ready and getattr(runtime, 'statistics_boot', None) is not None:
+        if ready and runtime.statistics_boot is not None:
             stats = runtime.statistics = LocalStatistics(runtime.statistics_boot, now)
             runtime.statistics_boot = None
         if ready and (stats.pruned_hour != int(now // 3600) or stats.retention != options.get('history_days', 367) * 86400):
             stats.prune(now, options.get('history_days', 367))
         enabled = options.get('history_enabled', True)
         outdoor = options.get('history_outdoor', True)
-        if getattr(runtime, 'history_outdoor', True) and not outdoor:
+        if runtime.history_outdoor and not outdoor:
             # Drop any sample spanning the opt-out boundary.
             stats.last = stats.cycle_start = None
-            advisor = getattr(runtime, 'flow_advisor', None)
+            advisor = runtime.flow_advisor
             if advisor is not None:
                 advisor.stop_recording()
         runtime.history_outdoor = outdoor
         if not ready:
-            shadow = getattr(runtime, 'statistics_shadow', None)
+            shadow = runtime.statistics_shadow
             if shadow is not None and abs(now - monotonic() - runtime.shadow_offset) < 30:
                 shadow.observe(now, sample if enabled else None, _outdoor(runtime, now) if outdoor else None)
                 _settle(runtime, monotonic())
             return
         stats.observe(now, sample if enabled else None, _outdoor(runtime, now) if outdoor else None)
         clock = monotonic()
-        if stats.dirty and clock - getattr(runtime, "statistics_saved_at", 0) >= options.get("history_minutes", 15) * 60:
+        if stats.dirty and clock - runtime.statistics_saved_at >= options.get("history_minutes", 15) * 60:
             runtime.statistics_saved_at = clock
             runtime.statistics_pending = True
             stats.dirty = False
@@ -254,7 +252,7 @@ def tick(runtime):
 
 async def clear(runtime):
     async with runtime.statistics_lock:
-        if runtime.closed or getattr(runtime, 'statistics_closing', False):
+        if runtime.closed or runtime.statistics_closing:
             raise RuntimeError('Entry closing')
         runtime.clearing = True
         try:
@@ -272,24 +270,24 @@ async def close(runtime):
     # Flush on the original Store so HA cancels its delayed write before removal.
     runtime.statistics_closing = True
     _release(runtime)
-    if getattr(runtime, 'statistics_failed', False):
+    if runtime.statistics_failed:
         _storage_issue(runtime, failed=False)
-    control = getattr(runtime, 'local_control', None)
+    control = runtime.local_control
     if control is not None:
         await control.close()
-    async with getattr(runtime, 'statistics_lock', asyncio.Lock()):
+    async with runtime.statistics_lock or asyncio.Lock():
         await _flush(runtime)
 
 
 async def _flush(runtime):
-    stats = getattr(runtime, 'statistics', None)
-    if stats is not None and getattr(runtime, 'statistics_boot', None) is None and (stats.dirty or getattr(runtime, 'statistics_pending', False)):
+    stats = runtime.statistics
+    if stats is not None and runtime.statistics_boot is None and (stats.dirty or runtime.statistics_pending):
         try:
             await runtime.statistics_store.async_save(stats.data())
         except Exception as err:
             _LOGGER.warning('Cosa Local statistics could not be saved (%s)', type(err).__name__)
-    advisor = getattr(runtime, 'flow_advisor', None)
-    if advisor is not None and getattr(advisor, 'save_pending', False):
+    advisor = runtime.flow_advisor
+    if advisor is not None and advisor.save_pending:
         async with advisor._lock:
             if advisor.mode_uncertain or not advisor.save_pending:
                 return

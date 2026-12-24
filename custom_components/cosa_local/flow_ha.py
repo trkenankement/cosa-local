@@ -108,6 +108,7 @@ class FlowAdvisor:
         self._config = dict(self.entry.options)
         self._source = self._config.get('outdoor_entity')
         self.mode_uncertain = False
+        self.save_pending = False
         self.outdoor = flow.OutdoorAverage()
         stored = stored if isinstance(stored, dict) else {}
         if isinstance(stored.get('flow_config'), dict):
@@ -119,7 +120,7 @@ class FlowAdvisor:
         self.steady = flow.Steady()
         # Hourly (hour start, coldest smoothed outdoor, highest target) of the
         # last week; stored, so a restart does not forget the cold nights.
-        self.cold = deque(_hours(stored.get('cold')) if getattr(entry, 'options', {}).get('history_outdoor', True) else [])
+        self.cold = deque(_hours(stored.get('cold')) if entry.options.get('history_outdoor', True) else [])
         # The live recommendation can use private samples. Neither its hourly
         # minima nor its exponential average may feed the persistent history.
         self.recorded_cold = self.cold.copy()
@@ -129,7 +130,7 @@ class FlowAdvisor:
         self.has_stored_mode = stored.get('mode') in ('follow', 'fixed')
         if self.has_stored_mode:
             runtime.boiler_mode = stored['mode']
-        self._saved_mode = getattr(runtime, 'boiler_mode', 'follow')
+        self._saved_mode = runtime.boiler_mode
         self.last_report = None      # (time, report) shown stale during a weather gap
         self._lock = asyncio.Lock()
         self._history_dirty = False
@@ -176,7 +177,7 @@ class FlowAdvisor:
             self.recorded_outdoor = flow.OutdoorAverage()
             self.cold.clear()
             self.recorded_cold.clear()
-            stats = getattr(self.runtime, 'statistics', None)
+            stats = self.runtime.statistics
             if stats is not None:
                 stats.last = stats.cycle_start = None
         self._save()
@@ -205,14 +206,14 @@ class FlowAdvisor:
 
     async def _tick(self, now, write=True) -> None:
         runtime = self.runtime
-        if getattr(runtime, 'statistics_closing', False):
+        if runtime.statistics_closing:
             return
         self._check_config()
         learn = self._begin(now)
         runtime.flow_report = None
         if runtime.closed:
             return
-        mode = getattr(runtime, 'boiler_mode', 'follow')
+        mode = runtime.boiler_mode
         if mode != self._saved_mode:
             self._saved_mode = mode
             self._save()
@@ -277,7 +278,7 @@ class FlowAdvisor:
             report.pop('raise_to', None)
             report.update(mode_uncertain=self.mode_uncertain, output_blocked=blocked)
             if 'manual' in report:
-                report.update(boiler_set=getattr(self.runtime, 'boiler_set', None), manual_delta=None)
+                report.update(boiler_set=self.runtime.boiler_set, manual_delta=None)
             self.runtime.flow_report = report
             return
         self.last_report = None
@@ -301,9 +302,9 @@ class FlowAdvisor:
         runtime, options = self.runtime, self.entry.options
         heat = runtime.controller.live.health.get('combiState')
         automatic = bool(options.get('flow_output_entity'))
-        fixed = getattr(runtime, 'boiler_mode', 'follow') == 'fixed'
+        fixed = runtime.boiler_mode == 'fixed'
         out = self._output() if automatic else None
-        applied = None if automatic else getattr(runtime, 'boiler_set', None)
+        applied = None if automatic else runtime.boiler_set
         return _Moment(
             now=now, cfg=flow.settings(options), target=snap.target, outdoor=outdoor, learn=learn,
             room=runtime.sensor('temperature'),
@@ -312,7 +313,7 @@ class FlowAdvisor:
             # Same blockers as the panel, the program editor and local control: an unfinished
             # ventilation rollback is still ventilation even when the mode has already switched back.
             disturbed=bool(snap.open_window_state or snap.mode == 'ventilation'
-                           or getattr(snap, 'rollback', None) or getattr(snap, 'rollback_at', None)),
+                           or snap.rollback or snap.rollback_at),
             automatic=automatic, fixed=fixed, out=out, applied=applied,
             # A value kept on purpose is judged on the time since it was set. In
             # follow mode it moves with the weather, so there is no single value.
@@ -460,7 +461,7 @@ class FlowAdvisor:
         """Require a durable user choice after failed restoration."""
         from .verified_storage import save_checked
         async with self._lock:
-            if self.runtime.closed or getattr(self.runtime, 'statistics_closing', False):
+            if self.runtime.closed or self.runtime.statistics_closing:
                 raise RuntimeError('Entry closing')
             try:
                 await save_checked(self.store, 'flow_storage', {**self.storage_data(), 'mode': option})
@@ -475,7 +476,7 @@ class FlowAdvisor:
             self.has_stored_mode = True
 
     def _save(self):
-        if self.mode_uncertain or getattr(self.runtime, 'statistics_closing', False):
+        if self.mode_uncertain or self.runtime.statistics_closing:
             return
         self.save_pending = True
         self.store.async_delay_save(self.storage_data, 1)
@@ -488,7 +489,7 @@ class FlowAdvisor:
             'source': self._source,
             'trim': self.trim.value, 'bound': self.bound.to_json(),
             'cold': [list(h) for h in self.recorded_cold] if self.entry.options.get('history_outdoor', True) else [],
-            'mode': getattr(self.runtime, 'boiler_mode', 'follow'),
+            'mode': self.runtime.boiler_mode,
             'advice_checked': self._last_advice_sample if self.advice_sign == -1 else None,
             'advice': ([self.advice_sign, self.advice_since]
                        if self.advice_sign and self.advice_since is not None else None)}
@@ -533,7 +534,7 @@ async def attach(hass, entry, runtime):
         # HA can move malformed JSON aside and return None. An existing
         # actuator without a saved mode must not silently start following.
         if stored is None:
-            uncertain = bool(getattr(entry, 'options', {}).get('flow_output_entity'))
+            uncertain = bool(entry.options.get('flow_output_entity'))
         else:
             uncertain = not isinstance(stored, dict) or stored.get('mode') not in ('fixed', 'follow')
     except Exception as err:

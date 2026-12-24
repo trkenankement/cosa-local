@@ -74,6 +74,9 @@ class DemoPeer:
         self._seed()
         await self.controller.reconcile()
 
+    def expire_pairing(self):
+        """Nothing is ever paired here."""
+
     async def close(self):
         if self.sid is not None:
             self.controller.disconnected(self.sid)

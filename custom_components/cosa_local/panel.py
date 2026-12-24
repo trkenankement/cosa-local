@@ -101,12 +101,12 @@ def ws_program(hass, connection, msg):
         return
     view = panel_view(runtime)
     view['version'] = VERSION
-    action = getattr(getattr(runtime, 'local_control', None), 'last_action', None)
+    action = runtime.local_control.last_action if runtime.local_control is not None else None
     if action:
         view['last_action'] = action
     if not runtime.simulation:
         view['health'] = {**runtime.controller.health_summary(), **runtime.diagnostic_details()}
-    if getattr(runtime, 'flow_report', None) is not None:
+    if runtime.flow_report is not None:
         view['flow'] = runtime.flow_report
         registry = er.async_get(hass)
 
@@ -194,12 +194,12 @@ async def ws_resync(hass, connection, msg):
 async def ws_statistics(hass, connection, msg):
     from .statistics_ha import load_again
     runtime = _runtime(hass, msg['entry_id'])
-    if runtime and getattr(runtime, 'statistics_failed', False):
+    if runtime and runtime.statistics_failed:
         await load_again(runtime)
-    stats = getattr(runtime, 'statistics', None) if runtime and not runtime.closed else None
+    stats = runtime.statistics if runtime and not runtime.closed else None
     if stats is None:
         result = {'available': False, 'simulation': bool(runtime and runtime.simulation)}
-        if runtime and getattr(runtime, 'statistics_failed', False):
+        if runtime and runtime.statistics_failed:
             result['reason'] = 'storage'
         connection.send_result(msg['id'], result)
         return
@@ -209,7 +209,7 @@ async def ws_statistics(hass, connection, msg):
         result['recording'] = runtime.statistics_entry.options.get('history_enabled', True)
         result['hours_stored'] = len(stats.hours)
         result['size_bytes'] = await hass.async_add_executor_job(_file_size, runtime.statistics_store.path)
-        if runtime.closed or runtime.statistics is not stats or getattr(runtime, 'clearing', False):
+        if runtime.closed or runtime.statistics is not stats or runtime.clearing:
             connection.send_error(msg['id'], 'history_changed', 'History changed during read')
             return
         if msg['days'] in (1, 'month'):
@@ -241,8 +241,8 @@ def _efficiency(runtime, entry, stats, days, zone, summary, dates):
         return {'available': False, 'reason': 'entry'}
     snap = runtime.snapshot()
     return efficiency.for_boiler(
-        stats.hourly(days, zone, **dates), entry.options, getattr(runtime, 'flow_report', None),
-        getattr(runtime, 'boiler_set', None), snap.profiles['home'] if snap is not None else None, summary.get('cycle'))
+        stats.hourly(days, zone, **dates), entry.options, runtime.flow_report,
+        runtime.boiler_set, snap.profiles['home'] if snap is not None else None, summary.get('cycle'))
 
 
 @websocket_api.require_admin
@@ -253,7 +253,7 @@ def _efficiency(runtime, entry, stats, days, zone, summary, dates):
 async def ws_clear_statistics(hass, connection, msg):
     from .statistics_ha import clear
     runtime = _runtime(hass, msg['entry_id'])
-    if not runtime or runtime.closed or getattr(runtime, 'statistics', None) is None:
+    if not runtime or runtime.closed or runtime.statistics is None:
         connection.send_error(msg['id'], 'not_found', 'Statistics unavailable')
         return
     try:

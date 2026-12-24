@@ -10,6 +10,7 @@ from homeassistant import config_entries  # noqa: E402
 from homeassistant.data_entry_flow import FlowResultType  # noqa: E402
 from homeassistant.exceptions import HomeAssistantError  # noqa: E402
 from homeassistant.helpers import entity_registry as er  # noqa: E402
+from tests.fakes import FakeRuntime  # noqa: E402
 
 DOMAIN = 'cosa_local'
 REVISION = '0' * 64
@@ -253,11 +254,10 @@ async def test_panel_entries_carry_the_entry_title(hass, hass_ws_client, simulat
 
 
 async def test_history_ranges_and_explicit_clear(hass, hass_ws_client, simulation):
-    from types import SimpleNamespace
     from custom_components.cosa_local import statistics_ha
     client = await hass_ws_client(hass)
     key = simulation.entry_id
-    runtime = SimpleNamespace(simulation=False, closed=False, snapshot=lambda: None)
+    runtime = FakeRuntime(simulation=False, closed=False, snapshot=lambda: None)
     await statistics_ha.attach(hass, simulation, runtime)
     runtime.statistics.hours[0] = [0.0] * 23
     entries = hass.data[DOMAIN]['entries']
@@ -283,11 +283,10 @@ async def test_history_ranges_and_explicit_clear(hass, hass_ws_client, simulatio
 async def test_cleared_history_is_not_returned_by_inflight_read(hass, hass_ws_client, simulation, monkeypatch):
     import asyncio
     import threading
-    from types import SimpleNamespace
     from custom_components.cosa_local import panel, statistics_ha
     client = await hass_ws_client(hass)
     key = simulation.entry_id
-    runtime = SimpleNamespace(simulation=False, closed=False, snapshot=lambda: None)
+    runtime = FakeRuntime(simulation=False, closed=False, snapshot=lambda: None)
     await statistics_ha.attach(hass, simulation, runtime)
     entries = hass.data[DOMAIN]['entries']
     original = entries[key]

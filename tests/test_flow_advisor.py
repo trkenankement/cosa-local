@@ -23,6 +23,7 @@ def _stub_homeassistant():
 
 _stub_homeassistant()
 from custom_components.cosa_local import flow_ha  # noqa: E402
+from tests.fakes import FakeRuntime  # noqa: E402
 
 
 class State(SimpleNamespace):
@@ -54,8 +55,8 @@ def advisor(options, boiler=None, trim=6.0):
         states['number.boiler'] = State(state=str(boiler[0]), attributes={
             'unit_of_measurement': '°C', 'min': boiler[1], 'max': boiler[2]})
     hass = Hass(states)
-    snap = SimpleNamespace(operation_mode='heating', open_window_state=False, mode='manual', target=21.0)
-    runtime = SimpleNamespace(closed=False, snapshot=lambda: snap, sensor=lambda k: 20.0,
+    snap = SimpleNamespace(operation_mode='heating', rollback=None, rollback_at=None, open_window_state=False, mode='manual', target=21.0)
+    runtime = FakeRuntime(closed=False, snapshot=lambda: snap, sensor=lambda k: 20.0,
                               controller=SimpleNamespace(live=SimpleNamespace(health={'combiState': 'on'})))
     entry = SimpleNamespace(options=options)
     store = SimpleNamespace(async_delay_save=lambda *a: None)

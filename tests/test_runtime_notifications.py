@@ -10,7 +10,7 @@ class RuntimeNotificationTests(unittest.TestCase):
         self.live = SimpleNamespace(sensors={'temperature': 21.0}, health={'combiState': 'off'})
         controller = SimpleNamespace(live=self.live, snapshot=lambda: None,
                                      diagnostics=lambda: {'connected': True})
-        backend = SimpleNamespace(controller=controller, connection_status=lambda: {})
+        backend = SimpleNamespace(controller=controller, connection_status=lambda: {}, expire_pairing=lambda: None)
         auto = SimpleNamespace(state=SimpleNamespace(extra={}), template={})
         self.runtime = EntryRuntime(backend, 'device', auto=auto)
         self.changes = []
