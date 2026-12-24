@@ -18,6 +18,7 @@ from homeassistant.helpers import entity_registry as er
 from . import efficiency, statistics_ha
 from .const import DOMAIN
 from .program_editor import apply_draft
+from .statistics import PREVIOUS
 from .templates import TemplateError
 from .control_panel import panel_view, control, ACTIONS
 from .protocol_core.runtime import StaleState, UncertainWrite, Unavailable, describe
@@ -226,10 +227,10 @@ async def ws_statistics(hass, connection, msg):
         if runtime.closed or runtime.statistics is not stats or runtime.clearing:
             connection.send_error(msg['id'], 'history_changed', 'History changed during read')
             return
-        if msg['days'] in (1, 'month'):
-            prior = 'yesterday' if msg['days'] == 1 else 'previous'
-            other = stats.summary(prior, msg['tolerance'], hass.config.time_zone)
-            result['comparison'] = {k: other[k] for k in ('heat', 'coverage', 'room', 'target')}
+        if msg['days'] in PREVIOUS:
+            other = stats.summary(PREVIOUS[msg['days']], msg['tolerance'], hass.config.time_zone)
+            result['comparison'] = {**{k: other[k] for k in ('heat', 'coverage', 'room', 'target')},
+                                    'same_part': stats.same_part(msg['days'], hass.config.time_zone)}
     except (ValueError, TypeError, OverflowError):
         connection.send_error(msg['id'], 'invalid_format', 'Invalid statistics range')
         return

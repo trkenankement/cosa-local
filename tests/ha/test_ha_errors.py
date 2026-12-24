@@ -298,6 +298,7 @@ async def test_history_ranges_and_explicit_clear(hass, hass_ws_client, simulatio
 
         month = await request(1, days='month', tolerance=0.5)
         assert month['success'] and month['result']['comparison']['heat'] is None
+        assert month['result']['comparison']['same_part'] is None
         invalid = await request(2, days='custom', tolerance=0.5, start='2026-01-02', end='2026-01-01')
         assert not invalid['success']
         refused = await request(3, 'statistics/clear', confirm=False)
