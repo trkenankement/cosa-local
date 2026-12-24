@@ -9,13 +9,14 @@ import hashlib
 import json
 import logging
 from pathlib import Path
+from time import time
 import probatio as vol
 from homeassistant.components import frontend, panel_custom, websocket_api
 from homeassistant.components.http import StaticPathConfig
-from homeassistant.core import callback
+from homeassistant.core import CoreState, callback
 from homeassistant.helpers import entity_registry as er
 
-from . import efficiency, statistics_ha
+from . import efficiency, flow_ha, statistics_ha
 from .const import DOMAIN
 from .program_editor import apply_draft
 from .statistics import PREVIOUS
@@ -46,6 +47,16 @@ ASSETS_URL = f'/cosa_local_assets/{VERSION}-{_fingerprint(FRONTEND)}'
 
 def _runtime(hass, entry_id):
     return hass.data.get(DOMAIN, {}).get('entries', {}).get(entry_id)
+
+
+def _flow_status(hass, runtime):
+    """Why the panel has a boiler recommendation, or has none (yet)."""
+    if runtime.flow_report is not None:
+        return 'ready'
+    if runtime.simulation or hass.state is not CoreState.running:  # at start the weather may still be loading
+        return 'waiting'
+    known = flow_ha.outdoor_observation(hass, runtime.statistics_entry, time()) is not None
+    return 'waiting' if known else 'no_outdoor'
 
 
 def _write_error(err):
@@ -120,6 +131,7 @@ def ws_program(hass, connection, msg):
         view['last_action'] = action
     if not runtime.simulation:
         view['health'] = {**runtime.controller.health_summary(), **runtime.diagnostic_details()}
+    view['flow_status'] = _flow_status(hass, runtime)
     if runtime.flow_report is not None:
         view['flow'] = runtime.flow_report
         registry = er.async_get(hass)

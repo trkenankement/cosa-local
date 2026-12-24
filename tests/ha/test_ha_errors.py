@@ -414,3 +414,45 @@ async def test_choosing_ventilation_again_while_it_runs_does_nothing(hass, simul
         'climate', 'set_preset_mode', {'entity_id': climate, 'preset_mode': 'ventilation'}, blocking=True)
     await hass.async_block_till_done()
     assert hass.states.get(climate).attributes == before.attributes
+
+
+@pytest.fixture
+def like_a_device(simulation, monkeypatch):
+    """The simulation treated as a real entry that a person approves at each start."""
+    runtime = simulation.runtime_data
+    with monkeypatch.context() as patch:
+        patch.setattr(runtime, 'kind', 'device')
+        patch.setattr(runtime, 'diagnostics', lambda: {})
+        patch.setattr(runtime, 'diagnostic_details', lambda: {})
+        yield runtime
+
+
+async def flow_status(client, number, entry):
+    await client.send_json({'id': number, 'type': 'cosa_local/program/get', 'entry_id': entry.entry_id})
+    view = (await client.receive_json())['result']
+    assert ('flow' in view) is (view['flow_status'] == 'ready')
+    return view['flow_status']
+
+
+async def test_boiler_advice_of_the_simulation_needs_no_weather_entity(hass, hass_ws_client, simulation):
+    client = await hass_ws_client(hass)
+    assert await flow_status(client, 1, simulation) == 'ready'
+    simulation.runtime_data.flow_report = None
+    assert await flow_status(client, 2, simulation) == 'waiting'
+
+
+async def test_the_panel_is_told_why_there_is_no_boiler_advice(
+        hass, hass_ws_client, simulation, like_a_device, monkeypatch):
+    from homeassistant.core import CoreState
+    client = await hass_ws_client(hass)
+    like_a_device.flow_report = None
+    assert await flow_status(client, 1, simulation) == 'no_outdoor'
+    with monkeypatch.context() as starting:
+        starting.setattr(hass, 'state', CoreState.starting)  # the weather may still be loading
+        assert await flow_status(client, 2, simulation) == 'waiting'
+    hass.states.async_set('weather.home', 'cloudy', {'temperature': 4, 'temperature_unit': '°C'})
+    assert await flow_status(client, 3, simulation) == 'waiting'  # used by the next calculation
+    hass.states.async_set('weather.home', 'unavailable')
+    assert await flow_status(client, 4, simulation) == 'no_outdoor'
+    like_a_device.flow_report = {'flow': 50, 'stale': True}  # the last advice, shown during a short gap
+    assert await flow_status(client, 5, simulation) == 'ready'
