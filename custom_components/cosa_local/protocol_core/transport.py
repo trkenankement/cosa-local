@@ -219,6 +219,8 @@ class LocalMQTT:
     REPORT_FIRST_SECONDS = 3.0
     # A device that needs a setting that was left out never reports in full.
     COMPLETE_AFTER_SECONDS = 15.0
+    # Nor does one that hangs up while it waits for settings or on shortened ones.
+    MAX_SHORTENED_STARTS = 3
     MAX_WAITING = 16
     PACKET_RATE = 128
     PACKET_BURST = 256
@@ -266,8 +268,8 @@ class LocalMQTT:
         if auto is not None:
             self.controller.restore_unconfirmed(auto.state.unconfirmed)
         self._settling: asyncio.Task | None=None
-        # Set by the first shortened startup settings until the device reported in full.
-        self._complete_at: float | None=None
+        # Sessions in a row that ended before the device reported what was left out.
+        self._shortened_starts=0
         self._listener: socket.socket | None=None
         self._accept_task: asyncio.Task | None=None
         self._connections: dict[asyncio.Task, socket.socket] = {}
@@ -869,18 +871,21 @@ class LocalMQTT:
             read.cancel()
 
     async def _startup_overdue(self, s: _Session) -> None:
-        if self._complete_at is None:
-            # Counts on over reconnections: the device may hang up on such settings.
-            self._complete_at=monotonic()+self.COMPLETE_AFTER_SECONDS
-        if not s.config_sent and monotonic()<self._complete_at:
-            _LOGGER.info('Cosa Local: device did not report first; startup settings omit those of the unconfirmed write')
-            await self._send_startup(s)
-            s.complete_at=self._complete_at
-            return
-        # A known older state is better than a device that stays unavailable.
+        if s.config_sent:
+            await self._send_complete(s)
+        else:
+            await self._send_shortened(s)
+
+    async def _send_shortened(self, s: _Session) -> None:
+        _LOGGER.info('Cosa Local: device did not report first; startup settings omit those of the unconfirmed write')
+        s.complete_at=monotonic()+self.COMPLETE_AFTER_SECONDS
+        await self._send_startup(s)
+
+    async def _send_complete(self, s: _Session) -> None:
+        """A known older state is better than a device that stays unavailable."""
         _LOGGER.info('Cosa Local: device did not report its full state; sending the complete startup settings')
         s.unknown=frozenset()
-        s.complete_at=self._complete_at=None
+        s.complete_at=None
         if s.config_sent:
             await self._send(s,w.publish_packet(self.identity.control_topic,self._auto.config()))
         else:
@@ -898,15 +903,22 @@ class LocalMQTT:
 
         They repeat the device's last reported settings. After an unconfirmed
         write those can be outdated and would undo a write that the device did
-        apply, so the device's own report is awaited first.
+        apply, so the device's own report is awaited first. Only once: a device
+        may hang up while it waits, and would then never get any settings.
         """
         if s.report_until is not None:
             return
         s.unknown=self.controller.startup_unknown(self._auto.state.endpoint.get('mode'))
-        if s.unknown:
-            s.report_until=monotonic()+self.REPORT_FIRST_SECONDS
-        else:
+        if not s.unknown:
             await self._send_startup(s)
+            return
+        self._shortened_starts+=1
+        if self._shortened_starts==1:
+            s.report_until=monotonic()+self.REPORT_FIRST_SECONDS
+        elif self._shortened_starts<=self.MAX_SHORTENED_STARTS:
+            await self._send_shortened(s)
+        else:
+            await self._send_complete(s)
 
     async def _send_startup(self, s: _Session) -> None:
         s.report_until=None
@@ -1042,8 +1054,10 @@ class LocalMQTT:
             s.unknown-=p.reported_fields(self.identity,action,data)
             if not s.unknown and s.report_until is not None:
                 await self._send_startup(s)
-        if not s.unknown and self.controller.snapshot() is not None:
-            s.complete_at=self._complete_at=None
+        if not s.unknown:
+            self._shortened_starts=0
+            if self.controller.snapshot() is not None:
+                s.complete_at=None
 
     async def close(self) -> None:
         self._closing=True

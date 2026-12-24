@@ -379,7 +379,7 @@ class CompleteSettingsTests(StartupCase):
         self.assertEqual(report(thermostat)['combiSettings']['pidWindowLow'], .2)
 
     async def test_device_that_hangs_up_on_shortened_settings(self):
-        """The time runs on over its sessions, or it would never get the complete ones."""
+        """No session lasts long enough for the time limit, so the sessions count."""
         home = await self.home(temperatures_on_request=True)
         await home.lose_answer('other temperature')
         take = home.device._take_config
@@ -393,6 +393,55 @@ class CompleteSettingsTests(StartupCase):
             await home.crash_and_restart()
             await home.in_sync()
         self.assertIn('sleepTemperature', home.configs()[-1])
+
+    async def test_device_that_does_not_wait_for_settings(self):
+        """It hangs up during the wait for its report, in every session."""
+        for kind in ({'reports_first': False}, {'temperatures_on_request': True}):
+            for write in ('manual', 'other temperature'):
+                with self.subTest(write=write, **kind):
+                    home = await self.home(**kind)
+                    await home.lose_answer(write)
+                    before, login, hang_ups = home.running(), home.device._login, []
+
+                    async def impatient(reader, device=home.device, login=login, hang_ups=hang_ups):
+                        await login(reader)
+                        connection, messages = device._writer, len(device.received)
+
+                        async def watch():
+                            await asyncio.sleep(.15)  # shorter than REPORT_FIRST_SECONDS
+                            if len(device.received) == messages:
+                                hang_ups.append(time.monotonic())
+                                connection.transport.abort()
+                        device._spawn(watch())
+                    with mock.patch.object(home.device, '_login', impatient):
+                        await home.crash_and_restart()
+                        await home.in_sync()
+                    self.assertLessEqual(len(hang_ups), 1)
+                    if write == 'manual':
+                        self.assertEqual(home.running(), before)
+
+    async def test_time_offline_does_not_count(self):
+        """Connection lost before the report: the applied change is still not undone."""
+        home = await self.home(reports_first=False)
+        await home.lose_answer('manual')
+        before = home.running()
+        take, configs = home.device._take_config, []
+
+        async def drop_first(settings):
+            configs.append(settings)
+            if len(configs) == 1:
+                home.device._online.clear()  # runs in the device's own thread
+                home.device._writer.transport.abort()
+                return
+            await take(settings)
+        with mock.patch.object(home.device, '_take_config', drop_first):
+            await home.crash_and_restart()
+            await home.wait(lambda: configs, 'the shortened settings')
+            await asyncio.sleep(1)  # longer than COMPLETE_AFTER_SECONDS
+            await asyncio.to_thread(home.device.reconnect)
+            await home.in_sync()
+        self.assertEqual(home.running(), before)
+        self.assertTrue(all('option' not in settings for settings in configs))
 
     async def test_no_second_config_when_everything_was_reported(self):
         for kind in KINDS_OF_DEVICE.values():

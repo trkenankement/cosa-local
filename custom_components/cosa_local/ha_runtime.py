@@ -165,14 +165,20 @@ class EntryRuntime:
 
     async def _write_state(self):
         """One write at a time, so an older state never replaces a newer one."""
-        async with self._state_lock:
+        await self._state_lock.acquire()
+        try:
             write = asyncio.ensure_future(self.executor(self.device_store.save_state, self.auto.state.to_json()))
-            try:
-                await asyncio.shield(write)
-            except asyncio.CancelledError:
-                # The disk write itself cannot be stopped; the next one waits for it.
-                await asyncio.gather(write, return_exceptions=True)
-                raise
+        except BaseException:
+            self._state_lock.release()
+            raise
+        # A disk write cannot be stopped: the next one waits for it even if this
+        # caller is cancelled.
+        write.add_done_callback(lambda _: self._state_lock.release())
+        try:
+            await asyncio.shield(write)
+        except asyncio.CancelledError:
+            await asyncio.gather(write, return_exceptions=True)
+            raise
 
     async def save_unconfirmed(self, fields):
         """Controller: the settings a command may change, stored with the last reported ones."""
