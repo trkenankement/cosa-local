@@ -124,6 +124,75 @@ def test_a47_copying_an_equal_day_changes_nothing(page):
     expect(status(page)).to_have_text('Bu günler zaten aynı, bir şey değişmedi.')
 
 
+# ---- A11, A12, A13: statistics ---------------------------------------------
+
+@pytest.mark.parametrize(('start', 'end', 'message'), [
+    ('2026-05-10', '2026-05-01', 'Bitiş, başlangıçtan önce olamaz.'),
+    ('2024-01-01', '2026-01-01', 'Bir seferde en fazla 367 gün seçebilirsiniz.'),
+    ('2026-05-01', '2999-01-01', 'Bitiş bugünden sonra olamaz.'),
+    ('', '2026-05-01', 'Başlangıç ve bitiş tarihini seçin.'),
+])
+def test_a11_date_range_names_the_real_problem(page, start, end, message):
+    statistics(page, DAY)
+    open_section(page, 'Özel tarih aralığı')
+    page.evaluate("d=>{d.forEach(([k,v])=>{const e=ui().shadowRoot.getElementById(k);e.value=v;e.dispatchEvent(new Event('input'))})}",
+                  [['stats-start', start], ['stats-end', end]])
+    page.locator('#stats-custom').click()
+    expect(status(page)).to_have_text(message)
+    expect(page.get_by_role('alert')).to_have_text(message)
+    page.evaluate("d=>{d.forEach(([k,v])=>{const e=ui().shadowRoot.getElementById(k);e.value=v;e.dispatchEvent(new Event('input'))})}",
+                  [['stats-start', '2026-05-01'], ['stats-end', '2026-05-10']])
+    page.locator('#stats-custom').click()
+    expect(status(page)).to_have_count(0)
+    page.wait_for_function("sent('statistics').at(-1).start==='2026-05-01'")
+
+
+@pytest.mark.parametrize(('saving', 'expected', 'unexpected'), [
+    (-0.2, 'Kombi ayarınız zaten uygun', '%−0,2'),
+    (0.3, 'Kombi ayarınız zaten uygun', 'kazandırır'),
+    (-3.1, 'gazı yaklaşık %3,1 artırır', 'kazandırır'),
+    (2.1, 'gazın yaklaşık %2,1 kadarını kazandırır', 'zaten uygun'),
+])
+def test_a12_saving_is_only_called_a_saving_when_it_is_one(page, saving, expected, unexpected):
+    estimate = {'available': True, 'hours': 100, 'gains': 2.8, 'gains_source': 'assumed', 'signature': None, 'degree_hours': 633,
+                'outdoor': 5, 'per_kelvin': 7.6, 'flow': {'saving': saving, 'efficiency_now': 87, 'efficiency_recommended': 88}}
+    statistics(page, {**DAY, 'efficiency': estimate})
+    card = page.locator('#stats-efficiency').inner_text()
+    assert expected in card
+    assert unexpected not in card
+
+
+@pytest.mark.parametrize('answer', [
+    {'valid': 300, 'heat': 60, 'ratio': .2, 'coverage': .0005, 'comfort': 0, 'eligible': 300, 'starts': 1},
+    {'valid': 0, 'heat': None, 'ratio': None, 'coverage': 0, 'comfort': None, 'eligible': 0, 'starts': None},
+], ids=['five minutes', 'nothing'])
+def test_a13_no_shares_from_a_few_minutes(page, answer):
+    statistics(page, {**DAY, **answer})
+    shown = text(page)
+    assert 'Veri toplanıyor' in shown
+    assert '%' not in shown
+
+
+def test_a13_a_finished_period_does_not_collect_any_more(page):
+    page.evaluate(f"window.stats={json.dumps({**DAY, 'valid': 300, 'coverage': .003, 'eligible': 300, 'comfort': 0})}")
+    tab(page, 'statistics')
+    page.locator('#stats-yesterday').click()
+    page.wait_for_function('ui().stats.current')
+    assert 'Veri toplanıyor' not in text(page)
+    assert 'Bu dönemde oran hesaplamaya yetecek kayıt yok.' in text(page)
+
+
+def test_a13_little_of_a_long_period_is_given_as_time(page):
+    statistics(page, {**DAY, 'valid': 7200, 'coverage': .002, 'eligible': 7000})
+    assert 'Bu dönemin yalnız 2 sa 0 dk kadarı kayıtlı' in text(page)
+    assert '%0' not in page.locator('.notice').first.inner_text()
+
+
+def test_a38_unreadable_statistics_file_is_named(page):
+    statistics(page, {'available': False, 'reason': 'storage'})
+    assert 'İstatistik dosyası okunamadı' in text(page)
+
+
 # ---- A44: the program was changed in both places ---------------------------
 
 def conflicting(page):
@@ -280,3 +349,18 @@ def test_e10_a_poll_changes_only_what_is_different(page):
     poll(page)
     assert page.evaluate('changes') < 20
     assert page.evaluate("cells.length===672&&cells.every((cell,i)=>cell===ui().shadowRoot.querySelector(`[data-cell=\"${i}\"]`))")
+
+
+# ---- F01: the made-up history of the simulation -----------------------------
+
+def test_f01_history_of_the_simulation_is_marked_as_an_example(page):
+    statistics(page, {**DAY, 'simulation': True})
+    expect(page.locator('#exampleNote')).to_have_text('Örnek kayıtlar: simülasyonun geçmişi uydurmadır, gerçek ölçüm değildir.')
+    open_section(page, 'Geçmişi yönet')
+    expect(page.locator('#stats-csv')).to_be_visible()
+    expect(page.locator('#stats-clear')).to_have_count(0)
+
+
+def test_f01_real_history_has_no_such_note(page):
+    statistics(page, {**DAY, 'simulation': False})
+    expect(page.locator('#exampleNote')).to_have_count(0)

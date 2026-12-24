@@ -5,6 +5,7 @@ const DAY = 86400000;
 const LONGEST_RANGE = 367;
 const TOLERANCE = 0.5; // comfort: how far from the target still counts as warm enough
 const REFRESH = 60000;
+const ENOUGH = 3600; // seconds of records before shares mean anything
 
 export class Statistics {
   #panel;
@@ -54,13 +55,30 @@ export class Statistics {
 
   chooseDates() {
     const { start, end } = this.dates;
-    const span = (Date.parse(end) - Date.parse(start)) / DAY;
-    if (!Number.isFinite(span) || span < 0 || span >= LONGEST_RANGE || end > this.#today()) {
-      window.alert(this.#panel.t.statistics.rangeLimit);
+    const { feedback, t: { statistics } } = this.#panel;
+    const problem = this.#problemOf(start, end);
+    if (problem) {
+      feedback.say('error', statistics.dates[problem], { slot: 'dates' });
+      this.#panel.render();
       return;
     }
+    feedback.dropAt('dates');
     this.range = { start, end };
     this.choose('custom');
+  }
+
+  #problemOf(start, end) {
+    const days = (Date.parse(end) - Date.parse(start)) / DAY;
+    if (!Number.isFinite(days)) return 'missing';
+    if (days < 0) return 'reversed';
+    if (end > this.#today()) return 'future';
+    return days >= LONGEST_RANGE ? 'tooLong' : null;
+  }
+
+  /** The chosen period still goes on, so more records will follow. */
+  isPeriodOpen() {
+    if (this.period === 'custom') return this.range.end >= this.#today();
+    return !['yesterday', 'previous'].includes(this.period);
   }
 
   #today() {
@@ -147,6 +165,8 @@ export class Statistics {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 }
+
+export const isEnough = seconds => !Number.isFinite(seconds) || seconds >= ENOUGH;
 
 /** The hours, days or months of an answer that have records. */
 export function recordedPeriods(answer) {

@@ -2,6 +2,7 @@
 import { foldable, row } from './components.js';
 import { h } from './dom.js';
 
+const HARDLY = 0.5; // percent of the gas: not worth touching the boiler
 const isNumber = value => typeof value === 'number' && Number.isFinite(value);
 
 export function efficiencyCard(panel, estimate) {
@@ -21,11 +22,15 @@ export function efficiencyCard(panel, estimate) {
 }
 
 function saving({ t: { efficiency } }, flow, percent) {
-  if (isNumber(flow.saving)) {
-    const text = efficiency.saving(percent(flow.saving), percent(flow.efficiency_now), percent(flow.efficiency_recommended));
-    return [h('div.statVal', null, percent(flow.saving)), h('p', null, text)];
+  const [now, then] = [percent(flow.efficiency_now), percent(flow.efficiency_recommended)];
+  if (!isNumber(flow.saving)) return isNumber(flow.efficiency_recommended) && row('info', efficiency.recommended, then);
+  if (Math.abs(flow.saving) < HARDLY) {
+    return [h('div.verdict', null, efficiency.alreadyGood), h('p', null, efficiency.alreadyGoodNote(now, then))];
   }
-  return isNumber(flow.efficiency_recommended) && row('info', efficiency.recommended, percent(flow.efficiency_recommended));
+  if (flow.saving < 0) {
+    return [h('div.verdict', null, efficiency.moreGas), h('p', null, efficiency.moreGasNote(percent(-flow.saving), now, then))];
+  }
+  return [h('div.statVal', null, percent(flow.saving)), h('p', null, efficiency.saving(percent(flow.saving), now, then))];
 }
 
 function method(panel, estimate) {

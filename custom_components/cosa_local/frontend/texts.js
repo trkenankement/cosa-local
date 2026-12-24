@@ -368,9 +368,18 @@ const TABLE = {
     start: ['Başlangıç', 'Start'],
     end: ['Bitiş', 'End'],
     show: ['Göster', 'Show'],
-    rangeLimit: ['Geçmişten en fazla 367 gün seçin.', 'Select up to 367 days through today.'],
+    dates: {
+      missing: ['Başlangıç ve bitiş tarihini seçin.', 'Choose a start and an end date.'],
+      reversed: ['Bitiş, başlangıçtan önce olamaz.', 'The end cannot be before the start.'],
+      future: ['Bitiş bugünden sonra olamaz.', 'The end cannot be after today.'],
+      tooLong: ['Bir seferde en fazla 367 gün seçebilirsiniz.', 'You can choose up to 367 days at once.'],
+    },
     updating: ['Güncelleniyor…', 'Updating…'],
     simulation: ['Simülasyon geçmişi gerçek istatistik değildir.', 'Simulation is not real statistics.'],
+    example: [
+      'Örnek kayıtlar: simülasyonun geçmişi uydurmadır, gerçek ölçüm değildir.',
+      'Example records: the history of the simulation is made up, not measured.',
+    ],
     reading: ['Yerel kayıtlar okunuyor…', 'Reading local records…'],
     unavailable: ['Yerel istatistik verisi henüz alınamadı.', 'Local statistics unavailable.'],
     storageFailed: [
@@ -394,6 +403,10 @@ const TABLE = {
     partlyRecorded: [
       share => `Bu dönemin ${share} kadarı kayıtlı; eksik süreler hesaba katılmadı.`,
       share => `${share} of this period is recorded; missing time is not counted.`,
+    ],
+    hardlyRecorded: [
+      time => `Bu dönemin yalnız ${time} kadarı kayıtlı; eksik süreler hesaba katılmadı.`,
+      time => `Only ${time} of this period is recorded; missing time is not counted.`,
     ],
     recordingOff: ['İstatistik kaydı kapalı.', 'Recording is disabled.'],
     comparison: [
@@ -448,6 +461,16 @@ const TABLE = {
     saving: [
       (saving, now, then) => `Petek suyunu öneriye göre ayarlamak, kombideki şimdiki değere göre gazın yaklaşık ${saving} kadarını kazandırır (yoğuşma verimi ${now} → ${then}).`,
       (saving, now, then) => `Following the recommended flow would save about ${saving} gas against the current boiler setting (condensing efficiency ${now} → ${then}).`,
+    ],
+    alreadyGood: ['Kombi ayarınız zaten uygun', 'Your boiler setting is already right'],
+    alreadyGoodNote: [
+      (now, then) => `Öneriye geçmek gaz kullanımını belirgin değiştirmez (yoğuşma verimi ${now}, öneriyle ${then}).`,
+      (now, then) => `Following the recommendation would hardly change the gas use (condensing efficiency ${now}, recommended ${then}).`,
+    ],
+    moreGas: ['Öneri daha çok gaz kullanır', 'The recommendation uses more gas'],
+    moreGasNote: [
+      (extra, now, then) => `Petek suyunu öneriye çıkarmak gazı yaklaşık ${extra} artırır (yoğuşma verimi ${now} → ${then}). Oda istediğiniz sıcaklığa ulaşıyorsa değiştirmeniz gerekmez.`,
+      (extra, now, then) => `Raising the flow to the recommendation would use about ${extra} more gas (condensing efficiency ${now} → ${then}). If the room reaches the temperature you want, there is no need to change it.`,
     ],
     recommended: ['Öneriyle kombi verimi', 'Boiler efficiency on the recommendation'],
     cooler: ['Odayı 1 °C düşürmek', 'Room 1 °C cooler'],

@@ -952,6 +952,11 @@ button.primary,
   font-size: 12px;
   color: var(--cl-muted);
 }
+.verdict {
+  margin: 5px 0;
+  font-size: 18px;
+  font-weight: 650;
+}
 .statVal {
   font-size: 22px;
   font-weight: 650;
