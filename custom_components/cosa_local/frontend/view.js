@@ -1,4 +1,5 @@
 /* Checks the backend's answer about one device, so that nothing incomplete is shown as a current setting. */
+import { InvalidAnswer } from './failures.js';
 import { PROFILES } from './program-model.js';
 
 const DURATIONS = [15, 30, 45, 60, 75, 90];
@@ -7,8 +8,8 @@ const DURATIONS = [15, 30, 45, 60, 75, 90];
 export function checkedView(answer) {
   if (!answer || typeof answer !== 'object') return null;
   if (answer.available !== true) return withoutDevice(answer);
-  if (!hasProgram(answer)) throw new Error('invalid program');
-  if (answer.control !== undefined && !isControl(answer.control)) throw new Error('invalid control state');
+  if (!hasProgram(answer)) throw new InvalidAnswer('invalid program');
+  if (answer.control !== undefined && !isControl(answer.control)) throw new InvalidAnswer('invalid control state');
   return answer;
 }
 

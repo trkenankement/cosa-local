@@ -1,5 +1,6 @@
 /* A write without confirmation locks the settings until the thermostat has told its state. This asks it to. */
 import { h } from './dom.js';
+import { reportFailure } from './failures.js';
 
 export class Resync {
   static TIMING = { limit: 60000, pause: 1500 };
@@ -7,6 +8,7 @@ export class Resync {
   #panel;
   #run = null;
   #failed = false;
+  #cannotAsk = false; // an entry of the old setup method: it cannot log in again by itself
 
   constructor(panel) {
     this.#panel = panel;
@@ -19,6 +21,7 @@ export class Resync {
   forget() {
     this.#run = null;
     this.#failed = false;
+    this.#cannotAsk = false;
   }
 
   async start() {
@@ -29,6 +32,7 @@ export class Resync {
     const isActive = () => this.#run === run && panel.isCurrent(visit);
     this.#run = run;
     this.#failed = false;
+    this.#cannotAsk = false;
     panel.render();
     const asked = await this.#ask();
     while (isActive()) {
@@ -49,13 +53,16 @@ export class Resync {
     if (this.#failed) panel.shadowRoot.getElementById('pendingNotice')?.scrollIntoView({ block: 'nearest' });
   }
 
-  // False: this backend cannot ask the thermostat, reading again is all there is.
+  // False: nobody can ask the thermostat now, reading again is all there is.
   async #ask() {
     try {
       await this.#panel.read({ type: 'cosa_local/resync', entry_id: this.#panel.entry });
       return true;
     } catch (error) {
-      return error?.code === 'not_needed';
+      if (error?.code === 'not_needed') return true;
+      reportFailure('asking the thermostat', error);
+      this.#cannotAsk = error?.code === 'cosa_unavailable';
+      return false;
     }
   }
 
@@ -77,7 +84,7 @@ export class Resync {
     const offline = !this.isRunning && view?.status?.connected !== true;
     const text = this.isRunning ? pending.reconnecting
       : offline ? pending.offline
-        : this.#failed ? pending.noAnswer : pending.body;
+        : this.#failed ? this.#failure() : pending.body;
     return h('div.notice.deviceBanner.pendingNotice', { id: 'pendingNotice' },
       h('div.bannerText', null,
         h('div.bannerTitle', null, pending.title),
@@ -85,9 +92,14 @@ export class Resync {
       withButton && !offline && this.button('resync'));
   }
 
+  #failure() {
+    const { cannotAsk, noAnswer } = this.#panel.t.pending;
+    return this.#cannotAsk ? cannotAsk : noAnswer;
+  }
+
   /** Read out by a screen reader: [politely, at once]. */
   spoken() {
-    const { reconnecting, noAnswer } = this.#panel.t.pending;
-    return [this.isRunning ? reconnecting : '', this.#failed && this.#panel.isPending() ? noAnswer : ''];
+    const { reconnecting } = this.#panel.t.pending;
+    return [this.isRunning ? reconnecting : '', this.#failed && this.#panel.isPending() ? this.#failure() : ''];
   }
 }

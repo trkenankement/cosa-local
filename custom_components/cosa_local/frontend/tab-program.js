@@ -59,7 +59,7 @@ function programCard(panel, { writable, editable, rangePart }) {
 
 /** Why the program is read-only: the specific cause when the server names one. */
 function lockText({ view, t }) {
-  return t.program.lock[view.lock_reason] ?? t.program.lock[view.reason] ?? t.shell.unavailable;
+  return t.program.lock[view.lock_reason] ?? t.program.lock[view.reason] ?? t.shell.failure.unavailable;
 }
 
 /** The colours of the grid mean nothing without their temperatures, so they sit right above it. */

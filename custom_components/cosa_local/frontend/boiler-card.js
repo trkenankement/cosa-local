@@ -2,6 +2,7 @@
    writes to the boiler; it only records value and preference in entities of Home Assistant. */
 import { foldable, row } from './components.js';
 import { h } from './dom.js';
+import { reportFailure } from './failures.js';
 
 const LIMITS = { low: 30, high: 80 };
 
@@ -144,7 +145,8 @@ async function save(panel, domain, service, data, failure, show) {
   let saved = true;
   try {
     await panel.hass.callService(domain, service, data);
-  } catch {
+  } catch (error) {
+    reportFailure('saving a boiler setting', error);
     saved = false;
   }
   if (!panel.isCurrent(visit) || panel.entry !== entry) return;

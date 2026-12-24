@@ -3,6 +3,7 @@
 import { Commands } from './commands.js';
 import { Cache, FocusKeeper, patch } from './dom.js';
 import { knownEntries } from './entries.js';
+import { ReadTimeout, reportFailure } from './failures.js';
 import { Feedback } from './feedback.js';
 import { Formatter } from './format.js';
 import { closedBandEditor } from './heating-band.js';
@@ -42,7 +43,7 @@ class CosaLocalPanel extends HTMLElement {
   entry = null;
   view = null; // last answer about the device
   tab = TABS[0];
-  message = null; // about reading: 'empty' or 'unavailable'
+  message = null; // about reading: 'empty' or a reason of failures.js
   open = {}; // folded parts
   editedProfile = null;
   dialStep = 0.1;
@@ -205,10 +206,10 @@ class CosaLocalPanel extends HTMLElement {
       this.#selectEntry(place?.entry);
       if (this.entry) await this.#readView(visit);
       else this.message = 'empty';
-    } catch {
+    } catch (error) {
       if (this.isCurrent(visit)) {
         this.view = null;
-        this.message = 'unavailable';
+        this.message = reportFailure('opening the panel', error);
       }
     }
     this.#endWork(visit);
@@ -252,7 +253,8 @@ class CosaLocalPanel extends HTMLElement {
     let entries;
     try {
       entries = knownEntries(await this.read({ type: 'cosa_local/entries' }));
-    } catch {
+    } catch (error) {
+      reportFailure('looking for the device', error);
       return; // the next poll looks again
     }
     const loaded = entries.some(item => item.entry_id === wanted.entry);
@@ -280,7 +282,7 @@ class CosaLocalPanel extends HTMLElement {
   async read(message) {
     let timer;
     const timeout = new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new Error('Read timed out')), READ_TIMEOUT);
+      timer = setTimeout(() => reject(new ReadTimeout()), READ_TIMEOUT);
     });
     try {
       return await Promise.race([this.#hass.callWS(message), timeout]);
@@ -297,7 +299,7 @@ class CosaLocalPanel extends HTMLElement {
       this.view = view;
       this.draft.follow(view);
       this.#readAt = new Date();
-      if (this.message === 'unavailable') this.message = null;
+      if (this.message !== 'empty') this.message = null;
     } else if (this.resync.isRunning && this.view?.available) {
       // While the thermostat reconnects on request, the last cards stay (locked) and the notice explains it.
       this.view = { ...this.view, status: { ...this.view.status, ...view?.status, pending_write: true } };
@@ -309,7 +311,7 @@ class CosaLocalPanel extends HTMLElement {
 
   /** After a command. If this read fails, the last known cards stay and the next poll tries again. */
   async readAgain(visit) {
-    try { await this.#readView(visit); } catch { /* see above */ }
+    try { await this.#readView(visit); } catch (error) { reportFailure('reading the device', error); }
   }
 
   /** The refresh button. */
@@ -326,8 +328,9 @@ class CosaLocalPanel extends HTMLElement {
     try {
       await this.#readView(visit);
       if (this.isCurrent(visit)) this.feedback.settle();
-    } catch {
-      if (this.isCurrent(visit)) this.message = 'unavailable';
+    } catch (error) {
+      const reason = reportFailure('reading the device', error);
+      if (this.isCurrent(visit)) this.message = reason;
     }
     this.#endWork(visit);
   }
@@ -348,8 +351,9 @@ class CosaLocalPanel extends HTMLElement {
     try {
       await this.#readView(visit);
       this.#missedPolls = 0;
-    } catch {
-      if (this.isCurrent(visit)) this.#missPoll();
+    } catch (error) {
+      const reason = reportFailure('reading the device', error);
+      if (this.isCurrent(visit)) this.#missPoll(reason);
     }
     if (this.#polling === request) this.#polling = null;
     if (this.isCurrent(visit) && !this.busy) {
@@ -361,11 +365,11 @@ class CosaLocalPanel extends HTMLElement {
   }
 
   /** One missed poll (a slow or restarting Home Assistant) keeps the last screen; only repeated ones clear it. */
-  #missPoll() {
+  #missPoll(reason) {
     this.#missedPolls++;
     if (this.#missedPolls < MISSED_POLLS && this.view) return;
     this.view = null;
-    this.message = 'unavailable';
+    this.message = reason;
   }
 
   #pollSoon() {

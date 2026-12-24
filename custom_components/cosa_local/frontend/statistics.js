@@ -1,4 +1,6 @@
 /* Reading the locally stored statistics: the chosen period, the last answer and the CSV file. */
+import { reportFailure } from './failures.js';
+
 const DAY = 86400000;
 const LONGEST_RANGE = 367;
 const TOLERANCE = 0.5; // comfort: how far from the target still counts as warm enough
@@ -94,8 +96,8 @@ export class Statistics {
         type: 'cosa_local/statistics', entry_id: panel.entry, days: this.period, tolerance: this.tolerance,
         ...(this.period === 'custom' ? this.range : {}),
       });
-    } catch {
-      answer = { available: false };
+    } catch (error) {
+      answer = { available: false, failure: reportFailure('reading the statistics', error) };
     }
     if (this.#request !== request) return;
     this.#request = null;
@@ -120,7 +122,8 @@ export class Statistics {
         this.#readAt = 0;
         await this.read();
       }
-    } catch {
+    } catch (error) {
+      reportFailure('clearing the statistics', error);
       if (panel.isCurrent(visit)) window.alert(statistics.clearFailed);
     }
     if (panel.isCurrent(visit)) {

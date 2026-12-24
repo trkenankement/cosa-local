@@ -35,11 +35,11 @@ function readings({ t, format, view }) {
     tile(t.general.humidity, humidity === null ? '—' : format.turkish ? `%${humidity}` : `${humidity}%`));
 }
 
-function noControls({ t, view, busy }) {
+function noControls({ t, view, busy, message }) {
   const { general } = t;
   const reason = view?.status?.connected === true ? general.noControlData
     : view ? general.unreachable
-      : busy ? general.checking : t.shell.unavailable;
+      : busy ? general.checking : t.shell.failure[message] ?? t.shell.failure.unavailable;
   return h('section.surface.controlEmpty', null, h('h2', null, general.controls), h('p', null, reason));
 }
 

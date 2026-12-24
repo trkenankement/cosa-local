@@ -41,7 +41,7 @@ function dateRange(panel) {
     h('button', { id: 'stats-custom', onclick: () => stats.chooseDates() }, statistics.show)));
 }
 
-function noResults({ t: { statistics, common }, stats }, answer) {
+function noResults({ t: { statistics, common, shell }, stats }, answer) {
   if (answer?.simulation) return h('p.notice', null, statistics.simulation);
   if (!answer) {
     return [
@@ -50,8 +50,11 @@ function noResults({ t: { statistics, common }, stats }, answer) {
       h('p.notice', null, statistics.reading),
     ];
   }
+  const { failure = 'unavailable', reason } = answer;
+  const text = reason === 'storage' ? statistics.storageFailed
+    : failure === 'unavailable' ? statistics.unavailable : shell.failure[failure];
   return [
-    h('p.notice', { role: 'alert' }, statistics.unavailable),
+    h('p.notice', { role: 'alert' }, text),
     h('button', { id: 'stats-retry', onclick: () => stats.retry() }, common.retry),
   ];
 }

@@ -1,4 +1,5 @@
 /* Commands to the thermostat. One at a time, each sent once: a write is never repeated by itself. */
+import { reasonOf, reportFailure } from './failures.js';
 
 /** Where the result of an operation appears, see feedback.js. */
 const SLOTS = {
@@ -6,7 +7,6 @@ const SLOTS = {
   temperature: 'legend', window_detection: 'device', window_duration: 'device', pid_window: 'device',
 };
 const SHOWS_SENDING_ITSELF = ['manual_target', 'temperature'];
-const CONNECTION_LOST = 3; // error number of Home Assistant's own connection
 
 export class Commands {
   #panel;
@@ -53,6 +53,7 @@ export class Commands {
       result = await panel.hass.callWS({ ...message, entry_id: panel.entry });
     } catch (reason) {
       error = reason ?? {};
+      reportFailure(`the command ${message.operation ?? 'program'}`, error);
     }
     if (panel.isCurrent(visit)) await panel.readAgain(visit);
     if (!panel.isCurrent(visit)) return false;
@@ -80,10 +81,19 @@ export class Commands {
   }
 }
 
+const isNear = (a, b) => Math.abs(a - b) < 0.05;
+
 // Only the two codes named by the backend say something about the write.
 function failureCode(error) {
   if (['stale', 'unconfirmed'].includes(error?.code)) return error.code;
-  return error?.error?.code === CONNECTION_LOST ? 'lost' : 'failed';
+  return { lost: 'lost', notLoaded: 'not_loaded' }[reasonOf(error)] ?? 'failed';
+}
+
+/** A new target can take two commands: the temperature of Custom, then the switch to it. Returns a function that tells
+    the temperature when only the first one arrived. */
+function halfState(before, value) {
+  if (before.control.target_profile || isNear(before.profiles.custom, value)) return undefined;
+  return view => (isNear(view.profiles.custom, value) && !(view.mode === 'manual' && view.control.option === 'custom') ? value : null);
 }
 
 /** A function that tells later whether the device has the requested state after all. */
@@ -91,14 +101,14 @@ function wantedState(before, operation, parameters) {
   const near = (a, b) => Math.abs(a - b) < 0.05;
   const permanent = before.control.target_profile;
   return {
-    manual_target: view => near(permanent ? view.profiles[permanent] : view.control.target, parameters.value),
+    manual_target: view => isNear(permanent ? view.profiles[permanent] : view.control.target, parameters.value),
     manual: view => view.mode === 'manual' && view.control.option === parameters.profile,
     schedule: view => view.mode === 'schedule',
     ventilation_on: view => view.control.ventilation,
     ventilation_off: view => !view.control.ventilation,
-    temperature: view => near(view.profiles[parameters.profile], parameters.value),
+    temperature: view => isNear(view.profiles[parameters.profile], parameters.value),
     window_detection: view => view.control.detection === parameters.enabled,
     window_duration: view => view.control.duration === parameters.minutes,
-    pid_window: view => near(view.pid?.pidWindowLow, parameters.low) && near(view.pid?.pidWindowHigh, parameters.high),
+    pid_window: view => isNear(view.pid?.pidWindowLow, parameters.low) && isNear(view.pid?.pidWindowHigh, parameters.high),
   }[operation];
 }

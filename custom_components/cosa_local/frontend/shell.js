@@ -31,8 +31,8 @@ function pageContent(panel) {
     deviceList(panel),
     tabList(panel),
     h('div.status', {
-      id: 'panelMessage', class: message === 'unavailable' ? 'error' : '', 'aria-hidden': 'true',
-    }, t.shell[message]),
+      id: 'panelMessage', class: isFailure(message) ? 'error' : '', 'aria-hidden': 'true',
+    }, messageText(t, message)),
     resync.notice(!feedback.offersResync()),
     feedback.aboveTab(),
     h('div.tabPanel', { key: 'tab-' + panel.tab, id: 'tabpanel', role: 'tabpanel', 'aria-labelledby': 'tab-' + panel.tab }, tab),
@@ -112,9 +112,12 @@ function tabList(panel) {
 function readMessage(panel) {
   const { view, busy, tab, message } = panel;
   const explained = panel.isPending() || (['general', 'device'].includes(tab) && !(view?.available && view.control));
-  if (message === 'unavailable' && explained) return null;
+  if (isFailure(message) && explained) return null;
   return message ?? (!view && busy && !explained ? 'loading' : null);
 }
+
+const isFailure = message => message !== null && !['empty', 'loading'].includes(message);
+const messageText = ({ shell }, message) => shell.failure[message] ?? shell[message] ?? '';
 
 function footer({ view, t: { shell } }) {
   const version = view?.version ? ` · v${view.version}` : '';
@@ -123,9 +126,11 @@ function footer({ view, t: { shell } }) {
 
 /** Two regions for screen readers that stay in place, otherwise they are not read out: news, and failures at once. */
 function spokenMessages(panel) {
-  const message = panel.admin ? readMessage(panel) : null;
-  const text = panel.t.shell[message] ?? '';
-  const parts = [panel.feedback.spoken(), message === 'unavailable' ? ['', text] : [text, ''], panel.resync.spoken()];
+  // Also what a card already explains on screen, except while an unconfirmed setting explains everything.
+  const isNews = panel.admin && isFailure(panel.message) && !panel.isPending();
+  const message = isNews ? panel.message : panel.admin ? readMessage(panel) : null;
+  const text = messageText(panel.t, message);
+  const parts = [panel.feedback.spoken(), isFailure(message) ? ['', text] : [text, ''], panel.resync.spoken()];
   const join = index => parts.map(part => part[index]).filter(Boolean).join(' ');
   return [
     h('div.sr-only', { key: 'polite', role: 'status', 'aria-live': 'polite' }, panel.announcement || join(0)),

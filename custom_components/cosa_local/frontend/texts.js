@@ -73,7 +73,26 @@ const TABLE = {
       'Bu panel yalnızca HA yöneticileri için kullanılabilir.',
       'This panel is available to HA administrators only.',
     ],
-    unavailable: ['Güncel cihaz durumu alınamadı.', 'Fresh device state is unavailable.'],
+    // Why nothing could be read, see failures.js.
+    failure: {
+      unavailable: ['Güncel cihaz durumu alınamadı.', 'Fresh device state is unavailable.'],
+      lost: [
+        'Home Assistant bağlantısı koptu. Bağlantı gelince sayfa kendiliğinden yenilenir.',
+        'The connection to Home Assistant was lost. The page updates by itself once it is back.',
+      ],
+      timeout: [
+        'Home Assistant zamanında yanıt vermedi. Yeniden deneniyor.',
+        'Home Assistant did not answer in time. Trying again.',
+      ],
+      notLoaded: [
+        'Bu cihaz şu anda Home Assistant’ta yüklü değil. Home Assistant yeni başladıysa biraz bekleyin; sürerse Ayarlar → Cihazlar ve hizmetler → Cosa Local bölümüne bakın.',
+        'This device is not loaded in Home Assistant right now. If Home Assistant has just started, wait a moment; otherwise see Settings → Devices & services → Cosa Local.',
+      ],
+      invalid: [
+        'Beklenmeyen bir yanıt geldi. Sayfayı yenileyin; sürerse Home Assistant’ı yeniden başlatın.',
+        'An unexpected answer arrived. Reload the page; if this continues, restart Home Assistant.',
+      ],
+    },
     discardDraft: ['Kaydedilmemiş taslak silinsin mi?', 'Discard unsaved draft?'],
     pill: {
       local: ['Yerel', 'Local'],
@@ -118,6 +137,14 @@ const TABLE = {
       what => `${what} uygulanmadı. Ekranda termostatın şimdiki durumu var; isterseniz tekrar deneyin.`,
       what => `${what} was not applied. You see the current state of the thermostat; try again if you wish.`,
     ],
+    not_loaded: [
+      what => `${what} gönderilmedi: cihaz şu anda Home Assistant’ta yüklü değil. Biraz bekleyip tekrar deneyin.`,
+      what => `${what} was not sent: the device is not loaded in Home Assistant right now. Wait a moment and try again.`,
+    ],
+    half_applied: [
+      (_, value) => `Özel profilinin sıcaklığı ${value} oldu ama termostat bu profile geçmedi; hâlâ önceki hedefle çalışıyor. Geçmek için “Özel” düğmesine basın.`,
+      (_, value) => `The temperature of the Custom preset is now ${value}, but the thermostat did not switch to it and still uses the previous target. Press “Custom” to switch.`,
+    ],
     lost: [
       what => `Home Assistant bağlantısı koptu. ${what} uygulandı mı belli değil; bağlantı gelince ekrandan kontrol edin.`,
       what => `The connection to Home Assistant was lost. ${what} may or may not have been applied; check the screen once the connection is back.`,
@@ -150,6 +177,10 @@ const TABLE = {
     noAnswer: [
       'Termostat yanıt vermedi. Kontrol ünitesinin elektriğini ve Wi-Fi bağlantısını kontrol edin; yeniden bağlanınca ayarlar kendiliğinden açılır.',
       'The thermostat did not answer. Check the power and Wi-Fi of the control unit; the settings unlock by themselves once it is connected again.',
+    ],
+    cannotAsk: [
+      'Bu kayıt eski kurulum yöntemiyle eklenmiş; bağlantısını buradan yenileyemez. Ayarlar → Cihazlar ve hizmetler → Cosa Local → Yapılandır bölümünde “Onaylı başlangıç”ı onaylayın, sonra kontrol ünitesinin elektriğini kapatıp açın.',
+      'This entry was added with the old setup method and cannot renew its connection from here. Approve the start under Settings → Devices & services → Cosa Local → Configure, then switch the control unit off and on.',
     ],
   },
 
@@ -330,6 +361,19 @@ const TABLE = {
     simulation: ['Simülasyon geçmişi gerçek istatistik değildir.', 'Simulation is not real statistics.'],
     reading: ['Yerel kayıtlar okunuyor…', 'Reading local records…'],
     unavailable: ['Yerel istatistik verisi henüz alınamadı.', 'Local statistics unavailable.'],
+    storageFailed: [
+      'İstatistik dosyası okunamadı. Ayrıntı için Ayarlar → Onarımlar bölümüne bakın.',
+      'The statistics file could not be read. See Settings → Repairs for details.',
+    ],
+    collecting: ['Veri toplanıyor', 'Collecting data'],
+    collectingNote: [
+      'Oranlar yaklaşık bir saatlik kayıttan sonra gösterilir.',
+      'Shares are shown after about one hour of records.',
+    ],
+    tooFewRecords: [
+      'Bu dönemde oran hesaplamaya yetecek kayıt yok.',
+      'This period has too few records for shares.',
+    ],
     demand: ['Isıtma talebi süresi', 'Heating demand duration'],
     demandShare: [
       (share, starts) => `Sürenin ${share} kadarı · ${starts} kez ısı talebi başladı`,

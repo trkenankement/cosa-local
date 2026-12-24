@@ -29,12 +29,12 @@ export function deviceTab(panel) {
 // ---- why settings are locked; null when they are writable
 
 function lockBanner(panel) {
-  const { view, busy, t: { device: { banner }, shell, common } } = panel;
+  const { view, busy, message, t: { device: { banner }, shell, common } } = panel;
   const { capabilities, ventilation } = view?.control ?? {};
   if (!view && busy) return bannerBox(banner.reading);
   if (!view?.available) {
     const retry = h('button.pillAction', { id: 'device-retry', disabled: busy, onclick: () => void panel.reload() }, common.tryAgain);
-    return bannerBox(view ? banner.unreachable : shell.unavailable, banner.unreachableBody, retry);
+    return bannerBox(view ? banner.unreachable : shell.failure[message] ?? shell.failure.unavailable, banner.unreachableBody, retry);
   }
   // The notice above all tabs explains an unconfirmed setting.
   if (panel.isPending() || !view.control || capabilities?.normal === true) return null;

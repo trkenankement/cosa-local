@@ -1,5 +1,7 @@
 /* The − and + buttons of temperatures. The shown value changes at once; ONE write goes out 0.8 s after the last
    press. The revision is taken at the first press, so a change on the device in between makes the write stale. */
+import { reportFailure } from './failures.js';
+
 const DELAY = 800;
 const RETRY_WHILE_BUSY = 300;
 
@@ -111,7 +113,7 @@ export class TemperatureInput {
     const { operation, parameters } = input.setting;
     this.#panel.hass.callWS({
       type: 'cosa_local/control', entry_id: input.entry, revision: input.revision, operation, ...parameters, value: input.value,
-    }).catch(() => { /* see above */ });
+    }).catch(error => reportFailure('the last temperature change', error));
   }
 
   forget() {
