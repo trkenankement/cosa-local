@@ -3,6 +3,9 @@ from homeassistant.components.binary_sensor import BinarySensorEntity, BinarySen
 from homeassistant.const import EntityCategory
 from .entity import CosaEntity
 
+PARALLEL_UPDATES = 0  # nothing is polled
+
+
 async def async_setup_entry(hass, entry, async_add_entities):
     async_add_entities([CosaBinary(entry, *x) for x in (
         ('child_lock','Child lock',None,False),

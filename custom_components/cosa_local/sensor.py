@@ -4,6 +4,9 @@ from homeassistant.const import UnitOfTemperature, PERCENTAGE, SIGNAL_STRENGTH_D
 from .entity import CosaEntity
 from .protocol_core import protocol as p
 
+PARALLEL_UPDATES = 0  # nothing is polled
+
+
 async def async_setup_entry(hass, entry, async_add_entities):
     async_add_entities([CosaSensor(entry, *x) for x in (
         ('temperature','Room temperature', SensorDeviceClass.TEMPERATURE, UnitOfTemperature.CELSIUS, SensorStateClass.MEASUREMENT),

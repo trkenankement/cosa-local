@@ -6,6 +6,9 @@ from homeassistant.core import callback
 from .entity import CosaEntity
 from .protocol_core import protocol as p
 
+PARALLEL_UPDATES = 0  # the controller sends one command at a time
+
+
 async def async_setup_entry(hass, entry, async_add_entities):
     async_add_entities([ProfileNumber(entry, profile) for profile in p.PROFILES] + [BoilerSetNumber(entry)])
 

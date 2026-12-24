@@ -1,6 +1,9 @@
 from homeassistant.components.switch import SwitchEntity
 from .entity import CosaEntity
 
+PARALLEL_UPDATES = 0  # the controller sends one command at a time
+
+
 async def async_setup_entry(hass, entry, async_add_entities):
     async_add_entities([WindowDetection(entry)])
 
