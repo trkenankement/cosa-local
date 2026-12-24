@@ -21,9 +21,11 @@ class CosaEntity(Entity):
         versions = getattr(self.runtime, 'device_versions', None)
         firmware, _thermostat, hardware = versions() if versions is not None else (None, None, None)
         self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry.entry_id)},
-            name='Cosa Local (Simulation)' if self.runtime.simulation else 'Cosa Local',
-            manufacturer='Simulation' if self.runtime.simulation else 'Cosa',
-            model='Synthetic V5' if self.runtime.simulation else 'V5 Heating (local)',
+            # The entry title is in the user's language and can be changed there.
+            name=entry.title,
+            # Shown in every language, so no words to translate.
+            manufacturer='Cosa Local' if self.runtime.simulation else 'Cosa',
+            model='V5 (demo)' if self.runtime.simulation else 'V5',
             sw_version=firmware, hw_version=hardware)
 
     @property

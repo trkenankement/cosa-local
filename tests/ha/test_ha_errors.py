@@ -41,6 +41,21 @@ def entity_id(hass, domain, entry, key):
     return found
 
 
+async def test_simulation_is_named_in_the_language_of_home_assistant(hass):
+    from homeassistant.helpers import device_registry as dr
+    hass.config.language = 'tr'
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={'source': config_entries.SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result['flow_id'], {'next_step_id': 'simulation'})
+    await hass.async_block_till_done()
+    entry = result['result']
+    device, = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    assert device.name == 'Cosa Local (Simülasyon)'
+    assert not any('Simulation' in text or 'Synthetic' in text for text in (device.manufacturer, device.model))
+    assert entity_id(hass, 'climate', entry, 'climate') == 'climate.cosa_local_simulasyon'
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+
+
 async def test_ventilation_is_a_visible_preset_only_while_it_runs(hass, simulation):
     climate = entity_id(hass, 'climate', simulation, 'climate')
     normal = ['home', 'sleep', 'away', 'custom', 'schedule']
