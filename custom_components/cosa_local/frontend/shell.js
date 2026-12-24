@@ -1,4 +1,4 @@
-/* The frame around the tabs: title, connection state, device list, tabs and messages. */
+/* The frame around the tabs: device, connection state, tabs and messages. */
 import { h } from './dom.js';
 import { entryLabels } from './entries.js';
 import { glyph } from './icons.js';
@@ -12,12 +12,12 @@ const DRAW_TAB = { general: generalTab, program: programTab, statistics: statist
 export const TABS = Object.keys(DRAW_TAB);
 
 export function drawPanel(panel) {
-  const page = panel.admin ? pageContent(panel) : [h('p', null, panel.t.shell.denied)];
   return [
     spokenMessages(panel),
     panel.cache.get('style', [], () => h('style', null, CSS)),
-    panel.narrow && h('div.header', null, h('ha-menu-button', { hass: panel.hass, narrow: panel.narrow })),
-    h('main', null, masthead(panel), page),
+    h('header.top', null, topRow(panel), panel.admin && tabList(panel)),
+    h('main', null, panel.admin ? pageContent(panel) : h('p', null, panel.t.shell.denied)),
+    panel.dialogs.draw(),
   ].flat();
 }
 
@@ -28,12 +28,10 @@ function pageContent(panel) {
   const message = readMessage(panel);
   return [
     isSimulation(panel) && h('p.notice.simNotice', null, t.shell.simulationNotice),
-    deviceList(panel),
-    tabList(panel),
-    h('div.status', {
+    message && h('p.notice', {
       id: 'panelMessage', class: isFailure(message) ? 'error' : '', 'aria-hidden': 'true',
     }, messageText(t, message)),
-    resync.notice(!feedback.offersResync()),
+    !feedback.explainsPending() && resync.notice(),
     feedback.aboveTab(),
     h('div.tabPanel', { key: 'tab-' + panel.tab, id: 'tabpanel', role: 'tabpanel', 'aria-labelledby': 'tab-' + panel.tab }, tab),
     footer(panel),
@@ -44,23 +42,38 @@ function isSimulation({ view, entries, entry }) {
   return view?.simulation === true || entries.find(item => item.entry_id === entry)?.simulation === true;
 }
 
-function masthead(panel) {
+function topRow(panel) {
   const { t, admin, busy, resync } = panel;
-  return h('div.top.masthead', null,
-    h('div', null, h('h1', null, t.shell.title)),
-    h('div.mastRight', null,
-      connectionPill(panel),
-      admin && h('button.refresh', {
-        id: 'refresh', 'aria-label': t.shell.refresh, title: t.shell.refresh, disabled: busy || resync.isRunning,
-        onclick: () => void panel.reload(),
-      }, glyph('refresh'))));
+  return h('div.bar1', null,
+    panel.narrow && h('ha-menu-button', { hass: panel.hass, narrow: panel.narrow }),
+    h('div.name', null, deviceName(panel)),
+    connectionPill(panel),
+    admin && h('button.round', {
+      id: 'refresh', 'aria-label': t.shell.refresh, title: t.shell.refresh, disabled: busy || resync.isRunning,
+      onclick: () => void panel.reload(),
+    }, glyph('refresh')));
 }
 
-/** A simulation is never shown as a green "Local". */
+/** With several devices the name is a list to choose from. */
+function deviceName(panel) {
+  const { entries, entry, busy, temperatures, t: { shell } } = panel;
+  const names = entryLabels(entries, { localDevice: shell.localDevice, simulation: shell.pill.simulation });
+  if (entries.length < 2) {
+    return names.length ? h('h1', { title: names[0] }, names[0]) : h('h1', null, shell.title);
+  }
+  return [
+    h('h1.sr-only', null, shell.title),
+    h('div.entrySelector', null, h('select', {
+      id: 'device-select', 'aria-label': shell.chooseDevice, value: entry, disabled: busy || temperatures.isActive(),
+      onchange: event => void panel.chooseDevice(event.target.value),
+    }, entries.map((item, i) => h('option', { key: item.entry_id, value: item.entry_id }, names[i])))),
+  ];
+}
+
+/** A simulation is never shown as a green "Connected". */
 function connectionPill(panel) {
-  const { pill } = panel.t.shell;
   const [text, tone] = connectionState(panel);
-  return h('span.localStatus', { class: tone }, glyph('wifi'), pill[text]);
+  return h('span.localStatus', { class: tone }, h('span', null, panel.t.shell.pill[text]));
 }
 
 function connectionState(panel) {
@@ -70,17 +83,7 @@ function connectionState(panel) {
   if (isSimulation(panel)) return ['simulation', 'sim'];
   if (!view) return busy ? ['reading', 'waiting'] : ['noData', 'offline']; // says nothing about the device yet
   if (connected !== true) return ['disconnected', 'offline'];
-  return ready === true ? ['local', ''] : ['waitingForData', 'waiting'];
-}
-
-function deviceList(panel) {
-  const { entries, entry, busy, temperatures, t: { shell } } = panel;
-  if (entries.length < 2) return null;
-  const names = entryLabels(entries, shell);
-  return h('label.entrySelector', null, shell.chooseDevice, h('select', {
-    id: 'device-select', value: entry, disabled: busy || temperatures.isActive(),
-    onchange: event => panel.chooseDevice(event.target.value),
-  }, entries.map((item, i) => h('option', { key: item.entry_id, value: item.entry_id }, names[i]))));
+  return ready === true ? ['connected', ''] : ['waitingForData', 'waiting'];
 }
 
 function tabList(panel) {
@@ -97,7 +100,7 @@ function tabList(panel) {
     panel.go(next);
     panel.focusTab();
   };
-  return h('div.tabs', { role: 'tablist', onkeydown: move }, TABS.map(name => h('button', {
+  return h('div.tabs', { role: 'tablist', 'aria-label': panel.t.shell.title, onkeydown: move }, TABS.map(name => h('button', {
     id: 'tab-' + name,
     role: 'tab',
     'aria-controls': 'tabpanel',

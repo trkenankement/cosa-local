@@ -11,6 +11,8 @@ window.offlineReads=1;       // reads without data while it reconnects
 window.resyncKnown=true;
 window.resyncAnswers=true;
 window.entries=[{entry_id:'fixture-entry',simulation:false,title:'Salon'}];
+window.templates=[];         // the user's own; null: a backend without them
+window.refuseTemplates=null; // error code of the next request about them
 const answer=fakeHass.callWS;let reconnecting=0;
 const pause=ms=>new Promise(done=>setTimeout(done,ms));
 const isCommand=type=>['cosa_local/control','cosa_local/program/draft'].includes(type);
@@ -27,6 +29,10 @@ fakeHass.callWS=async msg=>{
     reconnecting--;online=reconnecting===0;
     if(online){pending=false;afterResync();rev='e'.repeat(64);}
   }
+  if(msg.type.startsWith('cosa_local/templates/')){
+    requests.push(structuredClone(msg));
+    return changeTemplates(msg);
+  }
   if(isCommand(msg.type)){
     if(slow)await pause(slow);
     if(refuse||losesReply)requests.push(structuredClone(msg));
@@ -41,6 +47,22 @@ fakeHass.callWS=async msg=>{
   if(msg.type==='cosa_local/program/get')result.simulation=false;
   return result;
 };
+// Like templates.py: a template is named by template_id, because id is the number of the WebSocket message.
+let templateNumber=0;
+const changeTemplates=({type,name,rows,template_id:id})=>{
+  const fail=code=>{throw {code,message:'refused'};};
+  if(templates===null)fail('unknown_command');
+  if(refuseTemplates){const code=refuseTemplates;refuseTemplates=null;fail(code);}
+  if(id!==undefined&&!templates.some(item=>item.id===id))fail('not_found');
+  if(type.endsWith('/delete'))templates=templates.filter(item=>item.id!==id);
+  if(type.endsWith('/save')){
+    if(typeof name!=='string'||!name.trim()||name.trim().length>40)fail('invalid');
+    if(!id&&templates.length>=20)fail('limit');
+    const saved={id:id||'own'+(++templateNumber),name:name.trim(),rows};
+    templates=id?templates.map(item=>item.id===id?saved:item):[...templates,saved];
+  }
+  return {templates:structuredClone(templates)};
+};
 window.ui=()=>document.querySelector('cosa-local-panel');
 window.sent=type=>requests.filter(r=>r.type==='cosa_local/'+type);
 window.mount=()=>{const el=document.createElement('cosa-local-panel');el.hass=window.fakeHass;document.body.append(el);};
@@ -53,6 +75,46 @@ DESKTOP = {'viewport': {'width': 1280, 'height': 900}}
 PHONE = {'viewport': {'width': 390, 'height': 700}, 'is_mobile': True, 'has_touch': True}
 LANDSCAPE = {'viewport': {'width': 844, 'height': 390}, 'is_mobile': True, 'has_touch': True}
 TABS = ('general', 'program', 'statistics', 'device')
+
+
+# A complete answer in every tab, as from a thermostat that has been running for a while.
+FULL = '''
+const complete=fakeHass.callWS;
+window.flowStatus='ready';
+window.flow={flow:47.6,manual:48,curve:46,room_correction:1.6,trim:0,outdoor:3,cold_outdoor:-1,condensing:true,boiler_set:52,
+  boiler_mode:'follow',advice:'lower',adequacy:'ok',stale:false};
+window.health={connected_at:1766480000,uptime:273600,disconnects:0,last_confirmed_at:1766560000,latency_ms:640,problem:null,
+  problem_at:null,receiver_firmware:'1.4.2',thermostat_firmware:'2.0.8'};
+fakeHass.callWS=async msg=>{
+  const answer=await complete(msg);
+  if(msg.type==='cosa_local/program/get'){
+    answer.version='1.3.0';answer.health=health;answer.flow_status=flowStatus;
+    if(answer.available){
+      Object.assign(answer,{pid:{pidWindowLow:0.3,pidWindowHigh:0.5},boiler_entity:'number.boiler',mode_entity:'select.mode',
+        last_action:{at:1766550000,previous:'custom',profile:'home',scheduled:true}});
+      answer.control.temperature=21.6;
+      if(flow)answer.flow=structuredClone(flow);
+    }
+  }
+  return answer;
+};
+fakeHass.callService=async(...call)=>{requests.push({type:'service',call});};
+const DAYS=Array.from({length:30},(_,i)=>new Date(Date.UTC(2026,10,25+i)).toISOString().slice(0,10));
+window.stats={available:true,simulation:false,recording:true,valid:2500000,expected:2592000,heat:666000,ratio:0.266,coverage:0.96,
+  comfort:0.91,eligible:900000,mae:0.42,cold:31.4,hot:4.2,starts:212,cycle:3140,room:21.3,target:21.8,size_bytes:48200,hours_stored:900,
+  series:DAYS.map((label,i)=>({label,seconds:(5+3*Math.sin(i/4)+(i%3)/2)*3600,valid:86400,room:21+(i%7)/10,target:21.8})),
+  comparison:null,efficiency:{available:true,preliminary:false,hours:620,per_kelvin:7.6,schedule:5.1,cycling_loss:1.2,outdoor:3.1,
+    gains:3,gains_source:'assumed',degree_hours:9800,flow:{saving:2.1,efficiency_now:88.2,efficiency_recommended:90.1}}};
+window.templates=[{id:'own0',name:'Kış, evden çalışma',rows:[...rows]}];
+'''
+THEME = {
+    'light': '',  # the colours of Home Assistant's default theme are the defaults of the panel
+    'dark': '''fakeHass.themes={darkMode:true};
+const theme={'primary-background-color':'#111','card-background-color':'#1c1c1c','primary-text-color':'#e1e1e1',
+  'secondary-text-color':'#9b9b9b','divider-color':'rgba(225,225,225,.12)','primary-color':'#009ac7'};
+for(const [name,value] of Object.entries(theme))document.documentElement.style.setProperty('--'+name,value);
+''',
+}
 
 
 def tab(page, name):
@@ -80,8 +142,8 @@ def paint(page, cell=200, profile='away'):
 
 
 def save(page):
-    page.once('dialog', lambda dialog: dialog.accept())
     page.locator('#draft-save').click()
+    page.locator('#dialog-ok').click()
 
 
 def in_view(page, locator):

@@ -49,12 +49,42 @@ export class Formatter {
     return isNumber(seconds) ? this.units.duration(Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60)) : '—';
   }
 
+  /** Also days, for how long a connection has lasted. */
+  longDuration(seconds) {
+    const days = Math.floor(seconds / 86400);
+    if (!days) return this.duration(seconds);
+    return `${days} ${this.units.days} ${Math.floor((seconds % 86400) / 3600)} ${this.units.hours}`;
+  }
+
   time(date, options = {}) {
     try {
       return date.toLocaleTimeString(this.language, { ...options, ...(this.zone ? { timeZone: this.zone } : {}) });
     } catch {
       return '—'; // a time zone that this browser does not know
     }
+  }
+
+  /** A date without time (YYYY-MM-DD), so without a time zone. */
+  date(day, options) {
+    return new Date(day + 'T00:00:00Z').toLocaleDateString(this.language, { ...options, timeZone: 'UTC' });
+  }
+
+  fullDate(day) {
+    return this.date(day, { day: 'numeric', month: 'long', year: 'numeric' });
+  }
+
+  /** For a file: at most two decimals, no separators between thousands. */
+  plain(value) {
+    return String(Math.round(value * 100) / 100).replace('.', this.turkish ? ',' : '.');
+  }
+
+  /** Only the time when it was today; ``seconds`` is a Unix time stamp. */
+  dayTime(seconds) {
+    const date = new Date(seconds * 1000);
+    const day = value => value.toLocaleDateString('sv-SE', { timeZone: this.zone });
+    const time = this.time(date, { hour: '2-digit', minute: '2-digit' });
+    if (day(date) === day(new Date())) return time;
+    return `${date.toLocaleDateString(this.language, { day: 'numeric', month: 'short', timeZone: this.zone })} ${time}`;
   }
 
   /** Date and time of a Unix time stamp in seconds. */

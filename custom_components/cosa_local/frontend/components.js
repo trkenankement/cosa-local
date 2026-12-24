@@ -2,13 +2,19 @@
 import { h } from './dom.js';
 import { glyph } from './icons.js';
 
-const LIMITS = { low: 5, high: 32 }; // °C, of the thermostat
+export const LIMITS = { low: 5, high: 32 }; // °C, of the thermostat
 
-/** One line of a card: icon and name on the left, the value (text or a control) on the right. */
-export function row(icon, label, value) {
+/** One line of a card: icon and name on the left, the value (text or a control) on the right. ``note`` explains the name. */
+export function row(icon, label, value, note) {
   return h('div.deviceRow', null,
-    h('div.deviceLabel', null, glyph(icon), label),
+    glyph(icon),
+    h('div.deviceLabel', null, h('span', null, label), note && h('div.small', null, note)),
     h('div.deviceValue', null, value));
+}
+
+/** A coloured box with an icon. ``tone``: '', 'warn' or 'error'. */
+export function noticeBox(tone, icon, attributes, ...content) {
+  return h('div.notice', { class: tone, ...attributes }, glyph(icon), h('div.messageBody', null, content));
 }
 
 /** A folded part. Whether it is open is kept in the panel, not in the element, so a redraw cannot close it. */
@@ -19,7 +25,7 @@ export function foldable(panel, key, label, ...content) {
     panel.open[key] = !open;
     panel.render();
   };
-  return h('details.compactDetails', { key: 'section-' + key, open }, h('summary', { onclick: toggle }, label), content);
+  return h('details.compactDetails', { key: 'section-' + key, open }, h('summary', { onclick: toggle }, label), h('div.body', null, content));
 }
 
 /** A list of [value, text] choices. */

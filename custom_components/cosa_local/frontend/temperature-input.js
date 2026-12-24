@@ -86,6 +86,12 @@ export class TemperatureInput {
     }
   }
 
+  /** The user changed their mind before it was sent. */
+  takeBack() {
+    this.#cancel();
+    this.#panel.render();
+  }
+
   /** Before another command, so the temperature is not lost. False when it failed or the user went elsewhere. */
   async sendFirst() {
     const panel = this.#panel;

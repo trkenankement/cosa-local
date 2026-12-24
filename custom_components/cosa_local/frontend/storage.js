@@ -1,8 +1,8 @@
 /* Kept in this browser. An unsaved program draft lives as long as the browser tab: Home Assistant replaces the panel
    element when the user leaves the page or HA restarts, and everything in it would be gone. The last place (device
-   and tab) stays for the next visit. */
+   and tab) and the preferences stay for the next visit. */
 const PREFIX = 'cosa-local:';
-const LASTING = ['place'];
+const LASTING = ['place', 'prefs'];
 const memory = new Map(); // used when the browser blocks its storage
 
 function open(kind) {

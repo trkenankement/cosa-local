@@ -16,7 +16,7 @@ export function efficiencyCard(panel, estimate) {
     estimate.preliminary && h('p.small', null, efficiency.preliminary(format.number(estimate.hours, unit.hours, 0))),
     saving(panel, estimate.flow ?? {}, percent),
     row('home', efficiency.cooler, efficiency.lessHeat(percent(estimate.per_kelvin))),
-    isNumber(estimate.schedule) && row('schedule', efficiency.schedule, percent(estimate.schedule)),
+    isNumber(estimate.schedule) && row('calendar', efficiency.schedule, percent(estimate.schedule)),
     isNumber(estimate.cycling_loss) && row('info', efficiency.cycling, efficiency.cyclingValue(percent(estimate.cycling_loss))),
     method(panel, estimate));
 }
@@ -30,7 +30,7 @@ function saving({ t: { efficiency } }, flow, percent) {
   if (flow.saving < 0) {
     return [h('div.verdict', null, efficiency.moreGas), h('p', null, efficiency.moreGasNote(percent(-flow.saving), now, then))];
   }
-  return [h('div.statVal', null, percent(flow.saving)), h('p', null, efficiency.saving(percent(flow.saving), now, then))];
+  return [h('div.statVal.big', null, percent(flow.saving)), h('p', null, efficiency.saving(percent(flow.saving), now, then))];
 }
 
 function method(panel, estimate) {

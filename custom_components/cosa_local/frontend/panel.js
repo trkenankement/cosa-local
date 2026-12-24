@@ -1,12 +1,16 @@
 /* Cosa Local panel for Home Assistant: the element, reading the device and one visit's state.
    Local modules only: no external requests and no analytics. */
 import { Commands } from './commands.js';
+import { Dialogs } from './dialogs.js';
+import { TargetDial } from './dial.js';
 import { Cache, FocusKeeper, patch } from './dom.js';
 import { knownEntries } from './entries.js';
 import { ReadTimeout, reportFailure } from './failures.js';
 import { Feedback } from './feedback.js';
 import { Formatter } from './format.js';
 import { closedBandEditor } from './heating-band.js';
+import { OwnTemplates } from './own-templates.js';
+import { keepPreferences, restorePreferences } from './prefs.js';
 import { ProgramDraft } from './program-draft.js';
 import { GridDrag } from './program-grid.js';
 import { Resync } from './resync.js';
@@ -30,6 +34,7 @@ class CosaLocalPanel extends HTMLElement {
   #hass;
   #narrow;
   #drawing = [];
+  #phone = window.matchMedia('(max-width: 650px)');
   #focus;
   #soonTimer;
   #polling = null;
@@ -59,10 +64,13 @@ class CosaLocalPanel extends HTMLElement {
   cache = new Cache();
   feedback = new Feedback(this);
   commands = new Commands(this);
+  dialogs = new Dialogs(this);
   temperatures = new TemperatureInput(this);
   resync = new Resync(this);
   draft = new ProgramDraft(this);
   gridDrag = new GridDrag(this);
+  dial = new TargetDial(this);
+  ownTemplates = new OwnTemplates(this);
   stats = new Statistics(this);
 
   constructor() {
@@ -82,14 +90,16 @@ class CosaLocalPanel extends HTMLElement {
   set hass(value) {
     const before = this.#hass;
     const wasAdmin = this.admin;
+    const wasDark = this.classList.contains('dark');
     this.#hass = value;
+    this.classList.toggle('dark', value?.themes?.darkMode === true);
     this.format = new Formatter(value);
     if (before?.user?.id !== value?.user?.id || wasAdmin !== this.admin || before?.connection !== value?.connection) {
       if (value?.user) this.#forgetOtherUsers();
       this.#endVisit();
       this.stats.resetPeriod();
       this.render();
-    }
+    } else if (before?.language !== value?.language || wasDark !== this.classList.contains('dark')) this.render();
     const menu = this.shadowRoot.querySelector('ha-menu-button');
     if (menu) menu.hass = value;
     this.#start();
@@ -103,8 +113,14 @@ class CosaLocalPanel extends HTMLElement {
     this.render();
   }
 
+  /** Too narrow for the timetable of quarter hours. */
+  get isPhone() { return this.#phone.matches; }
+
+  #onResize = () => this.render();
+
   connectedCallback() {
     this.render();
+    this.#phone.addEventListener('change', this.#onResize);
     this.#start();
     this.pollTimer ??= setInterval(() => void this.poll(), POLL);
     window.addEventListener('pagehide', this.#leaving);
@@ -112,6 +128,7 @@ class CosaLocalPanel extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this.#phone.removeEventListener('change', this.#onResize);
     window.removeEventListener('pagehide', this.#leaving);
     document.removeEventListener('visibilitychange', this.#leaving);
     clearInterval(this.pollTimer);
@@ -131,10 +148,12 @@ class CosaLocalPanel extends HTMLElement {
   #start() {
     if (!this.isConnected || this.#started || !this.admin) return;
     this.#started = true;
+    restorePreferences(this);
     void this.#loadEntries();
   }
 
   #endVisit() {
+    this.dialogs.forget();
     this.#forgetSession();
     this.temperatures.forget();
     this.stats.forget();
@@ -156,12 +175,14 @@ class CosaLocalPanel extends HTMLElement {
     clearTimeout(this.#soonTimer);
     this.feedback.drop();
     this.resync.forget();
+    this.ownTemplates.forget();
     this.#wanted = null;
   }
 
   #resetDraft() {
     this.draft.reset();
     this.gridDrag.forget();
+    this.dial.forget();
     this.band = closedBandEditor();
   }
 
@@ -173,6 +194,10 @@ class CosaLocalPanel extends HTMLElement {
   #rememberPlace() {
     const entry = this.#wanted?.entry ?? this.entry ?? recall('place')?.entry ?? null;
     remember('place', { user: this.#hass.user.id, entry, tab: this.tab });
+  }
+
+  keepPreferences() {
+    keepPreferences(this);
   }
 
   isCurrent(visit) {
@@ -219,6 +244,7 @@ class CosaLocalPanel extends HTMLElement {
     if (!this.isCurrent(visit)) return;
     this.busy = false;
     this.render();
+    if (this.tab === 'program') void this.ownTemplates.read();
   }
 
   /** The remembered device; if it is not loaded yet, the first one until it is. */
@@ -261,8 +287,12 @@ class CosaLocalPanel extends HTMLElement {
     if (loaded && this.isCurrent(visit) && this.#wanted === wanted) void this.#loadEntries();
   }
 
-  chooseDevice(entry) {
-    if (this.draft.isDirty() && !window.confirm(this.t.shell.discardDraft)) {
+  async chooseDevice(entry) {
+    const { shell } = this.t;
+    const mayLeave = !this.draft.isDirty() || await this.dialogs.ask({
+      title: shell.discardDraft, lines: [shell.discardDraftNote], confirm: shell.discardAndChange, danger: true,
+    });
+    if (!mayLeave) {
       this.render(); // the list goes back to the shown device
       return;
     }
@@ -336,7 +366,7 @@ class CosaLocalPanel extends HTMLElement {
   }
 
   async poll() {
-    const stopped = this.busy || this.#polling || this.resync.isRunning || this.gridDrag.isActive || document.hidden;
+    const stopped = this.busy || this.#polling || this.resync.isRunning || this.gridDrag.isActive || this.dial.isActive || document.hidden;
     if (!this.isConnected || !this.admin || stopped) return;
     if (!this.entry) {
       if (Date.now() - this.lastEntryRetry <= RETRY_ENTRIES) return;
@@ -389,6 +419,7 @@ class CosaLocalPanel extends HTMLElement {
     this.#rememberPlace();
     this.render();
     if (tab === 'statistics') void this.stats.read();
+    if (tab === 'program') void this.ownTemplates.read();
   }
 
   focusTab() {
@@ -401,6 +432,7 @@ class CosaLocalPanel extends HTMLElement {
       patch(this.shadowRoot, this.#drawing, next);
       this.#drawing = next;
     });
+    this.dialogs.show();
     this.feedback.revealError();
   }
 

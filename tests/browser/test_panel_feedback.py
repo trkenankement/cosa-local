@@ -15,7 +15,7 @@ STALE = 'Durum bu sırada değişti, komut gönderilmedi. Yeni durumu görüp te
 def test_success_is_next_to_the_control_and_leaves(page):
     page.locator('#profile-sleep').click()
     expect(status(page)).to_have_text('Cihaz değişikliği doğruladı.')
-    assert status(page).evaluate("e=>e.previousElementSibling.classList.contains('profileButtons')")
+    assert status(page).evaluate("e=>e.previousElementSibling.classList.contains('modeGroup')")
     expect(page.get_by_role('status')).to_have_text('Cihaz değişikliği doğruladı.')
     page.wait_for_timeout(1500)
     expect(status(page)).to_be_visible()
@@ -26,9 +26,9 @@ def test_success_is_next_to_the_control_and_leaves(page):
 def test_mode_button_shows_the_result_at_the_mode_card(page):
     page.locator('#mode-schedule').click()
     expect(status(page)).to_be_visible()
-    page.locator('#mode-manual').click()
+    page.locator('#profile-home').click()
     page.wait_for_function("mode==='manual'&&!ui().busy")
-    assert status(page).evaluate("e=>e.previousElementSibling.classList.contains('modeCard')")
+    assert status(page).evaluate("e=>e.previousElementSibling.classList.contains('modeGroup')")
 
 
 def test_success_never_appears_on_another_tab(page):
@@ -55,7 +55,7 @@ def test_success_leaves_when_the_state_changes_again(page):
     expect(status(page)).to_be_visible()
     page.evaluate("option='away';rev='c'.repeat(64)")
     poll(page)
-    expect(page.locator('#profile-away')).to_have_attribute('aria-pressed', 'true')
+    expect(page.locator('#profile-away')).to_have_attribute('aria-checked', 'true')
     expect(status(page)).to_have_count(0, timeout=500)
 
 
@@ -125,8 +125,8 @@ def test_each_operation_and_code_has_its_own_text(open_panel, language):
 def test_stale_command_shows_the_new_state_and_is_not_repeated(page):
     page.evaluate("option='away';rev='c'.repeat(64);refuse='stale'")
     page.locator('#profile-sleep').click()
-    expect(status(page)).to_have_text(STALE)
-    expect(page.locator('#profile-away')).to_have_attribute('aria-pressed', 'true')
+    expect(status(page).locator('.statusText')).to_have_text(STALE)
+    expect(page.locator('#profile-away')).to_have_attribute('aria-checked', 'true')
     assert commands(page) == ['manual']
 
 
@@ -140,10 +140,10 @@ def test_failed_command_keeps_the_cards_and_the_place(open_panel):
         heights.push(root.querySelectorAll('.profileButtons').length);}).observe(ui().shadowRoot,{childList:true,subtree:true});}''')
     page.locator('#profile-sleep').click()
     expect(status(page)).to_contain_text('gönderilemedi')
-    assert page.evaluate('[...pills]') == ['Yerel']
+    assert page.evaluate('[...pills]') == ['Bağlı']
     assert page.evaluate('Math.min(...heights)') == 1
     assert in_view(page, status(page))
-    assert abs(scrolled(page) - before) < 200
+    assert in_view(page, page.locator('#profile-sleep'))  # still where the user pressed
 
 
 def test_failed_read_after_a_command_does_not_claim_a_lost_device(page):
@@ -151,7 +151,7 @@ def test_failed_read_after_a_command_does_not_claim_a_lost_device(page):
       fakeHass.callWS=async m=>{if(m.type==='cosa_local/program/get')throw {code:'timeout'};return get(m);};}''')
     page.locator('#profile-sleep').click()
     expect(status(page)).to_contain_text('gönderilemedi')
-    expect(page.locator('.localStatus')).to_have_text('Yerel')
+    expect(page.locator('.localStatus')).to_have_text('Bağlı')
     expect(page.locator('.profileButtons')).to_have_count(1)
     for _ in range(3):
         poll(page)
@@ -177,7 +177,7 @@ def test_error_survives_a_lost_connection(page):
     expect(status(page)).to_contain_text('gönderilemedi')
     page.evaluate('online=true')
     poll(page)
-    expect(page.locator('.localStatus')).to_have_text('Yerel')
+    expect(page.locator('.localStatus')).to_have_text('Bağlı')
     expect(status(page)).to_contain_text('gönderilemedi')
 
 
@@ -226,8 +226,8 @@ def test_resync_releases_the_lock(open_panel, quick_resync):
     expect(page.locator('.localStatus')).to_have_text('Onay bekleniyor')
     expect(page.locator('.profileButtons')).to_have_count(1)
     expect(page.locator('#pendingNotice')).to_have_count(0)
-    expect(page.locator('.localStatus')).to_have_text('Yerel')
-    expect(page.locator('#profile-sleep')).to_have_attribute('aria-pressed', 'true')
+    expect(page.locator('.localStatus')).to_have_text('Bağlı')
+    expect(page.locator('#profile-sleep')).to_have_attribute('aria-checked', 'true')
     expect(page.locator('#profile-home')).to_be_enabled()
     expect(status(page)).to_have_text('Cihaz değişikliği doğruladı.')
     assert commands(page) == ['manual']  # no automatic repetition
@@ -240,7 +240,7 @@ def test_resync_tells_that_the_command_was_lost(open_panel, quick_resync):
     page.locator('#resync-here').click()
     expect(page.locator('#pendingNotice')).to_have_count(0)
     expect(status(page)).to_contain_text('Profil değişikliği uygulanmadı')
-    expect(page.locator('#profile-home')).to_have_attribute('aria-pressed', 'true')
+    expect(page.locator('#profile-home')).to_have_attribute('aria-checked', 'true')
 
 
 def test_resync_gives_up_with_a_next_step(open_panel, quick_resync):
@@ -274,7 +274,7 @@ def test_unconfirmed_program_is_explained_once(open_panel, connected):
         poll(page)
         expect(page.locator('#pendingNotice')).to_contain_text('Termostat bağlı değil')
     expect(page.locator('#pendingNotice')).to_have_count(1)
-    expect(page.locator('#panelMessage')).to_have_text('')
+    expect(page.locator('#panelMessage')).to_have_count(0)
     expect(page.get_by_text('Son ayar doğrulanana kadar')).to_have_count(0)
     expect(page.get_by_role('button', name='Termostattan doğrula')).to_have_count(1 if connected else 0)
 
@@ -348,13 +348,13 @@ def test_finished_draft_is_forgotten(page, end):
         save(page)
         expect(status(page)).to_have_text('Program kaydedildi.')
     elif end == 'discard':
-        page.once('dialog', lambda dialog: dialog.accept())
         page.locator('#draft-discard').click()
+        page.locator('#dialog-ok').click()
     else:
         page.locator('#draft-undo').click()
     assert page.evaluate("Object.keys(sessionStorage).filter(k=>k.includes('draft'))") == []
     replace_element(page)
-    expect(page.locator('#draft-save')).to_be_disabled()
+    expect(page.locator('#draft-save')).to_have_count(0)  # nothing to save
     expect(page.locator('.restoredNote')).to_have_count(0)
 
 
@@ -367,7 +367,7 @@ def test_draft_is_not_shown_to_another_user(page, user):
     page.evaluate('ui().hass=fakeHass')
     page.wait_for_function('!ui().busy')
     tab(page, 'program')
-    expect(page.locator('#draft-save')).to_be_disabled()
+    expect(page.locator('#draft-save')).to_have_count(0)
 
 
 def test_restored_draft_is_compared_with_a_changed_program(page):
@@ -376,8 +376,7 @@ def test_restored_draft_is_compared_with_a_changed_program(page):
     page.evaluate("rows[6]='2'.repeat(96);rev='c'.repeat(64);mount()")
     page.wait_for_function('!ui().busy')
     expect(page.locator('#draft-save')).to_be_disabled()
-    page.once('dialog', lambda dialog: dialog.accept())
-    page.get_by_role('button', name='Güncel programla karşılaştır').click()
+    page.get_by_role('button', name='Güncel programla birleştir').click()
     save(page)
     page.wait_for_function("rows[6]==='2'.repeat(96)&&rows[2][8]==='4'")
 
@@ -401,7 +400,7 @@ def test_polling_continues_after_choosing_a_device(open_panel):
     page.wait_for_function('!ui().busy')
     page.evaluate("option='away';rev='c'.repeat(64)")
     poll(page)
-    expect(page.locator('#profile-away')).to_have_attribute('aria-pressed', 'true')
+    expect(page.locator('#profile-away')).to_have_attribute('aria-checked', 'true')
     assert_same_field(page, selector)
     page.keyboard.press('ArrowUp')
     page.wait_for_function("ui().entry==='fixture-entry'")
@@ -425,7 +424,8 @@ def test_focus_returns_after_a_slow_read(open_panel, leaves):
 
 def test_polling_keeps_the_time_lists(page):
     tab(page, 'program')
-    page.locator('summary', has_text='Aralık seç').click()
+    page.locator('#grid-day-0').click()
+    page.locator('summary', has_text='Aralık ekle').click()
     page.locator('#range-day-3').click()
     mark(page, '#range-start')
     page.locator('#range-start').select_option('40')
@@ -438,13 +438,13 @@ def test_polling_keeps_the_time_lists(page):
     assert page.locator('#range-start').input_value() == '40'
     expect(page.locator('#range-day-3')).to_have_attribute('aria-pressed', 'true')
     expect(page.locator('#range-start')).to_have_count(1)
-    page.locator('#range-select').click()
-    assert page.evaluate('ui().draft.chosen.size') == 2 * 30
+    page.locator('#range-apply').click()
+    assert page.evaluate("[0,3].map(day=>ui().draft.rows[day].slice(40,70))") == ['2' * 30] * 2
 
 
 def test_polling_keeps_a_half_typed_date(page):
     tab(page, 'statistics')
-    page.locator('summary', has_text='Özel tarih aralığı').click()
+    page.locator('#stats-dates').click()
     mark(page, '#stats-start')
     page.keyboard.type('12')
     page.evaluate("option='away';rev='c'.repeat(64)")
@@ -455,11 +455,11 @@ def test_polling_keeps_a_half_typed_date(page):
 
 
 def test_section_stays_open_when_the_page_is_redrawn_at_once(page):
-    tab(page, 'statistics')
+    tab(page, 'device')
     page.evaluate('''()=>{const el=ui();[...el.shadowRoot.querySelectorAll('summary')]
-      .find(s=>s.textContent==='Özel tarih aralığı').click();el.render();}''')
+      .find(s=>s.textContent==='Teknik ayrıntılar').click();el.render();}''')
     page.wait_for_timeout(100)
-    expect(page.locator('#stats-start')).to_be_visible()
+    expect(page.get_by_text('Onaylandı', exact=True)).to_be_visible()
 
 
 def test_field_in_use_follows_the_device(page):
@@ -535,9 +535,10 @@ def chosen(page):
 def test_vertical_swipe_on_the_grid_scrolls(open_panel, options):
     page = open_panel(options)
     tab(page, 'program')
-    page.locator('.draftGrid').evaluate("e=>e.scrollIntoView({block:'center'})")
+    days = '.weekBars' if options is PHONE else '.draftGrid'  # a phone has a bar for each day
+    page.locator(days).evaluate("e=>e.scrollIntoView({block:'center'})")
     before = scrolled(page)
-    swipe(page, 5, -110)
+    swipe(page, 5, -110, '#grid-day-2 .profileBar' if options is PHONE else '[data-cell="230"]')
     assert scrolled(page) > before + 50
     assert chosen(page) == 0
 
@@ -556,16 +557,18 @@ def test_landscape_drag_and_tap_still_select(open_panel):
 # ---- A02, A08, A19, A41, A43: saving the program ---------------------------
 
 def test_saving_is_one_step(page):
-    dialogs = []
-    page.on('dialog', lambda dialog: (dialogs.append(dialog.message), dialog.accept()))
     paint(page)
     page.evaluate('slow=400')
     page.locator('#draft-save').click()
+    expect(page.locator('#dialog h2')).to_have_text('Program termostata yazılsın mı?')
+    expect(page.locator('#dialog-text p')).to_have_text(['Çarşamba 02:00–02:15: Uyku → Dışarıda', 'Başka hiçbir saat değişmez.'])
+    assert commands(page) == []
+    page.locator('#dialog-ok').click()
     expect(page.locator('#draft-save')).to_have_text('Kaydediliyor…')
     expect(page.locator('#draft-save')).to_have_attribute('aria-busy', 'true')
     expect(status(page)).to_have_text('Program kaydedildi.')
-    assert dialogs == ['Program termostata yazılsın mı? Değişecek dilim: 1']
-    expect(page.locator('#draft-save')).to_have_text('Kaydet')
+    expect(page.locator('#dialog')).to_have_count(0)  # one question
+    expect(page.locator('#draft-save')).to_have_count(0)
 
 
 def test_unconfirmed_program_keeps_the_draft_until_it_is_settled(open_panel, quick_resync):
@@ -578,7 +581,7 @@ def test_unconfirmed_program_keeps_the_draft_until_it_is_settled(open_panel, qui
     assert page.evaluate("Object.keys(sessionStorage).filter(k=>k.includes('draft')).length") == 1
     status(page).get_by_role('button', name='Termostattan doğrula', exact=True).click()
     expect(status(page)).to_have_text('Program kaydedildi.')
-    expect(page.locator('#draft-discard')).to_be_disabled()
+    expect(page.locator('#draft-discard')).to_have_count(0)
     assert commands(page) == ['draft']
 
 
@@ -589,7 +592,7 @@ def test_program_conflict_is_shown(page):
     save(page)
     expect(page.get_by_role('alert')).to_contain_text('program termostatta da değiştirildi')
     expect(page.locator('#draft-save')).to_be_disabled()  # compare first
-    expect(page.get_by_role('button', name='Güncel programla karşılaştır')).to_be_visible()
+    expect(page.get_by_role('button', name='Güncel programla birleştir')).to_be_visible()
 
 
 def test_conflict_stays_although_the_own_program_was_saved(page):

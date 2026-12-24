@@ -4,6 +4,8 @@ import { h } from './dom.js';
 import { glyph } from './icons.js';
 
 const SUCCESS_SHOWN = 3000;
+const LONG_WAIT = 5; // seconds until the message says what it is waiting for
+const NOTHING_SENT = ['stale', 'cosa_unavailable']; // only then trying again cannot send a command twice
 const OPEN_QUESTIONS = ['unconfirmed', 'lost']; // sent, but nobody knows yet whether it was applied
 
 export class Feedback {
@@ -19,6 +21,23 @@ export class Feedback {
   say(tone, text, where = {}) {
     clearTimeout(this.#timer);
     this.current = { tab: this.#panel.tab, ...where, tone, text, reveal: tone === 'error' };
+    if (tone === 'busy') this.#count(this.current, 0);
+  }
+
+  /** Shows how long the thermostat has been taking. */
+  #count(said, seconds) {
+    said.seconds = seconds;
+    this.#timer = setTimeout(() => {
+      if (this.current !== said) return;
+      this.#count(said, seconds + 1);
+      if (seconds + 1 >= LONG_WAIT) this.#panel.render();
+    }, 1000);
+  }
+
+  /** What to say while a command is under way: ``short`` at first, later what it is waiting for. */
+  waitText(short) {
+    const { seconds = 0 } = this.current ?? {};
+    return seconds < LONG_WAIT ? short : this.#panel.t.result.waiting(seconds);
   }
 
   drop() {
@@ -54,15 +73,19 @@ export class Feedback {
     }, SUCCESS_SHOWN);
   }
 
-  fail(reported, command) {
+  fail(reported, command, answer) {
     const { t: { result }, view, format } = this.#panel;
     const half = this.#panel.isPending() || !view?.available || !view.control ? null : command.half?.(view) ?? null;
     const code = half === null || reported === 'stale' ? reported : 'half_applied';
     const text = result[code](result.subject[command.operation], format.celsius(half));
+    // Some targets take two commands: with the first one applied, or the state unknown, something may have been sent.
+    const nothingSent = NOTHING_SENT.includes(answer) && !['unconfirmed', 'half_applied'].includes(code)
+      && view?.program_revision !== undefined && !(command.half && !view.available);
     const draftKept = command.operation === 'program' && this.#panel.draft.isDirty();
     this.say('error', draftKept ? `${text} ${result.draftKept}` : text, {
       ...command,
       code,
+      canRetry: nothingSent && Boolean(command.retry),
       wanted: code === 'conflict' ? null : command.wanted, // for the user to check, whatever program the device has
     });
   }
@@ -93,11 +116,17 @@ export class Feedback {
     this.#drawnInSlot = false;
   }
 
-  /** The message that belongs to a control; to be drawn right after it. */
-  at(slot) {
+  /** The message that belongs to a control; to be drawn right after it. ``help`` is added to an error. */
+  at(slot, help) {
     if (this.current?.slot !== slot || this.current.tab !== this.#panel.tab || !this.#isShown()) return null;
     this.#drawnInSlot = true;
-    return this.#box(true);
+    return this.#box(true, help);
+  }
+
+  /** There is an error at this place in the tab. */
+  isErrorAt(slot) {
+    const said = this.current;
+    return said?.tone === 'error' && said.slot === slot && said.tab === this.#panel.tab;
   }
 
   /** The message above the tab, when its control is not on screen. */
@@ -105,8 +134,8 @@ export class Feedback {
     return this.current && !this.#drawnInSlot && this.#isShown() ? this.#box(false) : null;
   }
 
-  /** Whether the message at the control already offers to ask the thermostat. */
-  offersResync() {
+  /** Whether the message at the control also explains the lock and offers to ask the thermostat: one box, one button. */
+  explainsPending() {
     return this.#drawnInSlot && this.current?.tone === 'error'
       && ['unconfirmed', 'conflict'].includes(this.current.code) && this.#panel.isPending();
   }
@@ -116,6 +145,7 @@ export class Feedback {
     const said = this.current;
     if (!said) return ['', ''];
     if (said.tone === 'error') return ['', said.text];
+    if (said.tone === 'busy' && said.seconds >= LONG_WAIT) return [this.#panel.t.result.waitingLong, '']; // not every second
     return [said.tab === this.#panel.tab ? said.text : '', ''];
   }
 
@@ -133,19 +163,31 @@ export class Feedback {
     return tone === 'error' && !(code === 'unconfirmed' && this.#panel.isPending());
   }
 
-  #box(atControl) {
+  #box(atControl, help) {
     const { tone, text } = this.current;
-    const message = h('span.statusText', null, text);
     if (tone !== 'error') {
-      return h('div.status', { id: 'panelStatus', class: tone, 'aria-hidden': 'true' }, message);
+      return h('div.status', { id: 'panelStatus', class: tone, 'aria-hidden': 'true' },
+        tone === 'ok' && glyph('check'), h('span.statusText', null, tone === 'busy' ? this.waitText(text) : text));
     }
     const { close } = this.#panel.t.result;
+    const { resync } = this.#panel;
     return h('div.status', { id: 'panelStatus', class: tone },
-      message,
-      atControl && this.offersResync() && this.#panel.resync.button('resync-here'),
-      h('button.statusClose', {
+      glyph('info'),
+      h('div.messageBody', null,
+        h('span.statusText', null, text),
+        atControl && this.explainsPending() ? [resync.explanation(), resync.button('resync-here')] : this.#retryButton(),
+        help),
+      h('button.round.statusClose', {
         id: 'status-close', 'aria-label': close, title: close, onclick: event => this.#close(event),
       }, glyph('close')));
+  }
+
+  #retryButton() {
+    const { canRetry, retry } = this.current;
+    if (!canRetry || this.#panel.isPending()) return null;
+    return h('button', {
+      id: 'status-retry', disabled: !this.#panel.commands.isPossible(), onclick: () => void retry(),
+    }, this.#panel.t.common.tryAgain);
   }
 
   #close(event) {

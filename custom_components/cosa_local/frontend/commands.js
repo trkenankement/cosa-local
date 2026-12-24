@@ -32,6 +32,7 @@ export class Commands {
       { type: 'cosa_local/control', revision: revision ?? panel.view.revision, operation, ...parameters },
       {
         operation, slot, button,
+        retry: () => this.control(operation, parameters, { okText, slot, button }), // with the state the user sees then
         okText: okText ?? result.confirmed,
         sameText: result.alreadySet,
         wanted: wantedState(panel.view, operation, parameters),
@@ -62,7 +63,7 @@ export class Commands {
     const code = this.#outcome(result, error);
     const done = ['confirmed', 'already_set'].includes(code);
     if (done) panel.feedback.succeed(code === 'confirmed' ? command.okText : command.sameText, command);
-    else panel.feedback.fail(code, command);
+    else panel.feedback.fail(code, command, error?.code);
     panel.render();
     return done;
   }

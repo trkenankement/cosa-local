@@ -32,6 +32,48 @@ export function blocks(row) {
   return found;
 }
 
+/** One block of a day gets other times or another profile. Time it gives up goes to its neighbour, time it takes is
+    overwritten. ``block`` is { start, end } as it is in ``row``. */
+export function changeBlock(row, block, { start, end, profile }) {
+  const before = row[block.start - 1] ?? row[block.end];
+  const after = row[block.end] ?? row[block.start - 1];
+  return [...row].map((code, slot) => {
+    if (slot >= start && slot < end) return CODES[profile];
+    if (slot < block.start || slot >= block.end) return code;
+    return slot < start ? before : after;
+  }).join('');
+}
+
+/** The block's time goes to the one before it, or after it at the start of the day. */
+export function removeBlock(row, { start, end }) {
+  const code = row[start - 1] ?? row[end];
+  return row.slice(0, start) + code.repeat(end - start) + row.slice(end);
+}
+
+/** What differs between two programs: [{ days, start, end, from, to }]; days with the same change stand together. */
+export function changes(before, after) {
+  const found = new Map();
+  range(0, 7).forEach(day => {
+    for (let start = 0; start < SLOTS; start++) {
+      const [from, to] = [before[day][start], after[day][start]];
+      if (from === to) continue;
+      let end = start + 1;
+      while (end < SLOTS && before[day][end] === from && after[day][end] === to) end++;
+      const key = [start, end, from, to].join();
+      if (!found.has(key)) found.set(key, { days: [], start, end, from: profileOf(from), to: profileOf(to) });
+      found.get(key).days.push(day);
+      start = end - 1;
+    }
+  });
+  return [...found.values()];
+}
+
+/** What the program plans for this moment in Home Assistant's time zone: { day, profile }. */
+export function plannedNow(rows, zone, now = new Date()) {
+  const slot = isProgram(rows) && zone ? currentSlot(zone, now) : null;
+  return slot === null ? null : { day: Math.floor(slot / SLOTS), profile: profileOf(rows.join('')[slot]) };
+}
+
 /** The next planned change of the profile in Home Assistant's time zone; says nothing about the active mode. */
 export function nextTransition(rows, zone, now = new Date()) {
   if (!isProgram(rows) || typeof zone !== 'string' || !zone) return null;

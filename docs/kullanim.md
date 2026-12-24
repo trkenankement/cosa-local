@@ -9,6 +9,7 @@
 - O an çalışan dilimi de değiştirebilirsiniz. Termostat haftalık programdaysa yeni profile hemen geçer.
 - Siz kaydederken termostattan da değişiklik yapılırsa ekran uyarır. Programı kontrol edip gerekirse yeniden kaydedin.
 - Kayıt sırasında gelen bir otomasyon hata vermez, kayıttan sonra uygulanır.
+- Sık kullandığınız programları **Hazır programlar** bölümünde kendi adınızla şablon olarak saklayabilirsiniz (en çok 20 tane). Bir şablonu uygulamak yalnız taslağı değiştirir; termostata yazmak için yine **Kaydet**'i seçin. Şablonları Home Assistant saklar; cihazın kaydını silerseniz onlar da silinir.
 
 Tek komutla kayıt sentetik bir termostatla denendi, gerçek termostatta henüz denenmedi ([doğrulama kaydı](dogrulama.md)).
 

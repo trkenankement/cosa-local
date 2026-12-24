@@ -3,7 +3,6 @@ import { reportFailure } from './failures.js';
 
 const DAY = 86400000;
 const LONGEST_RANGE = 367;
-const TOLERANCE = 0.5; // comfort: how far from the target still counts as warm enough
 const REFRESH = 60000;
 const ENOUGH = 3600; // seconds of records before shares mean anything
 
@@ -11,7 +10,7 @@ export class Statistics {
   #panel;
   #request = null;
   #answer = null;
-  #answerFor = null; // the period and device the answer belongs to
+  #answerFor = null; // the device, period and tolerance the answer belongs to
   #readAt = 0;
 
   constructor(panel) {
@@ -19,7 +18,8 @@ export class Statistics {
     this.resetPeriod();
   }
 
-  tolerance = TOLERANCE;
+  tolerance = 0.5; // comfort: how far from the target still counts as warm enough, °C
+  picked = null; // label of the column whose values are shown
 
   resetPeriod() {
     this.period = 7;
@@ -31,15 +31,22 @@ export class Statistics {
     this.#request = null;
     this.#answer = null;
     this.#readAt = 0;
+    this.picked = null;
   }
 
   get isReading() {
     return this.#request !== null;
   }
 
-  /** The answer for what is chosen now, otherwise null. */
+  /** The answer for what is chosen now, otherwise null. Another tolerance changes one card only, so until its answer
+      is here the previous one stays; ``shownTolerance`` tells which it is. */
   get current() {
-    return this.#answerFor === this.#key() ? this.#answer : null;
+    const wanted = this.#key();
+    return ['entry', 'period', 'start', 'end'].every(name => this.#answerFor?.[name] === wanted[name]) ? this.#answer : null;
+  }
+
+  get shownTolerance() {
+    return this.#answerFor?.tolerance ?? this.tolerance;
   }
 
   isOld() {
@@ -48,7 +55,18 @@ export class Statistics {
 
   choose(period) {
     this.period = period;
+    this.picked = null;
+    this.#readAgain();
+  }
+
+  chooseTolerance(tolerance) {
+    this.tolerance = tolerance;
+    this.#readAgain();
+  }
+
+  #readAgain() {
     this.#readAt = 0;
+    this.#panel.keepPreferences();
     this.#panel.render();
     void this.read();
   }
@@ -95,7 +113,7 @@ export class Statistics {
 
   #key() {
     const { start, end } = this.period === 'custom' ? this.range : {};
-    return JSON.stringify([this.#panel.entry, this.period, start, end]);
+    return { entry: this.#panel.entry, period: this.period, start, end, tolerance: this.tolerance };
   }
 
   async read() {
@@ -103,7 +121,7 @@ export class Statistics {
     if (!panel.admin || !panel.entry || panel.tab !== 'statistics') return;
     const visit = panel.epoch;
     const key = this.#key();
-    if (this.#request?.visit === visit && this.#request.key === key) return;
+    if (this.#request?.visit === visit && isSame(this.#request.key, key)) return;
     // An earlier device or date range may still be waiting for an answer.
     const request = { visit, key };
     this.#request = request;
@@ -111,15 +129,15 @@ export class Statistics {
     let answer;
     try {
       answer = await panel.read({
-        type: 'cosa_local/statistics', entry_id: panel.entry, days: this.period, tolerance: this.tolerance,
-        ...(this.period === 'custom' ? this.range : {}),
+        type: 'cosa_local/statistics', entry_id: panel.entry, days: key.period, tolerance: key.tolerance,
+        ...(key.period === 'custom' ? { start: key.start, end: key.end } : {}),
       });
     } catch (error) {
       answer = { available: false, failure: reportFailure('reading the statistics', error) };
     }
     if (this.#request !== request) return;
     this.#request = null;
-    if (panel.isCurrent(visit) && key === this.#key()) {
+    if (panel.isCurrent(visit) && isSame(key, this.#key())) {
       this.#answer = answer;
       this.#answerFor = key;
       this.#readAt = Date.now();
@@ -129,8 +147,11 @@ export class Statistics {
 
   async clear() {
     const panel = this.#panel;
-    const { t: { statistics }, entry } = panel;
-    if (!window.confirm(statistics.clearQuestion)) return;
+    const { t: { statistics }, entry, dialogs } = panel;
+    const agreed = await dialogs.ask({
+      title: statistics.clearQuestion, lines: [statistics.clearNote], confirm: statistics.clear, danger: true,
+    });
+    if (!agreed || panel.busy || panel.entry !== entry) return;
     const visit = panel.beginWork();
     panel.render();
     try {
@@ -142,7 +163,7 @@ export class Statistics {
       }
     } catch (error) {
       reportFailure('clearing the statistics', error);
-      if (panel.isCurrent(visit)) window.alert(statistics.clearFailed);
+      if (panel.isCurrent(visit)) panel.feedback.say('error', statistics.clearFailed, { slot: 'storage', tab: 'statistics' });
     }
     if (panel.isCurrent(visit)) {
       panel.busy = false;
@@ -150,22 +171,35 @@ export class Statistics {
     }
   }
 
+  /** For a spreadsheet in the user's language: Turkish ones expect a semicolon and a decimal comma. */
   download(answer) {
     if (this.isReading || this.current !== answer) return;
+    const { format, t: { statistics: { csv } } } = this.#panel;
+    const parts = recordedPeriods(answer);
+    const value = number => (Number.isFinite(number) ? format.plain(number) : '');
     const lines = [
-      ['period', 'demand_seconds', 'observed_seconds', 'room_c', 'target_c'],
-      ...recordedPeriods(answer).map(({ label, seconds, valid, room, target }) => [label, seconds, valid, room, target]),
+      [csv.period, csv.heating, csv.recorded, csv.room, csv.target],
+      ...parts.map(({ label, seconds, valid, room, target }) => [
+        label, value(Math.round(seconds)), value(Math.round(valid)), value(room), value(target),
+      ]),
     ];
-    const file = new Blob([lines.map(line => line.join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(file);
+    const text = lines.map(line => line.join(format.turkish ? ';' : ',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob(['\uFEFF' + text], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = `cosa-${this.period}.csv`;
+    link.download = `cosa-${this.#fileDates(parts)}.csv`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
+
+  #fileDates(parts) {
+    if (this.period === 1) return this.#today();
+    if (this.period === 'yesterday') return new Date(Date.parse(this.#today()) - DAY).toISOString().slice(0, 10);
+    return [...new Set([parts[0].label, parts.at(-1).label])].join('_');
+  }
 }
 
+const isSame = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 export const isEnough = seconds => !Number.isFinite(seconds) || seconds >= ENOUGH;
 
 /** The hours, days or months of an answer that have records. */

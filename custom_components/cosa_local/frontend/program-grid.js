@@ -1,10 +1,11 @@
 /* The timetable: a line for each day, a cell for each quarter hour. Selecting works with the mouse, a finger or
    the keyboard and only marks cells; see program-draft.js for what happens to them. */
 import { h } from './dom.js';
-import { SLOTS, WEEK, profileOf, range, timeLabel } from './program-model.js';
+import { SLOTS, WEEK, blocks, profileOf, range, timeLabel } from './program-model.js';
 
 const DRAG_FROM = 8; // pixels
 const HOURS = [0, 4, 8, 12, 16, 20, 24];
+const NAMED_FROM = 11; // quarters of an hour; a name does not fit into a shorter block
 
 export function programGrid(panel, rows, editable) {
   const { draft, t, view } = panel;
@@ -20,12 +21,15 @@ export function programGrid(panel, rows, editable) {
     onkeydown: event => moveFocus(panel, event),
   },
   h('span', null),
-  h('div.axis', null, HOURS.map(hour => h('span', null, String(hour).padStart(2, '0')))),
+  h('div.axis', { 'aria-hidden': 'true' }, HOURS.map(hour => h('span', null, String(hour).padStart(2, '0')))),
   t.days.map((name, day) => [
     h('button.day', {
-      id: 'grid-day-' + day, title: name, 'aria-label': name, disabled: !editable, onclick: () => draft.toggleDay(day),
+      id: 'grid-day-' + day, class: day === draft.day ? 'current' : '', title: name, 'aria-label': name, disabled: !editable,
+      onclick: () => draft.toggleDay(day),
     }, t.shortDays[day]),
-    dayBar(panel, day, rows[day], editable, conflicts),
+    h('div.dayLine', { class: day === draft.day ? 'current' : '' },
+      dayBar(panel, day, rows[day], editable, conflicts),
+      blockNames(panel, day, rows[day])),
   ]));
 }
 
@@ -56,6 +60,7 @@ function dayBar(panel, day, codes, editable, conflicts) {
         'aria-pressed': chosen,
         tabindex: slot === focusSlot ? 0 : -1,
         disabled: !editable,
+        style: conflict ? `--theirs: var(--${profileOf(device[i])});` : undefined,
         onclick: event => {
           if (event.detail !== 0) return; // the mouse and a finger select while dragging
           draft.block = null;
@@ -64,6 +69,13 @@ function dayBar(panel, day, codes, editable, conflicts) {
       });
     }),
   ));
+}
+
+/** The names on top of the cells, where there is room. The cells say the same to a screen reader. */
+function blockNames({ cache, t }, day, codes) {
+  return cache.get('names-' + day, [codes, t], () => h('div.blockNames', { key: 'names', 'aria-hidden': 'true' },
+    blocks(codes).map(({ start, end, profile }) => h('span.' + profile, { style: `flex-grow: ${end - start};` },
+      end - start >= NAMED_FROM && t.profile[profile]))));
 }
 
 function moveFocus(panel, event) {
@@ -88,6 +100,7 @@ function moveFocus(panel, event) {
 }
 
 export function focusCell(panel, slot) {
+  panel.draft.showDay(Math.floor(slot / SLOTS));
   panel.draft.focusSlot = slot;
   panel.render();
   panel.shadowRoot.querySelector(`[data-cell="${slot}"]`)?.focus({ preventScroll: true });

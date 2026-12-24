@@ -1,4 +1,5 @@
 /* A write without confirmation locks the settings until the thermostat has told its state. This asks it to. */
+import { noticeBox } from './components.js';
 import { h } from './dom.js';
 import { reportFailure } from './failures.js';
 
@@ -61,7 +62,7 @@ export class Resync {
     } catch (error) {
       if (error?.code === 'not_needed') return true;
       reportFailure('asking the thermostat', error);
-      this.#cannotAsk = error?.code === 'cosa_unavailable';
+      this.#cannotAsk = error?.code === 'approval_required';
       return false;
     }
   }
@@ -70,7 +71,7 @@ export class Resync {
 
   button(id) {
     const { resync, resyncing } = this.#panel.t.pending;
-    return h('button.pillAction', {
+    return h('button.primary', {
       id,
       disabled: this.#panel.busy || this.isRunning,
       'aria-busy': this.isRunning ? 'true' : undefined,
@@ -78,18 +79,28 @@ export class Resync {
     }, this.isRunning ? resyncing : resync);
   }
 
-  notice(withButton) {
+  #text() {
+    const { pending } = this.#panel.t;
+    if (this.isRunning) return pending.reconnecting;
+    if (this.#isOffline()) return pending.offline;
+    return this.#failed ? this.#failure() : pending.body;
+  }
+
+  #isOffline() {
+    return !this.isRunning && this.#panel.view?.status?.connected !== true;
+  }
+
+  /** Why the settings are locked, inside the message about the command that was not confirmed. */
+  explanation() {
+    return h('div', { id: 'pendingNotice' }, h('p', { id: 'lockReason' }, this.#text()));
+  }
+
+  notice() {
     if (!this.#panel.isPending()) return null;
-    const { view, t: { pending } } = this.#panel;
-    const offline = !this.isRunning && view?.status?.connected !== true;
-    const text = this.isRunning ? pending.reconnecting
-      : offline ? pending.offline
-        : this.#failed ? this.#failure() : pending.body;
-    return h('div.notice.deviceBanner.pendingNotice', { id: 'pendingNotice' },
-      h('div.bannerText', null,
-        h('div.bannerTitle', null, pending.title),
-        h('p', { id: view?.available ? 'lockReason' : undefined }, text)),
-      withButton && !offline && this.button('resync'));
+    return noticeBox('warn', 'timer', { id: 'pendingNotice' },
+      h('b.bannerTitle', null, this.#panel.t.pending.title),
+      h('p', { id: 'lockReason' }, this.#text()),
+      !this.#isOffline() && this.button('resync'));
   }
 
   #failure() {

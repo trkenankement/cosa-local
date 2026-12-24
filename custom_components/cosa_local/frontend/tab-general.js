@@ -1,23 +1,21 @@
-/* Overview: room, target temperature, mode, profiles and ventilation. */
-import { commandButton, temperatureSteps } from './components.js';
+/* Overview: the target temperature on the dial, what decides it, and ventilation. */
+import { commandButton, noticeBox, row, temperatureSteps } from './components.js';
 import { h } from './dom.js';
 import { glyph } from './icons.js';
-import { PROFILES } from './program-model.js';
+import { PROFILES, nextTransition, plannedNow, timeLabel } from './program-model.js';
 import { TARGET } from './temperature-input.js';
+import { noDeviceCard } from './no-device.js';
 
 export function generalTab(panel) {
-  const { view, feedback } = panel;
+  const { view, feedback, t } = panel;
   const control = view?.available && view.control;
-  if (!control) return [readings(panel), noControls(panel)];
+  if (!control) return noDeviceCard(panel);
   return [
-    readings(panel),
-    targetCard(panel, view),
-    modeCard(panel, view),
-    feedback.at('mode'),
-    profileButtons(panel, view),
-    feedback.at('profiles'),
-    ventilationCard(panel, control),
-    feedback.at('vent'),
+    control.window_detected && noticeBox('', 'window', { id: 'windowOpen' },
+      h('b', null, t.general.windowOpen), h('p', null, t.general.windowOpenNote)),
+    h('div.columns', null,
+      targetCard(panel, view),
+      h('div.stack', null, modeCard(panel, view), ventilationCard(panel, control), feedback.at('vent'))),
   ];
 }
 
@@ -26,79 +24,56 @@ function isLockedForNow(panel, view) {
   return panel.isPending() && ['manual', 'schedule'].includes(view.mode);
 }
 
-function readings({ t, format, view }) {
-  const room = view?.room ?? view?.control ?? {};
-  const humidity = Number.isFinite(room.humidity) ? Math.round(room.humidity) : null;
-  const tile = (label, value) => h('div.tile', null, h('div.label', null, label), h('div.value', null, value));
-  return h('section.roomGrid', { 'aria-label': t.general.readings },
-    tile(t.general.room, format.celsius(room.temperature)),
-    tile(t.general.humidity, humidity === null ? '—' : format.turkish ? `%${humidity}` : `${humidity}%`));
-}
-
-function noControls({ t, view, busy, message }) {
-  const { general } = t;
-  const reason = view?.status?.connected === true ? general.noControlData
-    : view ? general.unreachable
-      : busy ? general.checking : t.shell.failure[message] ?? t.shell.failure.unavailable;
-  return h('section.surface.controlEmpty', null, h('h2', null, general.controls), h('p', null, reason));
-}
+// ---- the target
 
 function targetCard(panel, view) {
-  const { t, feedback, temperatures } = panel;
+  const { t, feedback, dial, format } = panel;
   const { control } = view;
   const { capabilities } = control;
-  const target = temperatures.shown(TARGET, control.target);
+  const target = dial.shown(control.target);
+  const allowed = capabilities.manual_target === true;
+  const room = control.temperature ?? view.room?.temperature;
   const effect = targetEffect(panel, view);
-  return h('section.surface.hero', null,
-    dial(panel, target, control.option),
-    capabilities.manual_target === true || isLockedForNow(panel, view)
-      ? [
-        targetSteps(panel, target, capabilities.manual_target === true),
-        feedback.at('dial'),
-        effect && h('p.small.targetEffect', null, effect),
-      ]
-      : isOtherMode(view) ? h('p.small', null, t.general.targetOtherMode)
-        : capabilities.normal && h('p.small', null, t.general.targetLocked),
-    h('div.heatingLine', { class: control.heating ? 'active' : '' },
-      glyph('flame'), control.heating ? t.general.heating : t.general.idle));
+  return h('section.surface.hero', { 'aria-label': t.general.readings },
+    dial.draw({
+      value: target, room, profile: control.option, allowed,
+      content: [
+        h('span.muted', null, t.general.targetShort),
+        h('span.target', null, format.degrees(target)),
+        h('span.roomNow', null, t.general.roomShort, ' ', h('b', null, format.celsius(room))),
+      ],
+    }),
+    allowed || isLockedForNow(panel, view)
+      ? [targetSteps(panel, target, allowed), stateLine(panel, control), feedback.at('dial'), effect && h('p.small.targetEffect', null, effect)]
+      : [
+        stateLine(panel, control),
+        isOtherMode(view) ? h('p.small', null, t.general.targetOtherMode)
+          : capabilities.normal && h('p.small', null, t.general.targetLocked),
+      ]);
 }
 
 function targetSteps(panel, shown, allowed) {
-  const { t, format } = panel;
+  const { t } = panel;
   return h('div.dialSteps', null, temperatureSteps(panel, TARGET, {
     idPrefix: 'target-', shown, allowed, decrease: t.general.decreaseTarget, increase: t.general.increaseTarget,
-  }, panel.temperatures.isSending(TARGET)
-    ? h('span.small.sending', null, t.common.sending)
-    : h('span.small', null, t.general.step(format.celsius(panel.dialStep)))));
+  }, h('span.small.sending', { 'aria-hidden': 'true' }, panel.temperatures.isSending(TARGET) ? t.common.sending : '')));
+}
+
+function stateLine({ t: { general }, format }, { heating, window_detected: windowOpen, ventilation, humidity }) {
+  const text = heating ? general.heating : windowOpen ? general.notHeatingWindow : ventilation ? general.notHeatingVentilation : general.idle;
+  return h('div.stateLine', null,
+    h('div.heatingLine', { class: heating ? 'active' : '' }, glyph(windowOpen ? 'window' : 'flame'), text),
+    Number.isFinite(humidity) && h('div.muted', null, `${general.humidity} ${format.percent(Math.round(humidity))}`));
 }
 
 /** What else happens when the user changes the target temperature. */
 function targetEffect({ t }, { mode, control }) {
   if (PROFILES.includes(control.target_profile)) return t.general.changesProfile(t.profile[control.target_profile]);
-  return mode === 'manual' && control.option === 'custom' ? '' : t.general.switchesToCustom;
+  if (mode === 'schedule') return t.general.stopsProgram;
+  return control.option === 'custom' ? '' : t.general.switchesToCustom;
 }
 
-function dial({ t, format }, target, option) {
-  const label = `${t.general.target}: ${format.degrees(target)} · ${t.profile[option]}`;
-  const text = (y, cls, content) => h('text.' + cls, { x: 160, y, 'text-anchor': 'middle' }, content);
-  return h('div.dial', null, h('svg', { viewBox: '0 0 320 272', role: 'img', 'aria-label': label },
-    dialTicks(target),
-    text(142, 'dialLabel', t.general.target),
-    text(197, 'target', format.degrees(target)),
-    text(227, 'dialProfile', t.profile[option])));
-}
-
-function dialTicks(target) {
-  const share = Math.max(0, Math.min(1, (target - 5) / 27)); // 5 to 32 °C
-  return Array.from({ length: 49 }, (_, i) => {
-    const angle = ((135 + (270 * i) / 48) * Math.PI) / 180;
-    const major = i % 4 === 0;
-    const at = radius => [160 + radius * Math.cos(angle), 151 + radius * Math.sin(angle)];
-    const [x1, y1] = at(major ? 121 : 129);
-    const [x2, y2] = at(138);
-    return h('line.tick', { class: i / 48 <= share ? 'lit' : '', x1, y1, x2, y2, 'stroke-width': major ? 3.8 : 2.2 });
-  });
-}
+// ---- the weekly program, or one profile until the user says otherwise
 
 /** Station or auto: the mode can be left from here, but the target belongs to the thermostat. */
 function isOtherMode(view) {
@@ -106,88 +81,97 @@ function isOtherMode(view) {
 }
 
 function modeCard(panel, view) {
-  const { t } = panel;
-  const { option } = view.control;
+  const { t: { general }, feedback } = panel;
   return h('section.surface.modeCard', null,
-    h('h2', { id: 'modeHeading' }, t.general.modeHeading),
+    h('h2', { id: 'modeHeading' }, general.modeHeading),
     h('div.modeGroup', { role: 'radiogroup', 'aria-labelledby': 'modeHeading' },
-      modeRow(panel, view, 'schedule', t.general.weeklyProgram, 'calendar', {}),
-      modeRow(panel, view, 'manual', t.mode.manual, 'hand', { profile: option })),
-    h('p.modeNote', null, modeText(panel, view)),
-    h('p.modeNote.profileNote', null, t.general.profileNote));
+      modeOption(panel, view, {
+        id: 'mode-schedule', operation: 'schedule', parameters: {}, slot: 'mode', active: view.mode === 'schedule', icon: 'calendar',
+        title: general.weeklyProgram, note: programNow(panel, view),
+      }),
+      h('p.small.modeNote', null, modeText(panel, view)),
+      h('div.profileButtons', null, PROFILES.map(profile => profileOption(panel, view, profile)))),
+    feedback.at('mode'),
+    feedback.at('profiles'));
 }
 
-/** Why the settings of this card are not as usual. */
-function modeText(panel, view) {
-  const { general, mode } = panel.t;
-  const { capabilities, window_detected: windowOpen } = view.control;
-  if (view.mode === 'ventilation' || capabilities.normal || panel.isPending()) return null;
-  if (windowOpen) return general.windowOpen;
-  return isOtherMode(view) && canChangeMode(view) ? general.otherMode(mode[view.mode] ?? mode.unknown) : general.limits;
+function profileOption(panel, view, profile) {
+  const { t, format } = panel;
+  const { option } = view.control;
+  const isNow = view.mode === 'schedule' && option === profile;
+  return modeOption(panel, view, {
+    id: 'profile-' + profile, operation: 'manual', parameters: { profile }, slot: 'profiles',
+    active: view.mode === 'manual' && option === profile, icon: profile, tone: profile,
+    title: t.profile[profile],
+    note: format.celsius(view.profiles[profile]) + (isNow ? ` · ${t.general.now}` : ''),
+  });
 }
 
 // Radio semantics, but only Tab and Enter/Space activate: arrow keys never write to the device.
-function modeRow(panel, view, mode, label, icon, parameters) {
-  const active = view.mode === mode;
-  const id = 'mode-' + mode;
-  return h('button.modeRow', {
+function modeOption(panel, view, { id, operation, parameters, slot, active, icon, tone = '', title, note }) {
+  return h('button.option', {
     id,
+    class: tone,
     role: 'radio',
     'aria-checked': active,
     'aria-busy': panel.feedback.isBusyWith(id) ? 'true' : undefined,
     disabled: panel.busy || !canChangeMode(view),
     onclick: () => {
-      if (!active) void panel.commands.control(mode, parameters, { slot: 'mode', button: id });
+      if (!active) void panel.commands.control(operation, parameters, { slot, button: id });
     },
-  }, glyph(icon), h('span', null, label), h('i.radio', null));
+  }, glyph(icon), h('span.optionText', null, h('b', null, title), ' ', h('span.muted', null, note)), active && glyph('check', 'selectedMark'));
+}
+
+/** "Now Home · next: 23:00 Sleep" */
+function programNow({ hass, t }, view) {
+  const zone = hass?.config?.time_zone;
+  const now = plannedNow(view.rows, zone);
+  const next = nextTransition(view.rows, zone);
+  if (!now) return t.general.programUnknown;
+  const name = t.profile[now.profile];
+  const current = view.mode === 'schedule' ? t.general.nowIs(name) : t.general.nowWouldBe(name);
+  if (!next) return current;
+  const day = next.day === now.day ? '' : `${t.shortDays[next.day]} `;
+  return `${current} · ${t.general.next}: ${day}${timeLabel(next.slot)} ${t.profile[next.profile]}`;
+}
+
+/** What choosing a profile means now, or why the settings of this card are locked. */
+function modeText(panel, view) {
+  const { general, mode } = panel.t;
+  const { capabilities, window_detected: windowOpen } = view.control;
+  if (view.mode === 'ventilation') return general.lockedByVentilation;
+  if (!capabilities.normal && !panel.isPending()) {
+    if (windowOpen) return general.lockedByWindow;
+    return isOtherMode(view) && canChangeMode(view) ? general.otherMode(mode[view.mode] ?? mode.unknown) : general.limits;
+  }
+  return view.mode === 'manual' ? general.chosenByHand : general.profileNote;
 }
 
 function canChangeMode({ control: { capabilities } }) {
   return capabilities.mode_change ?? capabilities.normal;
 }
 
-function profileButtons(panel, view) {
-  const { t, format } = panel;
-  const { option } = view.control;
-  return h('div.profileButtons', null, PROFILES.map(profile => {
-    const temperature = format.celsius(view.profiles[profile]);
-    return commandButton(panel, {
-      type: 'button.' + profile,
-      id: 'profile-' + profile,
-      operation: 'manual',
-      parameters: { profile },
-      allowed: canChangeMode(view),
-      isDone: view.mode === 'manual' && option === profile, // not disabled: that would take the keyboard focus away
-      'aria-pressed': option === profile,
-      'aria-label': `${t.profile[profile]} ${temperature}`,
-      content: [
-        glyph(profile),
-        h('span.presetTitle', null, t.profile[profile]),
-        h('b', null, temperature),
-        option === profile && glyph('check', 'selectedMark'),
-      ],
-    });
-  }));
-}
+// ---- ventilation
 
 function ventilationCard(panel, control) {
-  const { t, format } = panel;
-  const { capabilities, ventilation, rollback_at: end } = control;
+  const { t: { general }, t } = panel;
+  const { capabilities, ventilation, duration } = control;
   const needsDetection = !ventilation && capabilities.normal && !capabilities.ventilation_on && !control.detection;
-  const endTime = ventilation && typeof end === 'string' ? new Date(end) : null;
-  return h('section.surface.ventCard', null,
-    h('div', null,
-      h('div.ventTitle', null, glyph('wind'), t.general.ventilation),
-      h('p', null, ventilation ? t.common.on : t.common.off),
-      endTime && !Number.isNaN(endTime.valueOf())
-        && h('p', null, `${t.general.ventilationEnd}: ${format.time(endTime, { hour: '2-digit', minute: '2-digit' })}`),
-      needsDetection && h('p.small', { id: 'ventilationReason' }, t.general.ventilationNeedsDetection)),
-    commandButton(panel, {
-      type: ventilation ? 'button.pillAction.active' : 'button.pillAction',
-      id: 'ventilation',
-      operation: ventilation ? 'ventilation_off' : 'ventilation_on',
-      allowed: ventilation ? capabilities.ventilation_off : capabilities.ventilation_on,
-      'aria-describedby': needsDetection ? 'ventilationReason' : undefined,
-      content: ventilation ? t.general.stopVentilation : t.general.startVentilation,
-    }));
+  const label = ventilation ? general.stopVentilation : general.startVentilation(`${duration} ${t.unit.minutes}`);
+  return h('section.surface.ventCard', null, row('wind', general.ventilation, commandButton(panel, {
+    type: ventilation ? 'button.primary' : 'button',
+    id: 'ventilation',
+    operation: ventilation ? 'ventilation_off' : 'ventilation_on',
+    allowed: ventilation ? capabilities.ventilation_off : capabilities.ventilation_on,
+    'aria-label': `${general.ventilation}: ${label}`,
+    'aria-describedby': 'ventilationNote',
+    content: label,
+  }), h('span', { id: 'ventilationNote' }, ventilation ? ventilationState(panel, control.rollback_at)
+    : needsDetection ? general.ventilationNeedsDetection : general.ventilationNote)));
+}
+
+function ventilationState({ t: { common, general }, format }, end) {
+  const time = typeof end === 'string' ? new Date(end) : null;
+  if (!time || Number.isNaN(time.valueOf())) return common.on;
+  return general.ventilationUntil(format.time(time, { hour: '2-digit', minute: '2-digit' }));
 }

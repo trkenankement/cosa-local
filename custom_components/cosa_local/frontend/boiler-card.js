@@ -1,27 +1,37 @@
 /* Boiler flow temperature: the integration's advice and the value the user has set on the boiler. The panel never
    writes to the boiler; it only records value and preference in entities of Home Assistant. */
-import { foldable, row } from './components.js';
+import { noticeBox, row } from './components.js';
 import { h } from './dom.js';
 import { reportFailure } from './failures.js';
+import { SETTINGS } from './no-device.js';
 
 const LIMITS = { low: 30, high: 80 };
 
 export function boilerCard(panel) {
   const { view, t: { boiler }, feedback } = panel;
   const flow = view?.flow;
-  if (!flow || !Number.isFinite(flow.flow)) return null;
+  const card = (...content) => h('section.surface.flowAdvice.stack', null, h('h2', null, boiler.heading), content);
+  if (!flow || !Number.isFinite(flow.flow)) return ['waiting', 'no_outdoor'].includes(view?.flow_status) ? card(whyNone(panel)) : null;
   const isFixed = flow.boiler_mode === 'fixed';
   const writesItself = !Number.isFinite(flow.manual); // to a boiler entity, so there is nothing to enter by hand
   const content = writesItself ? automaticPart : isFixed ? fixedPart : followPart;
-  return h('section.surface.flowAdvice', null,
-    h('h2', null, boiler.heading),
-    flow.hand_blocked && h('p.notice', null, boiler.handBlocked),
-    flow.mode_uncertain && h('p.notice', null, boiler.modeUncertain),
-    flow.output_blocked && h('p.notice', null, boiler.outputBlocked),
+  return card(
+    flow.hand_blocked && h('p.notice.warn', null, boiler.handBlocked),
+    flow.mode_uncertain && h('p.notice.warn', null, boiler.modeUncertain),
+    flow.output_blocked && h('p.notice.warn', null, boiler.outputBlocked),
     flow.stale && h('p.small', null, boiler.stale),
     view.mode_entity && modeSwitch(panel, flow, isFixed),
     content(panel, flow, isFixed),
     feedback.at('boiler'));
+}
+
+/** There is no recommendation (yet): what is missing and where to give it. */
+function whyNone({ view, t: { boiler } }) {
+  if (view.flow_status === 'waiting') return h('p', null, boiler.waiting);
+  return [
+    h('p', null, boiler.noOutdoor),
+    h('div.actions', null, h('a.button', { id: 'boiler-settings', href: SETTINGS }, boiler.openSettings)),
+  ];
 }
 
 function modeSwitch(panel, flow, isFixed) {
@@ -34,16 +44,17 @@ function modeSwitch(panel, flow, isFixed) {
       if (!active || flow.mode_uncertain) void setMode(panel, mode);
     },
   }, label);
-  return h('div.modeSwitch', { role: 'group', 'aria-label': boiler.modeLabel },
+  return h('div.segments.modeSwitch', { role: 'group', 'aria-label': boiler.modeLabel },
     button('follow', boiler.follow, !isFixed), button('fixed', boiler.fixed, isFixed));
 }
 
-function automaticPart(panel, flow, isFixed) {
-  const { boiler } = panel.t;
+const fact = (label, value) => h('div.fact', null, h('span.muted', null, label), typeof value === 'string' ? h('b', null, value) : value);
+
+function automaticPart({ t: { boiler }, format }, flow, isFixed) {
   return [
     isFixed && h('p.small', null, boiler.fixedAutomatic),
-    isFixed && flow.adequacy === 'short' && h('div.notice', { role: 'status' }, boiler.tooLowAutomatic),
-    h('div.deviceRows', null, calculation(panel, flow)),
+    isFixed && flow.adequacy === 'short' && noticeBox('warn', 'flame', { role: 'status' }, boiler.tooLowAutomatic),
+    fact(boiler.live, format.celsius(flow.flow)),
   ];
 }
 
@@ -52,11 +63,10 @@ function fixedPart(panel, flow) {
   const isKnown = Number.isFinite(flow.boiler_set);
   return [
     !isKnown && h('p.notice', null, boiler.askValue),
-    h('div.deviceRows', null,
-      row('gear', boiler.fixedValue, valueSteps(panel, flow)),
-      isKnown && row('timer', boiler.adequacy, boiler.adequate[flow.adequacy] ?? boiler.adequate.unknown)),
+    h('div.facts', null, fact(boiler.fixedValue, valueSteps(panel, flow)), fact(boiler.adviceInfo, whole(format, flow.manual))),
+    isKnown && row('timer', boiler.adequacy, boiler.adequate[flow.adequacy] ?? boiler.adequate.unknown),
     isKnown && flow.adequacy === 'short' && tooLow(panel, flow),
-    details(panel, flow, row('check', boiler.adviceInfo, whole(format, flow.manual))),
+    h('p.small', null, boiler.explanation),
   ];
 }
 
@@ -65,26 +75,30 @@ function tooLow(panel, flow) {
   const current = whole(format, flow.boiler_set);
   const next = Number.isFinite(flow.raise_to) ? whole(format, flow.raise_to) : null;
   return [
-    h('div.notice', { role: 'status' }, boiler.tooLow(current, next)),
-    next && h('button', {
+    noticeBox('warn', 'flame', { role: 'status' }, boiler.tooLow(current, next)),
+    next && h('div.actions', null, h('button', {
       id: 'boiler-raise', disabled: !canRecord(panel), onclick: () => void setValue(panel, flow.raise_to),
-    }, boiler.didRaise(next)),
+    }, boiler.didRaise(next))),
   ];
 }
 
 function followPart(panel, flow) {
-  const { t: { boiler }, format } = panel;
+  const { t: { boiler, common }, format, dialogs } = panel;
   const advice = whole(format, flow.manual);
   const isSet = Number.isFinite(flow.boiler_set);
   const canFollow = !flow.stale && isInRange(flow.manual) && (!isSet || flow.advice);
-  const record = () => {
-    if (window.confirm(boiler.recordQuestion(advice))) void setValue(panel, flow.manual);
+  const record = async () => {
+    const { entry } = panel;
+    const agreed = await dialogs.ask({ title: boiler.recordQuestion(advice), lines: [boiler.recordNote], confirm: common.save });
+    if (agreed && panel.entry === entry) void setValue(panel, flow.manual);
   };
   return [
-    h('div.deviceRows', null, row('flame', boiler.advice, advice), row('gear', boiler.current, valueSteps(panel, flow))),
-    ['raise', 'lower'].includes(flow.advice) && h('div.notice', null, boiler[flow.advice](advice)),
-    canFollow && h('button', { id: 'boiler-followed', disabled: !canRecord(panel), onclick: record }, boiler.didFollow(advice)),
-    details(panel, flow),
+    h('div.facts', null, fact(boiler.advice, advice), fact(boiler.current, valueSteps(panel, flow))),
+    ['raise', 'lower'].includes(flow.advice) && h('p', { id: 'boiler-hint' }, boiler[flow.advice](advice)),
+    canFollow && h('div.actions', null, h('button.primary', {
+      id: 'boiler-followed', disabled: !canRecord(panel), onclick: () => void record(),
+    }, boiler.didFollow(advice))),
+    h('p.small', null, boiler.explanation),
   ];
 }
 
@@ -105,21 +119,17 @@ function valueSteps(panel, flow) {
     button('boiler-dec', '−', boiler.decrease, -1), h('span.stepValue', null, text), button('boiler-inc', '+', boiler.increase, 1));
 }
 
-function details(panel, flow, ...first) {
-  const { boiler } = panel.t;
-  return foldable(panel, 'boiler', boiler.how,
-    h('p.small', null, boiler.explanation), h('div.deviceRows', null, first, calculation(panel, flow)));
-}
-
-function calculation({ t: { boiler }, format }, flow) {
+/** For the technical details of the tab. */
+export function boilerCalculation({ view: { flow }, t: { boiler }, format }) {
+  if (!flow || !Number.isFinite(flow.flow)) return null;
   return [
     row('flame', boiler.live, format.celsius(flow.flow)),
-    row('signal', boiler.curve, format.celsius(flow.curve)),
-    row('home', boiler.roomCorrection, format.difference(flow.room_correction)),
-    row('refresh', boiler.learnedShift, format.difference(flow.trim)),
     row('wind', boiler.outdoor, format.celsius(flow.outdoor)),
     Number.isFinite(flow.cold_outdoor) && row('calendar', boiler.coldest, format.celsius(flow.cold_outdoor)),
-    row('info', boiler.condensing, flow.condensing ? boiler.condensingYes : boiler.condensingNo),
+    row('info', boiler.curve, format.celsius(flow.curve)),
+    row('home', boiler.roomCorrection, format.difference(flow.room_correction)),
+    row('refresh', boiler.learnedShift, format.difference(flow.trim)),
+    row('check', boiler.condensing, flow.condensing ? boiler.condensingYes : boiler.condensingNo),
   ];
 }
 

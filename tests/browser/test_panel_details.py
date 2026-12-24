@@ -79,29 +79,32 @@ def test_a07_last_device_and_tab_after_closing_the_browser_tab(open_panel):
 
 def test_a10_no_day_chosen_says_so(page):
     tab(page, 'program')
-    open_section(page, 'Aralık seç')
+    page.locator('#grid-day-0').click()  # the shown day is chosen beforehand
+    open_section(page, 'Aralık ekle')
     page.locator('#range-day-0').click()
-    page.locator('#range-select').click()
-    expect(status(page)).to_have_text('Önce en az bir gün seçin.')
+    page.locator('#range-apply').click()
+    expect(status(page).locator('.statusText')).to_have_text('Önce en az bir gün seçin.')
     page.locator('#range-day-2').click()
-    page.locator('#range-select').click()
+    page.locator('#range-apply').click()
     expect(status(page)).to_have_count(0)
 
 
 def test_a10_a16_copying_needs_days_chosen_by_the_user(page):
     tab(page, 'program')
-    open_section(page, 'Gün kopyala')
+    open_section(page, 'Başka günlere kopyala')
     assert page.locator('[id^=copy-day-][aria-pressed=true]').count() == 0
     page.locator('#copy-apply').click()
-    expect(status(page)).to_have_text('Önce kopyalanacak günleri seçin.')
+    expect(status(page).locator('.statusText')).to_have_text('Önce kopyalanacak günleri seçin.')
     assert undo_steps(page) == 0
 
 
 def test_a16_a_new_source_starts_without_target_days(page):
     tab(page, 'program')
-    open_section(page, 'Gün kopyala')
+    open_section(page, 'Başka günlere kopyala')
+    page.locator('#grid-day-0').click()
     page.locator('#copy-day-1').click()
-    page.locator('#copy-source').select_option('5')
+    expect(page.locator('#copy-day-1')).to_have_attribute('aria-pressed', 'true')
+    page.locator('#grid-day-5').click()  # the shown day is the source
     assert page.locator('[id^=copy-day-][aria-pressed=true]').count() == 0
 
 
@@ -111,16 +114,17 @@ def test_a47_painting_the_same_profile_changes_nothing(page):
     page.locator('#paint-sleep').click()  # it is sleep already
     assert undo_steps(page) == 0
     expect(page.locator('[data-cell].selected')).to_have_count(1)
-    expect(status(page)).to_have_text('Seçilen dilimler zaten böyle, bir şey değişmedi.')
+    expect(status(page)).to_have_text('Seçilen saatler zaten böyle, bir şey değişmedi.')
 
 
 def test_a47_copying_an_equal_day_changes_nothing(page):
     tab(page, 'program')
-    open_section(page, 'Gün kopyala')
+    open_section(page, 'Başka günlere kopyala')
+    page.locator('#grid-day-0').click()
     page.locator('#copy-day-1').click()  # all days are equal
     page.locator('#copy-apply').click()
     assert undo_steps(page) == 0
-    expect(page.locator('#draft-undo')).to_be_disabled()
+    expect(page.locator('#draft-undo')).to_have_count(0)
     expect(status(page)).to_have_text('Bu günler zaten aynı, bir şey değişmedi.')
 
 
@@ -134,11 +138,11 @@ def test_a47_copying_an_equal_day_changes_nothing(page):
 ])
 def test_a11_date_range_names_the_real_problem(page, start, end, message):
     statistics(page, DAY)
-    open_section(page, 'Özel tarih aralığı')
+    page.locator('#stats-dates').click()
     page.evaluate("d=>{d.forEach(([k,v])=>{const e=ui().shadowRoot.getElementById(k);e.value=v;e.dispatchEvent(new Event('input'))})}",
                   [['stats-start', start], ['stats-end', end]])
     page.locator('#stats-custom').click()
-    expect(status(page)).to_have_text(message)
+    expect(status(page).locator('.statusText')).to_have_text(message)
     expect(page.get_by_role('alert')).to_have_text(message)
     page.evaluate("d=>{d.forEach(([k,v])=>{const e=ui().shadowRoot.getElementById(k);e.value=v;e.dispatchEvent(new Event('input'))})}",
                   [['stats-start', '2026-05-01'], ['stats-end', '2026-05-10']])
@@ -185,7 +189,7 @@ def test_a13_a_finished_period_does_not_collect_any_more(page):
 def test_a13_little_of_a_long_period_is_given_as_time(page):
     statistics(page, {**DAY, 'valid': 7200, 'coverage': .002, 'eligible': 7000})
     assert 'Bu dönemin yalnız 2 sa 0 dk kadarı kayıtlı' in text(page)
-    assert '%0' not in page.locator('.notice').first.inner_text()
+    assert '%0' not in page.locator('#stats-coverage').inner_text()
 
 
 def test_a38_unreadable_statistics_file_is_named(page):
@@ -199,9 +203,8 @@ def test_a27_says_why_ventilation_is_not_possible(page):
     page.evaluate('detection=false')
     poll(page)
     expect(page.locator('#ventilation')).to_be_disabled()
-    expect(page.locator('#ventilationReason')).to_have_text(
-        'Havalandırma için “Açık pencere algılama” açık olmalı. Cihaz sekmesinden açabilirsiniz.')
-    expect(page.locator('#ventilation')).to_have_attribute('aria-describedby', 'ventilationReason')
+    expect(page.locator('#ventilationNote')).to_have_text('Önce Cihaz sekmesinde “Açık pencere algılama” ayarını açın.')
+    expect(page.locator('#ventilation')).to_have_attribute('aria-describedby', 'ventilationNote')
 
 
 @pytest.mark.parametrize(('mode', 'name'), [('station', 'İstasyon'), ('auto', 'Otomatik')])
@@ -249,7 +252,7 @@ def test_a33_half_of_the_target_change_is_said(page):
     page.locator('#resync-here').click()
     expect(status(page).locator('.statusText')).to_have_text(
         'Özel profilinin sıcaklığı 22,1 °C oldu ama termostat bu profile geçmedi; hâlâ önceki hedefle çalışıyor. '
-        'Geçmek için “Özel” düğmesine basın.', timeout=8000)
+        'Geçmek için “Özel”i seçin.', timeout=8000)
     assert commands(page) == ['manual_target']
     page.locator('#profile-custom').click()
     expect(status(page)).to_have_text('Cihaz değişikliği doğruladı.')
@@ -258,7 +261,7 @@ def test_a33_half_of_the_target_change_is_said(page):
 def test_a35_keyboard_choice_of_a_profile_keeps_the_focus(page):
     page.locator('#profile-sleep').focus()
     page.keyboard.press('Enter')
-    expect(page.locator('#profile-sleep')).to_have_attribute('aria-pressed', 'true')
+    expect(page.locator('#profile-sleep')).to_have_attribute('aria-checked', 'true')
     page.wait_for_function('!ui().busy')
     assert page.evaluate('ui().shadowRoot.activeElement?.id') == 'profile-sleep'
     page.keyboard.press('Enter')  # it is active already
@@ -321,7 +324,6 @@ def test_a44_changes_in_different_slots_need_no_decision(page):
     page.evaluate("rows=rows.map((r,i)=>i===6?'5'+r.slice(1):r);rev='d'.repeat(64)")
     poll(page)
     expect(page.locator('#conflict')).to_have_count(0)
-    page.once('dialog', lambda dialog: dialog.accept())
     page.locator('#draft-compare').click()
     expect(page.locator('#draft-save')).to_be_enabled()
 
@@ -369,7 +371,7 @@ def test_a57_an_entry_that_cannot_reconnect_by_itself(page):
     page.evaluate("""() => {
       const answer = fakeHass.callWS;
       fakeHass.callWS = msg => msg.type === 'cosa_local/resync'
-        ? Promise.reject({code: 'cosa_unavailable', message: 'The device session cannot be renewed'}) : answer(msg);
+        ? Promise.reject({code: 'approval_required', message: 'A new session must be approved by hand'}) : answer(msg);
       losesReply = true;
     }""")
     page.locator('#profile-sleep').click()
@@ -429,6 +431,8 @@ def test_e03_statistics_say_why_they_failed(page):
 
 def test_e10_a_poll_changes_only_what_is_different(page):
     tab(page, 'program')
+    page.locator('#grid-day-0').click()  # the list beside the timetable shows another day than the one that changes
+    page.locator('#quick-clear').click()
     page.evaluate("""() => {
       window.changes = 0;
       window.cells = [...ui().shadowRoot.querySelectorAll('[data-cell]')];
@@ -448,7 +452,7 @@ def test_e10_a_poll_changes_only_what_is_different(page):
 def test_f01_history_of_the_simulation_is_marked_as_an_example(page):
     statistics(page, {**DAY, 'simulation': True})
     expect(page.locator('#exampleNote')).to_have_text('Örnek kayıtlar: simülasyonun geçmişi uydurmadır, gerçek ölçüm değildir.')
-    open_section(page, 'Geçmişi yönet')
+    open_section(page, 'Kayıtları indir ya da sil')
     expect(page.locator('#stats-csv')).to_be_visible()
     expect(page.locator('#stats-clear')).to_have_count(0)
 
