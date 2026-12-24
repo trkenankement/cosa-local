@@ -227,7 +227,8 @@ def tick(runtime):
             snap.mode, snap.option, snap.open_window_state)
         now = time()
         options = runtime.statistics_entry.options
-        ready = _clock_ready(runtime, stats, now, monotonic())
+        # A made-up history has no saved file that a wrong clock could spoil.
+        ready = runtime.simulation or _clock_ready(runtime, stats, now, monotonic())
         if ready and runtime.statistics_shadow is not None:
             _release(runtime)
         if ready and runtime.statistics_boot is not None:

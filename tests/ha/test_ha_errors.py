@@ -467,3 +467,39 @@ async def test_resync_of_a_hand_approved_entry_says_so(hass, hass_ws_client, sim
     msg = await client.receive_json()
     assert not msg['success'] and msg['error']['code'] == 'approval_required'
     assert not dropped
+
+
+async def test_history_of_the_simulation_can_be_cleared(hass, hass_ws_client, simulation):
+    from custom_components.cosa_local import statistics_ha
+    client = await hass_ws_client(hass)
+    runtime = simulation.runtime_data
+
+    async def clear(number):
+        await client.send_json({'id': number, 'type': 'cosa_local/statistics/clear',
+                                'entry_id': simulation.entry_id, 'confirm': True})
+        return await client.receive_json()
+    assert runtime.statistics.hours
+    for number in (1, 2):
+        assert (await clear(number))['success'] and not runtime.statistics.hours
+    statistics_ha.tick(runtime)  # and it goes on recording
+    assert runtime.statistics.last is not None
+    # No history at all, for instance because it could not be read: refused, not a fault.
+    runtime.statistics = runtime.statistics_store = None
+    msg = await clear(3)
+    assert not msg['success'] and msg['error']['code'] == 'not_found'
+
+
+async def test_a_clock_change_does_not_stop_the_simulation(hass, simulation, monkeypatch, caplog):
+    """The made-up history has no saved file to protect, so there is nothing to ask about the clock."""
+    from time import monotonic, time
+    from homeassistant.helpers import issue_registry as ir
+    from custom_components.cosa_local import statistics_ha
+    runtime = simulation.runtime_data
+    statistics_ha.tick(runtime)
+    for days in (3, -3):  # the computer slept, or its clock was corrected
+        monkeypatch.setattr(statistics_ha, 'time', lambda moved=days * 86400: time() + moved)
+        monkeypatch.setattr(statistics_ha, 'monotonic', monotonic)
+        for _ in range(3):
+            statistics_ha.tick(runtime)
+    assert 'observation skipped' not in caplog.text
+    assert not [issue for _, issue in ir.async_get(hass).issues if issue.startswith('statistics_clock')]
