@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 pytest.importorskip('playwright', reason='needs playwright and Chromium (CI "browser" job)')
-from panel_page import DESKTOP, FULL, PHONE, commands, poll, scrolled, status, swipe, tab  # noqa: E402
+from panel_page import DESKTOP, FULL, PHONE, TABS, commands, paint, poll, scrolled, status, swipe, tab  # noqa: E402
 from playwright.sync_api import expect  # noqa: E402
 
 TRANSLATIONS = Path(__file__).resolve().parents[2] / 'custom_components/cosa_local/translations'
@@ -334,3 +334,37 @@ def test_the_panel_names_options_as_home_assistant_shows_them(open_panel, langua
     for text, option in (('ui().t.pending.cannotAsk', translation['selector']['legacy_action']['options']['approve_startup']),
                          ('ui().t.noDevice.firstTime', menu['native']), ('ui().t.boiler.noOutdoor', menu['outdoor'])):
         assert f'“{option}”' in page.evaluate(text)
+
+
+def test_a_message_does_not_touch_the_profiles(page):
+    page.evaluate("refuse='stale'")
+    page.locator('#profile-sleep').click()
+    message, buttons = status(page).bounding_box(), page.locator('.profileButtons').bounding_box()
+    assert message['y'] - (buttons['y'] + buttons['height']) >= 8
+
+
+@pytest.mark.parametrize('name', TABS)
+def test_every_tab_explains_a_lost_thermostat_once(open_panel, name):
+    page = open_panel(setup=FULL + 'online=false;')
+    tab(page, name)
+    expect(page.locator('main').get_by_text('Termostata ulaşılamıyor', exact=True)).to_have_count(1)
+    expect(page.locator('main')).not_to_contain_text('alınamadı')
+    assert page.locator('.notice, .status, #no-device').count() == 1
+
+
+@pytest.mark.parametrize('language', ['tr', 'en'])
+def test_a_draft_is_said_to_be_kept_while_offline(open_panel, language):
+    page = open_panel(setup=FULL, language=language)
+    paint(page)
+    page.evaluate('online=false')
+    poll(page)
+    expect(page.locator('#no-device')).to_contain_text('Taslağınız duruyor.' if language == 'tr' else 'Your draft is kept.')
+
+
+def test_an_open_window_is_the_reason_in_every_tab(open_panel):
+    """The thermostat reports ventilation as its mode while a window is open."""
+    page = open_panel(setup='''mode='ventilation';const read=fakeHass.callWS;fakeHass.callWS=async m=>{const a=await read(m);
+      if(a.control)a.control.window_detected=true;return a;};''')
+    expect(page.locator('.modeNote')).to_have_text('Pencere kapanınca yeniden seçebilirsiniz.')
+    tab(page, 'device')
+    expect(page.locator('.deviceBanner .bannerTitle')).to_have_text('Açık pencere algılandı')

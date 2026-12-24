@@ -58,4 +58,5 @@ export const GENERAL = `
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.5rem), 1fr)); gap: var(--space-2); width: 100%; }
 .fact { padding: var(--space-3); border-radius: var(--round-small); background: color-mix(in srgb, var(--text) 5%, var(--card)); }
 .fact > b { display: block; font-size: var(--font-large); font-weight: 400; line-height: 1.3; }
+.modeCard .status { margin-top: var(--space-3); }
 `;

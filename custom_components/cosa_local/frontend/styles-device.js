@@ -28,6 +28,7 @@ h3 { margin: 0; font-size: var(--font-small); font-weight: 500; color: var(--mut
 .pidEditor { padding: var(--space-3) 0; border-top: var(--line); }
 .panelPrefs { border-top: var(--line); }
 .deviceSettings .deviceRows:empty { display: none; }
+.deviceRows:empty + .panelPrefs { border-top: 0; }
 .stepper .stepValue { font-size: min(var(--font-large), 9cqw); }
 .fact .stepper { justify-content: space-between; }
 .fact .stepValue { flex: 1; min-width: 0; text-align: center; white-space: nowrap; }

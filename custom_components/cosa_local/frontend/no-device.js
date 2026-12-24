@@ -4,12 +4,13 @@ import { glyph } from './icons.js';
 
 export const SETTINGS = '/config/integrations/integration/cosa_local';
 
-export function noDeviceCard(panel) {
+/** ``note``: something of this tab that the user may worry about. */
+export function noDeviceCard(panel, note) {
   const { view, busy } = panel;
   const { title, lines, icon = 'wifi', actions = [] } = !view && busy ? { title: panel.t.general.checking, lines: [] } : explain(panel);
   return h('section.surface.noDevice', { id: 'no-device' },
     glyph(icon), h('h2', null, title), lines.filter(Boolean).map(line => h('p', null, line)),
-    view && readings(panel), h('div.actions', null, actions));
+    note && h('p', null, note), view && readings(panel), h('div.actions', null, actions));
 }
 
 /** Never seen since Home Assistant started: this can be a new thermostat or one that is only off. */

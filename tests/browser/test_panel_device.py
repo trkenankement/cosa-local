@@ -97,3 +97,8 @@ def test_tab_reaches_every_control_in_reading_order(open_panel, size):
             reached.append(focused)
         assert len(reached) == wanted, name
         assert reached == sorted(reached), name
+
+
+def test_no_line_above_the_only_setting(open_panel):
+    page = device(open_panel, FULL + 'online=false;')
+    assert page.locator('.panelPrefs').evaluate('e=>getComputedStyle(e).borderTopWidth') == '0px'

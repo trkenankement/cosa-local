@@ -30,8 +30,9 @@ function lockNotice(panel) {
   const { view, t: { device: { banner } } } = panel;
   const { capabilities, ventilation, window_detected: windowOpen } = view.control ?? {};
   if (panel.isPending() || !view.control || capabilities.normal === true) return null;
-  const [icon, title, text] = view.mode === 'ventilation' || ventilation === true ? ['wind', banner.ventilation, banner.ventilationBody]
-    : windowOpen ? ['window', banner.window, banner.windowBody] : ['lock', banner.locked, banner.lockedBody];
+  // The mode is ventilation as well while a window is open.
+  const [icon, title, text] = windowOpen ? ['window', banner.window, banner.windowBody]
+    : view.mode === 'ventilation' || ventilation === true ? ['wind', banner.ventilation, banner.ventilationBody] : ['lock', banner.locked, banner.lockedBody];
   return noticeBox('', icon, { class: 'deviceBanner' }, h('b.bannerTitle', null, title), h('p', { id: 'lockReason' }, text));
 }
 

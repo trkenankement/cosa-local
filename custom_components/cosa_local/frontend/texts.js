@@ -367,14 +367,6 @@ const TABLE = {
     },
     lastRead: ['Son okuma', 'Last read'],
     mode: ['Mod', 'Mode'],
-    draftOffline: [
-      'Taslak korunuyor. Cihaz verisi gelene kadar yazma kapalı.',
-      'Draft retained. Writing disabled until fresh device data returns.',
-    ],
-    notReadYet: [
-      'Cihazın güncel haftalık programı henüz alınamadı.',
-      'Fresh device program is not available yet.',
-    ],
     profileTemperature: {
       home: ['Evde profili sıcaklığı', 'Home preset temperature'],
       sleep: ['Uyku profili sıcaklığı', 'Sleep preset temperature'],

@@ -1,6 +1,7 @@
 /* Weekly program: the week, the day editor, templates and the draft's save bar. */
 import { noticeBox, temperatureSteps } from './components.js';
 import { h } from './dom.js';
+import { noDeviceCard } from './no-device.js';
 import { dayEditor } from './program-day.js';
 import { focusCell, programGrid } from './program-grid.js';
 import { PROFILES, isProgram, nextTransition, timeLabel } from './program-model.js';
@@ -13,7 +14,7 @@ export function programTab(panel) {
   const { view, draft, t } = panel;
   if (!view?.available) {
     return [
-      noticeBox('warn', 'wifi', {}, draft.isDirty() ? t.program.draftOffline : t.program.notReadYet),
+      noDeviceCard(panel, draft.isDirty() && t.result.draftKept),
       templates(panel, { editable: false }),
     ];
   }

@@ -62,7 +62,7 @@ function targetSteps(panel, shown, allowed) {
 function stateLine({ t: { general }, format }, { heating, window_detected: windowOpen, ventilation, humidity }) {
   const text = heating ? general.heating : windowOpen ? general.notHeatingWindow : ventilation ? general.notHeatingVentilation : general.idle;
   return h('div.stateLine', null,
-    h('div.heatingLine', { class: heating ? 'active' : '' }, glyph(windowOpen ? 'window' : 'flame'), text),
+    h('div.heatingLine', { class: heating ? 'active' : '' }, glyph(windowOpen && !heating ? 'window' : 'flame'), text),
     Number.isFinite(humidity) && h('div.muted', null, `${general.humidity} ${format.percent(Math.round(humidity))}`));
 }
 
@@ -139,9 +139,9 @@ function programNow({ hass, t }, view) {
 function modeText(panel, view) {
   const { general, mode } = panel.t;
   const { capabilities, window_detected: windowOpen } = view.control;
+  if (windowOpen && !capabilities.normal && !panel.isPending()) return general.lockedByWindow;
   if (view.mode === 'ventilation') return general.lockedByVentilation;
   if (!capabilities.normal && !panel.isPending()) {
-    if (windowOpen) return general.lockedByWindow;
     return isOtherMode(view) && canChangeMode(view) ? general.otherMode(mode[view.mode] ?? mode.unknown) : general.limits;
   }
   return view.mode === 'manual' ? general.chosenByHand : general.profileNote;
