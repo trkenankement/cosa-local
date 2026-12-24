@@ -38,7 +38,8 @@ export class Formatter {
 
   percent(value, digits = 0) {
     if (!isNumber(value)) return '—';
-    return this.turkish ? '%' + this.number(value, '', digits) : this.number(value, '%', digits);
+    const number = this.number(value, '', digits);
+    return this.turkish ? '%' + number : number + '%';
   }
 
   share(value) {
