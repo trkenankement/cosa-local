@@ -308,7 +308,9 @@ async def test_panel_entries_carry_the_entry_title(hass, hass_ws_client, simulat
     await client.send_json({'id': 1, 'type': 'cosa_local/entries'})
     msg = await client.receive_json()
     assert msg['success']
-    assert msg['result'] == [{'entry_id': simulation.entry_id, 'simulation': True, 'title': 'Salon'}]
+    (entry,) = msg['result']
+    assert (entry['entry_id'], entry['simulation'], entry['title']) == (simulation.entry_id, True, 'Salon')
+    assert (entry['state'], entry['disabled'], entry['reason']) == ('loaded', False, None)
 
 
 async def test_history_ranges_and_explicit_clear(hass, hass_ws_client, simulation):

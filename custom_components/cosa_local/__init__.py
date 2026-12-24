@@ -28,6 +28,7 @@ async def async_setup(hass, config):
 
     panel = await hass.async_add_executor_job(importlib.import_module, f'{__name__}.panel')
     await panel.setup(hass)
+    await panel.show_panel(hass)
     return True
 
 
@@ -46,6 +47,9 @@ def setup_failure(err: BaseException) -> str:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    from .panel import show_panel
+
+    await show_panel(hass)
     runtime = await _open_runtime(hass, entry)
     entry.runtime_data = runtime
     runtime.on_listener_failed = lambda: listener_failed(hass, entry)
@@ -57,9 +61,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await _attach_helpers(hass, entry, runtime)
         await hass.config_entries.async_forward_entry_setups(entry, list(PLATFORMS))
         platforms_loaded = True
-        from .panel import add_entry
-
-        await add_entry(hass, entry)
+        hass.data[DOMAIN]['entries'][entry.entry_id] = runtime
         _close_at_shutdown(hass, entry, runtime)
         # Listening again: a notice from an earlier listener failure is resolved.
         from homeassistant.helpers import issue_registry as ir
@@ -70,6 +72,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             if platforms_loaded:
                 await hass.config_entries.async_unload_platforms(entry, list(PLATFORMS))
         finally:
+            hass.data[DOMAIN]['entries'].pop(entry.entry_id, None)
             _remove_issues(runtime)
             await runtime.close()
         raise
@@ -371,11 +374,10 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         return False
     if (sending := hass.data.get(DOMAIN, {}).get('wifi_setup', {}).get(entry.entry_id)) is not None:
         sending.cancel()  # Wi-Fi setup started in the options dialog
-    from .panel import remove_entry
     from . import statistics_ha
 
     try:
-        await remove_entry(hass, entry)
+        hass.data[DOMAIN]['entries'].pop(entry.entry_id, None)
         await entry.runtime_data.templates.close()
         _remove_issues(entry.runtime_data)
     finally:
@@ -395,6 +397,10 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     import logging
     from homeassistant.helpers.storage import Store
 
+    if DOMAIN in hass.data:
+        from .panel import hide_panel_after_last
+
+        await hide_panel_after_last(hass)
     log = logging.getLogger(__name__)
     for key in ('cosa_local_flow', 'cosa_local_stats', 'cosa_local_guard', 'cosa_local_templates'):
         try:
