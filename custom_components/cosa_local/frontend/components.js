@@ -2,6 +2,8 @@
 import { h } from './dom.js';
 import { glyph } from './icons.js';
 
+const LIMITS = { low: 5, high: 32 }; // °C, of the thermostat
+
 /** One line of a card: icon and name on the left, the value (text or a control) on the right. */
 export function row(icon, label, value) {
   return h('div.deviceRow', null,
@@ -32,13 +34,15 @@ export function choice(panel, { id, label, options, value, disabled = false, onc
   }, options.map(([key, text]) => h('option', { key: String(key), value: String(key) }, text)));
 }
 
-/** A button that sends one command to the thermostat. */
-export function commandButton(panel, { id, type = 'button', operation, parameters = {}, allowed, content, ...attributes }) {
+/** A button that sends one command to the thermostat. ``isDone``: the thermostat is like this already. */
+export function commandButton(panel, { id, type = 'button', operation, parameters = {}, allowed, isDone, content, ...attributes }) {
   return h(type, {
     id,
     disabled: panel.busy || !allowed,
     'aria-busy': panel.feedback.isBusyWith(id) ? 'true' : undefined,
-    onclick: () => void panel.commands.control(operation, parameters, { button: id }),
+    onclick: () => {
+      if (!isDone) void panel.commands.control(operation, parameters, { button: id });
+    },
     ...attributes,
   }, content);
 }
@@ -47,11 +51,11 @@ export function commandButton(panel, { id, type = 'button', operation, parameter
 export function temperatureSteps(panel, setting, { idPrefix, shown, allowed, decrease, increase }, between) {
   const now = `${panel.t.common.now} ${panel.format.celsius(shown)}`;
   const button = (sign, label, id, step) => {
-    const next = Math.round((shown + step) * 10) / 10;
+    const next = Math.round(Math.min(LIMITS.high, Math.max(LIMITS.low, shown + step)) * 10) / 10;
     return h('button', {
       id: idPrefix + id,
       'aria-label': `${label}, ${now}`,
-      disabled: panel.busy || !allowed || next < 5 || next > 32,
+      disabled: panel.busy || !allowed || next === shown,
       onclick: () => panel.temperatures.change(setting, next),
     }, sign);
   };

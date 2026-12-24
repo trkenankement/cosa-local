@@ -57,7 +57,8 @@ function targetCard(panel, view) {
         feedback.at('dial'),
         effect && h('p.small.targetEffect', null, effect),
       ]
-      : capabilities.normal && h('p.small', null, t.general.targetLocked),
+      : isOtherMode(view) ? h('p.small', null, t.general.targetOtherMode)
+        : capabilities.normal && h('p.small', null, t.general.targetLocked),
     h('div.heatingLine', { class: control.heating ? 'active' : '' },
       glyph('flame'), control.heating ? t.general.heating : t.general.idle));
 }
@@ -99,18 +100,30 @@ function dialTicks(target) {
   });
 }
 
+/** Station or auto: the mode can be left from here, but the target belongs to the thermostat. */
+function isOtherMode(view) {
+  return !['schedule', 'manual', 'ventilation'].includes(view.mode);
+}
+
 function modeCard(panel, view) {
   const { t } = panel;
-  const { capabilities, option, ventilation } = view.control;
-  const known = ['schedule', 'manual'].includes(view.mode);
+  const { option } = view.control;
   return h('section.surface.modeCard', null,
     h('h2', { id: 'modeHeading' }, t.general.modeHeading),
     h('div.modeGroup', { role: 'radiogroup', 'aria-labelledby': 'modeHeading' },
       modeRow(panel, view, 'schedule', t.general.weeklyProgram, 'calendar', {}),
       modeRow(panel, view, 'manual', t.mode.manual, 'hand', { profile: option })),
-    !known && h('p.modeNote', null, t.general.modeIs(t.mode[view.mode] ?? t.mode.unknown)),
-    !capabilities.normal && !ventilation && !isLockedForNow(panel, view) && h('p', null, t.general.limits),
+    h('p.modeNote', null, modeText(panel, view)),
     h('p.modeNote.profileNote', null, t.general.profileNote));
+}
+
+/** Why the settings of this card are not as usual. */
+function modeText(panel, view) {
+  const { general, mode } = panel.t;
+  const { capabilities, window_detected: windowOpen } = view.control;
+  if (view.mode === 'ventilation' || capabilities.normal || panel.isPending()) return null;
+  if (windowOpen) return general.windowOpen;
+  return isOtherMode(view) && canChangeMode(view) ? general.otherMode(mode[view.mode] ?? mode.unknown) : general.limits;
 }
 
 // Radio semantics, but only Tab and Enter/Space activate: arrow keys never write to the device.
@@ -143,7 +156,8 @@ function profileButtons(panel, view) {
       id: 'profile-' + profile,
       operation: 'manual',
       parameters: { profile },
-      allowed: canChangeMode(view) && !(view.mode === 'manual' && option === profile),
+      allowed: canChangeMode(view),
+      isDone: view.mode === 'manual' && option === profile, // not disabled: that would take the keyboard focus away
       'aria-pressed': option === profile,
       'aria-label': `${t.profile[profile]} ${temperature}`,
       content: [
@@ -159,18 +173,21 @@ function profileButtons(panel, view) {
 function ventilationCard(panel, control) {
   const { t, format } = panel;
   const { capabilities, ventilation, rollback_at: end } = control;
+  const needsDetection = !ventilation && capabilities.normal && !capabilities.ventilation_on && !control.detection;
   const endTime = ventilation && typeof end === 'string' ? new Date(end) : null;
   return h('section.surface.ventCard', null,
     h('div', null,
       h('div.ventTitle', null, glyph('wind'), t.general.ventilation),
       h('p', null, ventilation ? t.common.on : t.common.off),
       endTime && !Number.isNaN(endTime.valueOf())
-        && h('p', null, `${t.general.ventilationEnd}: ${format.time(endTime, { hour: '2-digit', minute: '2-digit' })}`)),
+        && h('p', null, `${t.general.ventilationEnd}: ${format.time(endTime, { hour: '2-digit', minute: '2-digit' })}`),
+      needsDetection && h('p.small', { id: 'ventilationReason' }, t.general.ventilationNeedsDetection)),
     commandButton(panel, {
       type: ventilation ? 'button.pillAction.active' : 'button.pillAction',
       id: 'ventilation',
       operation: ventilation ? 'ventilation_off' : 'ventilation_on',
       allowed: ventilation ? capabilities.ventilation_off : capabilities.ventilation_on,
+      'aria-describedby': needsDetection ? 'ventilationReason' : undefined,
       content: ventilation ? t.general.stopVentilation : t.general.startVentilation,
     }));
 }

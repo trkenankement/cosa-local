@@ -35,6 +35,7 @@ export class Commands {
         okText: okText ?? result.confirmed,
         sameText: result.alreadySet,
         wanted: wantedState(panel.view, operation, parameters),
+        half: operation === 'manual_target' ? halfState(panel.view, parameters.value) : undefined,
         quiet: SHOWS_SENDING_ITSELF.includes(operation),
       },
     );
@@ -98,7 +99,6 @@ function halfState(before, value) {
 
 /** A function that tells later whether the device has the requested state after all. */
 function wantedState(before, operation, parameters) {
-  const near = (a, b) => Math.abs(a - b) < 0.05;
   const permanent = before.control.target_profile;
   return {
     manual_target: view => isNear(permanent ? view.profiles[permanent] : view.control.target, parameters.value),

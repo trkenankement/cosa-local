@@ -54,9 +54,11 @@ export class Feedback {
     }, SUCCESS_SHOWN);
   }
 
-  fail(code, command) {
-    const { result } = this.#panel.t;
-    const text = result[code](result.subject[command.operation]);
+  fail(reported, command) {
+    const { t: { result }, view, format } = this.#panel;
+    const half = this.#panel.isPending() || !view?.available || !view.control ? null : command.half?.(view) ?? null;
+    const code = half === null || reported === 'stale' ? reported : 'half_applied';
+    const text = result[code](result.subject[command.operation], format.celsius(half));
     const draftKept = command.operation === 'program' && this.#panel.draft.isDirty();
     this.say('error', draftKept ? `${text} ${result.draftKept}` : text, {
       ...command,

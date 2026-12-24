@@ -49,18 +49,20 @@ function automaticPart(panel, flow, isFixed) {
 
 function fixedPart(panel, flow) {
   const { t: { boiler }, format } = panel;
+  const isKnown = Number.isFinite(flow.boiler_set);
   return [
+    !isKnown && h('p.notice', null, boiler.askValue),
     h('div.deviceRows', null,
       row('gear', boiler.fixedValue, valueSteps(panel, flow)),
-      row('timer', boiler.adequacy, boiler.adequate[flow.adequacy] ?? boiler.adequate.unknown)),
-    flow.adequacy === 'short' && tooLow(panel, flow),
+      isKnown && row('timer', boiler.adequacy, boiler.adequate[flow.adequacy] ?? boiler.adequate.unknown)),
+    isKnown && flow.adequacy === 'short' && tooLow(panel, flow),
     details(panel, flow, row('check', boiler.adviceInfo, whole(format, flow.manual))),
   ];
 }
 
 function tooLow(panel, flow) {
   const { t: { boiler }, format } = panel;
-  const current = Number.isFinite(flow.boiler_set) ? whole(format, flow.boiler_set) : boiler.thisValue;
+  const current = whole(format, flow.boiler_set);
   const next = Number.isFinite(flow.raise_to) ? whole(format, flow.raise_to) : null;
   return [
     h('div.notice', { role: 'status' }, boiler.tooLow(current, next)),
@@ -91,7 +93,7 @@ function valueSteps(panel, flow) {
   const current = Number.isFinite(flow.boiler_set) ? flow.boiler_set : null;
   const text = current === null ? '—' : whole(format, current);
   const button = (id, sign, label, step) => {
-    const next = (current ?? flow.manual) + step;
+    const next = current === null ? flow.manual : current + step; // an unknown value starts at the recommended one
     return h('button', {
       id,
       'aria-label': `${label}, ${common.now} ${text}`,

@@ -193,6 +193,98 @@ def test_a38_unreadable_statistics_file_is_named(page):
     assert 'İstatistik dosyası okunamadı' in text(page)
 
 
+# ---- A27, A28, A32, A33, A35, A36: overview and boiler ---------------------
+
+def test_a27_says_why_ventilation_is_not_possible(page):
+    page.evaluate('detection=false')
+    poll(page)
+    expect(page.locator('#ventilation')).to_be_disabled()
+    expect(page.locator('#ventilationReason')).to_have_text(
+        'Havalandırma için “Açık pencere algılama” açık olmalı. Cihaz sekmesinden açabilirsiniz.')
+    expect(page.locator('#ventilation')).to_have_attribute('aria-describedby', 'ventilationReason')
+
+
+@pytest.mark.parametrize(('mode', 'name'), [('station', 'İstasyon'), ('auto', 'Otomatik')])
+def test_a28_other_modes_explain_what_works(page, mode, name):
+    page.evaluate("""() => {
+      const get = fakeHass.callWS;
+      fakeHass.callWS = async msg => {
+        const result = await get(msg);
+        if (result.control) result.control.capabilities.mode_change = !pending;
+        return result;
+      };
+    }""")
+    page.evaluate(f"mode='{mode}'")
+    poll(page)
+    shown = text(page)
+    assert 'Diğer modlarda kontrol kapalıdır' not in shown
+    assert f'Termostat {name} modunda' in shown
+    assert 'Haftalık program ya da bir profil seçince' in shown
+    expect(page.locator('#target-inc')).to_have_count(0)
+    page.locator('#profile-sleep').click()
+    expect(page.locator('#target-inc')).to_be_enabled()
+
+
+@pytest.mark.parametrize(('start', 'button', 'end'), [(31.9, 'inc', 32), (5.1, 'dec', 5)])
+def test_a32_the_limits_can_be_reached_with_any_step(page, start, button, end):
+    page.evaluate(f'profiles.home={start};ui().dialStep=0.2')
+    poll(page)
+    page.locator('#target-' + button).click()
+    page.wait_for_function(f'profiles.custom==={end}')
+    expect(page.locator('#target-' + button)).to_be_disabled()
+
+
+def test_a33_half_of_the_target_change_is_said(page):
+    page.evaluate("""() => {
+      const answer = fakeHass.callWS;
+      fakeHass.callWS = async msg => {
+        if (msg.operation !== 'manual_target') return answer(msg);
+        requests.push(structuredClone(msg));
+        profiles.custom = msg.value; pending = true;
+        throw {code: 'unconfirmed', message: 'second half lost'};
+      };
+    }""")
+    page.locator('#target-inc').click()
+    expect(status(page)).to_contain_text('termostat onaylamadı')
+    page.locator('#resync-here').click()
+    expect(status(page).locator('.statusText')).to_have_text(
+        'Özel profilinin sıcaklığı 22,1 °C oldu ama termostat bu profile geçmedi; hâlâ önceki hedefle çalışıyor. '
+        'Geçmek için “Özel” düğmesine basın.', timeout=8000)
+    assert commands(page) == ['manual_target']
+    page.locator('#profile-custom').click()
+    expect(status(page)).to_have_text('Cihaz değişikliği doğruladı.')
+
+
+def test_a35_keyboard_choice_of_a_profile_keeps_the_focus(page):
+    page.locator('#profile-sleep').focus()
+    page.keyboard.press('Enter')
+    expect(page.locator('#profile-sleep')).to_have_attribute('aria-pressed', 'true')
+    page.wait_for_function('!ui().busy')
+    assert page.evaluate('ui().shadowRoot.activeElement?.id') == 'profile-sleep'
+    page.keyboard.press('Enter')  # it is active already
+    page.keyboard.press('Tab')
+    assert page.evaluate('ui().shadowRoot.activeElement?.id') == 'profile-away'
+    assert commands(page) == ['manual']
+
+
+def test_a36_unknown_boiler_value_is_asked_first(page):
+    with_flow(page, boiler_set=None, raise_to=51)
+    card = page.locator('.flowAdvice')
+    expect(card).not_to_contain_text('yetmiyor')
+    expect(card).to_contain_text('Kombinizde ayarlı kalorifer suyu sıcaklığını girin')
+    expect(page.locator('#boiler-raise')).to_have_count(0)
+    page.locator('#boiler-inc').click()
+    page.wait_for_function('services.length===1')
+    expect(card).to_contain_text('yetmiyor')
+
+
+def test_a36_the_first_press_starts_at_the_recommended_value(page):
+    with_flow(page, boiler_set=None)
+    page.locator('#boiler-dec').click()
+    page.wait_for_function('services.length===1')
+    assert page.evaluate('services') == [52]
+
+
 # ---- A44: the program was changed in both places ---------------------------
 
 def conflicting(page):

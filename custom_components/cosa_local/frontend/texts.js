@@ -193,6 +193,10 @@ const TABLE = {
     decreaseTarget: ['Hedefi azalt', 'Decrease target'],
     step: [step => `Adım ${step}`, step => `Step ${step}`],
     targetLocked: ['Hedef bu durumda değiştirilemez.', 'The target cannot be changed in this state.'],
+    targetOtherMode: [
+      'Bu modda hedefi termostat belirler; + ve − bu yüzden yok.',
+      'In this mode the thermostat sets the target, so there is no + and −.',
+    ],
     switchesToCustom: [
       'Sıcaklığı değiştirirseniz termostat Manuel moda geçer ve Özel profili kullanır.',
       'If you change the temperature, the thermostat switches to Manual mode and uses the Custom preset.',
@@ -209,11 +213,15 @@ const TABLE = {
     unreachable: ['Cihaza ulaşılamıyor.', 'Device not reachable.'],
     modeHeading: ['Çalışma modu', 'Operating mode'],
     weeklyProgram: ['Haftalık program', 'Weekly program'],
-    modeIs: [name => `Mod: ${name}`, name => `Mode: ${name}`],
-    limits: [
-      'Yalnız doğrulanmış mod ve komutlar etkin. Diğer modlarda kontrol kapalıdır.',
-      'Only verified modes and commands are enabled. Controls are disabled in other modes.',
+    otherMode: [
+      name => `Termostat ${name} modunda. Haftalık program ya da bir profil seçince bu moddan çıkar ve sıcaklığı buradan değiştirebilirsiniz.`,
+      name => `The thermostat is in ${name} mode. Choosing the weekly program or a preset leaves this mode; then you can change the temperature here.`,
     ],
+    windowOpen: [
+      'Termostat açık pencere algıladı. Ayarlar pencere kapanınca açılır.',
+      'The thermostat detected an open window. The settings unlock once it is closed.',
+    ],
+    limits: ['Ayarlar bu durumda değiştirilemez.', 'The settings cannot be changed in this state.'],
     profileNote: [
       'Manuel profil · seçerseniz haftalık program durur',
       'Manual profile · choosing one pauses the weekly program',
@@ -222,6 +230,10 @@ const TABLE = {
     startVentilation: ['Havalandırmayı aç', 'Start ventilation'],
     stopVentilation: ['Havalandırmayı kapat', 'Stop ventilation'],
     ventilationEnd: ['Cihazın bildirdiği bitiş', 'Device-reported end'],
+    ventilationNeedsDetection: [
+      'Havalandırma için “Açık pencere algılama” açık olmalı. Cihaz sekmesinden açabilirsiniz.',
+      'Ventilation needs “Open window detection”. You can switch it on in the Device tab.',
+    ],
   },
 
   program: {
@@ -648,7 +660,10 @@ const TABLE = {
       ample: ['Bol geliyor', 'More than enough'],
       unknown: ['Henüz veri yok (3 saat gerekir)', 'Not enough data yet (needs 3 h)'],
     },
-    thisValue: ['Bu değer', 'This value'],
+    askValue: [
+      'Kombinizde ayarlı kalorifer suyu sıcaklığını girin: + ya da − ile kombide gördüğünüz değere gelin. Yeterli olup olmadığı ondan sonra gösterilir.',
+      'Enter the heating water temperature that is set on your boiler: use + or − to reach the value shown there. Only then can the panel tell whether it is enough.',
+    ],
     tooLow: [
       (value, next) => `Son 3 saattir kombi neredeyse hep çalıştı ama oda hedefin altında kaldı. ${value} bu havada yetmiyor; ${next ? next + ' değerini deneyebilirsiniz.' : 'üst sınırdasınız, petek vanalarını ve kombi ayarını kontrol edin.'}`,
       (value, next) => `For 3 hours the boiler ran nearly all the time yet the room stayed below target. ${value} is not enough in this weather; ${next ? 'try ' + next + '.' : 'you are at the upper limit, check the radiator valves and boiler setting.'}`,
