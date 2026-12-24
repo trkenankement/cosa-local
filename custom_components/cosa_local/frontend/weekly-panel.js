@@ -875,12 +875,14 @@ class CosaLocalPanel extends HTMLElement {
   // persistent live region across it (a recreated region is not announced).
   render(){const root=this.shadowRoot;
     if(!this._focusWatch){this._focusWatch=true;root.addEventListener('focusin',e=>{if(!this._rendering)this._focus=this.focusInfo(e.target);});
-      root.addEventListener('focusout',e=>{if(!this._rendering&&!(e.relatedTarget&&root.contains(e.relatedTarget)))this._focus=null;});}
+      // A field that is disabled while the panel is busy loses the focus by itself: the user did not leave it.
+      root.addEventListener('focusout',e=>{if(!this._rendering&&!e.target.disabled&&!(e.relatedTarget&&root.contains(e.relatedTarget)))this._focus=null;});}
     if(root.activeElement)this._focus=this.focusInfo(root.activeElement);
     const scroll=[...root.querySelectorAll('.statRows')].map(e=>e.scrollTop);
     this._rendering=true;try{const next=document.createDocumentFragment();this.draw(next);this.replaceContent(next);}finally{this._rendering=false;}
     root.querySelectorAll('.statRows').forEach((e,i)=>{if(scroll[i])e.scrollTop=scroll[i];});
-    const f=this._focus;if(f&&!root.activeElement){const all=[...root.querySelectorAll(FOCUSABLE)];
+    const f=this._focus,free=!document.activeElement||document.activeElement===document.body;
+    if(f&&free){const all=[...root.querySelectorAll(FOCUSABLE)];
       const el=(f.id&&root.getElementById(f.id))||all.filter(e=>this.sig(e,true)===f.strict)[f.si]||all.filter(e=>this.sig(e,false)===f.loose)[f.li];
       if(el&&!el.disabled){this._rendering=true;try{el.focus({preventScroll:true});}finally{this._rendering=false;}}}
     this.announce();this.revealError();}

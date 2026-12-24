@@ -538,6 +538,22 @@ def test_polling_continues_after_choosing_a_device(open_panel):
     page.wait_for_function("ui()._entry==='fixture-entry'")
 
 
+@pytest.mark.parametrize('leaves', [False, True])
+def test_focus_returns_after_a_slow_read(open_panel, leaves):
+    page = open_panel(setup="entries.push({entry_id:'second',simulation:false,title:'Ofis'});")
+    page.evaluate('''()=>{const next=fakeHass.callWS;fakeHass.callWS=async m=>{
+      if(m.type==='cosa_local/program/get')await new Promise(done=>setTimeout(done,300));return next(m);};
+      const other=document.createElement('input');other.id='elsewhere';document.body.append(other);}''')
+    page.locator('#device-select').focus()
+    page.locator('#device-select').select_option('second')
+    expect(page.locator('#device-select')).to_be_disabled()
+    page.wait_for_timeout(100)  # the browser takes the focus from a disabled list with the next frame
+    if leaves:
+        page.locator('#elsewhere').focus()
+    expect(page.locator('#device-select')).to_be_enabled()
+    expect(page.locator('#elsewhere' if leaves else '#device-select')).to_be_focused()
+
+
 def test_polling_keeps_the_time_lists(page):
     tab(page, 'program')
     page.locator('summary', has_text='Aralık seç').click()
