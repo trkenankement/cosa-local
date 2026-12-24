@@ -14,7 +14,7 @@ from .device_store import DeviceStore
 from .private import entry_directory, load_enrollment
 from .protocol_core.pending_file import FilePendingStore
 from .protocol_core.protocol import DeviceIdentity
-from .protocol_core.runtime import Unavailable
+from .protocol_core.runtime import ApprovalRequired, Unavailable
 from .protocol_core.transport import LocalMQTT
 from .protocol_core.bootstrap import AutoStartup, DeviceState
 from .protocol_core.local_services import CLOCK_HOST, LocalServices
@@ -320,7 +320,7 @@ class EntryRuntime(SharedState):
             raise Unavailable('Entry closed')
         if not self.simulation and self.auto is None:
             # A manually approved entry could not log in again by itself.
-            raise Unavailable('automatic startup mode required')
+            raise ApprovalRequired('automatic startup mode required')
         if not self.controller.review_required:
             return False
         if self.simulation or self.controller.needs_new_session:

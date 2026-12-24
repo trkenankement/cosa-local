@@ -456,3 +456,14 @@ async def test_the_panel_is_told_why_there_is_no_boiler_advice(
     assert await flow_status(client, 4, simulation) == 'no_outdoor'
     like_a_device.flow_report = {'flow': 50, 'stale': True}  # the last advice, shown during a short gap
     assert await flow_status(client, 5, simulation) == 'ready'
+
+
+async def test_resync_of_a_hand_approved_entry_says_so(hass, hass_ws_client, simulation, like_a_device, monkeypatch):
+    client = await hass_ws_client(hass)
+    assert like_a_device.auto is None
+    dropped = []
+    monkeypatch.setattr(like_a_device.backend, 'drop_session', lambda: dropped.append(1))
+    await client.send_json({'id': 1, 'type': 'cosa_local/resync', 'entry_id': simulation.entry_id})
+    msg = await client.receive_json()
+    assert not msg['success'] and msg['error']['code'] == 'approval_required'
+    assert not dropped
