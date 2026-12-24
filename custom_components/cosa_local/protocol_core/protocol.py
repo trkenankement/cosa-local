@@ -25,7 +25,6 @@ TEMP_STEP = 0.1
 DEFAULT_DURATION = 15
 TESTED_MODES = ("manual", "schedule")
 READ_MODES = (*TESTED_MODES, "station", "auto", "ventilation")
-STARTUP_ACTIONS = ("config", "nodeSetup")
 CONTROL_FIELDS = frozenset(("mode", "option", "operationMode", "targetTemperature"))
 TEMPERATURE_FIELDS = MappingProxyType({k: k + "Temperature" for k in PROFILES})
 BAND_FIELDS = ("pidWindowLow", "pidWindowHigh")
@@ -34,7 +33,6 @@ ROLLBACK_FIELDS = ("rollback", "rollbackAt")
 # Everything a command can change, named as in the startup ``config``.
 SETTING_FIELDS = frozenset((*CONTROL_FIELDS, *TEMPERATURE_FIELDS.values(), *BAND_FIELDS, *WINDOW_FIELDS,
                             *ROLLBACK_FIELDS, "schedule"))
-SENSOR_FIELDS = frozenset(("temperature", "humidity", "rssi", "powerSource", "childLock", "combiState", "pairState", "failState", "openWindowState", "batteryChargeRatio", "batteryVoltage"))
 
 
 def number(v: Any, lo: float, hi: float) -> bool:

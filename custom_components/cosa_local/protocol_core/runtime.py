@@ -291,7 +291,6 @@ class Controller:
         self.sequence = 0
         self.last_seen: float | None = None
         self.last_control_seen: float | None = None
-        self.last_receiver_seen: float | None = None
         self.last_temperature_seen: float | None = None
         self.last_humidity_seen: float | None = None
         self.loaded = False
@@ -336,7 +335,7 @@ class Controller:
         self.live = LiveState(self.identity)
         self.sequence = 0
         self.last_seen = self.clock()
-        self.last_control_seen = self.last_receiver_seen = self.last_temperature_seen = self.last_humidity_seen = None
+        self.last_control_seen = self.last_temperature_seen = self.last_humidity_seen = None
         self._changed.set()
         return self.session
 
@@ -346,7 +345,7 @@ class Controller:
             self.last_problem, self.problem_at = 'disconnected', int(time())
             self.session = None
             self.last_seen = None
-            self.last_control_seen = self.last_receiver_seen = self.last_temperature_seen = self.last_humidity_seen = None
+            self.last_control_seen = self.last_temperature_seen = self.last_humidity_seen = None
             self.live = LiveState(self.identity)
             self._changed.set()
 
@@ -374,11 +373,8 @@ class Controller:
             return False
         self.touch(session)
         if action == 'telemetries':
-            if self.identity.receiver_echo(data):
-                if data.keys() - {'endpoint', 'device'}:
-                    self.last_receiver_seen = self.clock()
-                if p.CONTROL_FIELDS <= data.keys():
-                    self.last_control_seen = self.clock()
+            if self.identity.receiver_echo(data) and p.CONTROL_FIELDS <= data.keys():
+                self.last_control_seen = self.clock()
             if data.get('node') == self.identity.node:
                 for key, lo, hi in (('temperature', -30, 60), ('humidity', 0, 100)):
                     if key in data:
@@ -548,11 +544,6 @@ class Controller:
         from what the device reported since. A command still waiting for its
         confirmation is not unconfirmed yet."""
         return self.pending and not self._writing and not self._can_auto_clear()
-
-    @property
-    def unconfirmed_write(self) -> bool:
-        """The journal still records a write without device confirmation."""
-        return self.pending
 
     @property
     def writable(self) -> bool:

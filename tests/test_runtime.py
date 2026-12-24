@@ -197,7 +197,6 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         # Pending carried over a restart: the new session's live state is fresh.
         self.c.auto_reconcile=True
         self.c.pending=True
-        self.assertTrue(self.c.unconfirmed_write)
         self.assertFalse(self.c.review_required); self.assertTrue(self.c.writable)
         self.c.auto_reconcile=False
         self.assertTrue(self.c.review_required); self.assertFalse(self.c.writable)
