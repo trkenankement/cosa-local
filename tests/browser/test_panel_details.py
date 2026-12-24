@@ -75,6 +75,133 @@ def test_a07_last_device_and_tab_after_closing_the_browser_tab(open_panel):
     expect(page.locator('#tab-device')).to_have_attribute('aria-selected', 'true')
 
 
+# ---- A10, A16, A47: selecting and copying ----------------------------------
+
+def test_a10_no_day_chosen_says_so(page):
+    tab(page, 'program')
+    open_section(page, 'Aralık seç')
+    page.locator('#range-day-0').click()
+    page.locator('#range-select').click()
+    expect(status(page)).to_have_text('Önce en az bir gün seçin.')
+    page.locator('#range-day-2').click()
+    page.locator('#range-select').click()
+    expect(status(page)).to_have_count(0)
+
+
+def test_a10_a16_copying_needs_days_chosen_by_the_user(page):
+    tab(page, 'program')
+    open_section(page, 'Gün kopyala')
+    assert page.locator('[id^=copy-day-][aria-pressed=true]').count() == 0
+    page.locator('#copy-apply').click()
+    expect(status(page)).to_have_text('Önce kopyalanacak günleri seçin.')
+    assert undo_steps(page) == 0
+
+
+def test_a16_a_new_source_starts_without_target_days(page):
+    tab(page, 'program')
+    open_section(page, 'Gün kopyala')
+    page.locator('#copy-day-1').click()
+    page.locator('#copy-source').select_option('5')
+    assert page.locator('[id^=copy-day-][aria-pressed=true]').count() == 0
+
+
+def test_a47_painting_the_same_profile_changes_nothing(page):
+    tab(page, 'program')
+    page.locator('[data-cell="0"]').dispatch_event('click')
+    page.locator('#paint-sleep').click()  # it is sleep already
+    assert undo_steps(page) == 0
+    expect(page.locator('[data-cell].selected')).to_have_count(1)
+    expect(status(page)).to_have_text('Seçilen dilimler zaten böyle, bir şey değişmedi.')
+
+
+def test_a47_copying_an_equal_day_changes_nothing(page):
+    tab(page, 'program')
+    open_section(page, 'Gün kopyala')
+    page.locator('#copy-day-1').click()  # all days are equal
+    page.locator('#copy-apply').click()
+    assert undo_steps(page) == 0
+    expect(page.locator('#draft-undo')).to_be_disabled()
+    expect(status(page)).to_have_text('Bu günler zaten aynı, bir şey değişmedi.')
+
+
+# ---- A44: the program was changed in both places ---------------------------
+
+def conflicting(page):
+    """Slots 200 and 201 painted here; the thermostat changed 201 and 300 meanwhile."""
+    paint(page, 200)
+    paint(page, 201)
+    page.evaluate("""() => {
+      const week = [...rows.join('')]; week[201] = '5'; week[300] = '5';
+      rows = Array.from({length: 7}, (_, d) => week.slice(d * 96, d * 96 + 96).join('')); rev = 'd'.repeat(64);
+    }""")
+    poll(page)
+
+
+def test_a44_conflicting_slots_are_shown(page):
+    conflicting(page)
+    expect(page.locator('.cell.conflict')).to_have_count(1)
+    expect(page.locator('[data-cell="201"]')).to_have_class('cell segment away changed conflict')
+    expect(page.locator('[data-cell="201"]')).to_have_attribute('aria-label', 'Çarşamba 02:15–02:30 · Dışarıda · termostatta: Özel')
+    expect(page.locator('#conflict')).to_contain_text('Çar 02:15–02:30')
+
+
+@pytest.mark.parametrize(('button', 'code'), [('conflict-mine', '4'), ('conflict-device', '5')])
+def test_a44_the_user_decides_which_one_stays(page, button, code):
+    conflicting(page)
+    page.locator('#' + button).click()
+    expect(page.locator('.cell.conflict')).to_have_count(0)
+    save(page)
+    expect(status(page)).to_have_text('Program kaydedildi.')
+    assert page.evaluate("[200,201,300].map(slot=>rows.join('')[slot])") == ['4', code, '5']
+
+
+def test_a44_changes_in_different_slots_need_no_decision(page):
+    paint(page, 200)
+    page.evaluate("rows=rows.map((r,i)=>i===6?'5'+r.slice(1):r);rev='d'.repeat(64)")
+    poll(page)
+    expect(page.locator('#conflict')).to_have_count(0)
+    page.once('dialog', lambda dialog: dialog.accept())
+    page.locator('#draft-compare').click()
+    expect(page.locator('#draft-save')).to_be_enabled()
+
+
+# ---- A46: the timetable with the keyboard -----------------------------------
+
+def focused_cell(page):
+    return page.evaluate('Number(ui().shadowRoot.activeElement?.dataset.cell)')
+
+
+@pytest.mark.parametrize(('cell', 'key'), [(30, 'ArrowUp'), (6 * 96 + 30, 'ArrowDown')])
+def test_a46_no_jump_at_the_first_and_last_day(page, cell, key):
+    tab(page, 'program')
+    page.locator(f'[data-cell="{cell}"]').focus()
+    page.keyboard.press(key)
+    assert focused_cell(page) == cell
+
+
+def test_a46_home_and_end_go_to_the_start_and_end_of_the_day(page):
+    tab(page, 'program')
+    page.locator('[data-cell="130"]').focus()
+    page.keyboard.press('End')
+    assert focused_cell(page) == 191
+    page.keyboard.press('Home')
+    assert focused_cell(page) == 96
+
+
+def test_a46_shift_and_arrows_select_a_block_and_painting_returns(page):
+    tab(page, 'program')
+    page.locator('[data-cell="10"]').focus()
+    for key in ('ArrowRight', 'ArrowRight', 'ArrowDown'):
+        page.keyboard.press('Shift+' + key)
+    assert page.evaluate('[...ui().draft.chosen].sort((a,b)=>a-b)') == [10, 11, 12, 106, 107, 108]
+    page.keyboard.press('Shift+ArrowLeft')  # smaller again
+    assert page.evaluate('[...ui().draft.chosen].sort((a,b)=>a-b)') == [10, 11, 106, 107]
+    page.locator('#paint-away').focus()
+    page.keyboard.press('Enter')
+    expect(page.locator('.cell.changed')).to_have_count(4)
+    assert focused_cell(page) == 107
+
+
 # ---- A57, E03: failures have their real reason -----------------------------
 
 def test_a57_an_entry_that_cannot_reconnect_by_itself(page):
@@ -135,3 +262,21 @@ def test_e03_statistics_say_why_they_failed(page):
     tab(page, 'statistics')
     expect(page.locator('#tabpanel')).to_contain_text('Home Assistant bağlantısı koptu')
     expect(page.locator('#stats-retry')).to_be_visible()
+
+
+# ---- E10: only what changed is drawn ----------------------------------------
+
+def test_e10_a_poll_changes_only_what_is_different(page):
+    tab(page, 'program')
+    page.evaluate("""() => {
+      window.changes = 0;
+      window.cells = [...ui().shadowRoot.querySelectorAll('[data-cell]')];
+      new MutationObserver(list => { changes += list.length; })
+        .observe(ui().shadowRoot, {childList: true, subtree: true, attributes: true, characterData: true});
+    }""")
+    poll(page)
+    assert page.evaluate('changes') <= 2  # the time of the last reading
+    page.evaluate("rows=rows.map((row,day)=>day===3?'4'+row.slice(1):row);rev='c'.repeat(64)")
+    poll(page)
+    assert page.evaluate('changes') < 20
+    assert page.evaluate("cells.length===672&&cells.every((cell,i)=>cell===ui().shadowRoot.querySelector(`[data-cell=\"${i}\"]`))")

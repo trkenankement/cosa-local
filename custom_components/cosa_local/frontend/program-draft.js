@@ -1,6 +1,6 @@
 /* The unsaved weekly program: the edits, the selected slots and the steps to undo. Nothing here reaches the
    thermostat until save(). */
-import { CODES, SLOTS, isProgram, range, rebase, splitWeek } from './program-model.js';
+import { CODES, SLOTS, conflicts, isProgram, range, rebase, splitWeek } from './program-model.js';
 import { forget, recall, remember } from './storage.js';
 
 const UNDO_STEPS = 30;
@@ -20,11 +20,12 @@ export class ProgramDraft {
     this.chosen = new Set(); // selected slots, 0 to 671
     this.undoSteps = [];
     this.focusSlot = 0; // the one slot that Tab reaches
+    this.block = null; // being selected with Shift and the arrow keys: { from, before }
     this.rangeDays = new Set([0]);
     this.rangeStart = 32;
     this.rangeEnd = 70;
     this.copySource = 0;
-    this.copyDays = new Set([1, 2, 3, 4]);
+    this.copyDays = new Set(); // chosen by the user, a copy must never overwrite days by surprise
   }
 
   isDirty() {
@@ -55,6 +56,11 @@ export class ProgramDraft {
   /** Only a different program on the device needs a comparison; mode, profile and temperatures do not matter. */
   isOutdated(view) {
     return this.isDirty() && isProgram(view?.rows) && view.rows.join('') !== this.base.join('');
+  }
+
+  /** The slots where the thermostat has got something else than this draft wants. */
+  conflicts(view) {
+    return this.isOutdated(view) ? conflicts(this.base, this.rows, view.rows) : [];
   }
 
   // ---- kept while the user is away
@@ -107,6 +113,12 @@ export class ProgramDraft {
     this.select(chosen);
   }
 
+  /** Shift and an arrow key: a block from where Shift was first used to ``to``. */
+  extendBlock(from, to) {
+    this.block ??= { from, before: this.chosen };
+    this.selectRectangle(this.block.from, to, this.block.before, false);
+  }
+
   /** The rectangle between two slots is added to (or removed from) the selection ``before``. */
   selectRectangle(from, to, before, remove) {
     const chosen = new Set(before);
@@ -120,12 +132,19 @@ export class ProgramDraft {
 
   // ---- editing
 
-  edit(rows) {
+  /** Without an effect there is no step to undo, the selection stays and ``unchanged`` says so. */
+  edit(rows, unchanged, slot = 'program') {
     if (!isProgram(rows) || !this.rows) return;
+    if (rows.join('') === this.rows.join('')) {
+      this.#panel.feedback.succeed(unchanged, { slot, tab: this.#panel.tab });
+      this.#panel.render();
+      return;
+    }
     this.undoSteps.push(this.rows);
     if (this.undoSteps.length > UNDO_STEPS) this.undoSteps.shift();
     this.rows = rows;
     this.chosen = new Set();
+    this.block = null;
     this.store();
     this.#panel.feedback.dropSuccess();
     this.#panel.render();
@@ -135,11 +154,19 @@ export class ProgramDraft {
     if (!this.chosen.size || !this.rows) return;
     const codes = [...this.rows.join('')];
     for (const slot of this.chosen) codes[slot] = CODES[profile];
-    this.edit(splitWeek(codes));
+    this.edit(splitWeek(codes), this.#panel.t.program.nothingPainted);
   }
 
   copyDay() {
-    this.edit(this.rows.map((row, day) => (this.copyDays.has(day) ? this.rows[this.copySource] : row)));
+    const { feedback, t: { program } } = this.#panel;
+    if (!this.copyDays.size) {
+      feedback.say('error', program.noTargetDay, { slot: 'copy' });
+      this.#panel.render();
+      return;
+    }
+    feedback.dropAt('copy');
+    this.edit(this.rows.map((row, day) => (this.copyDays.has(day) ? this.rows[this.copySource] : row)),
+      program.nothingCopied, 'copy');
   }
 
   undo() {
@@ -151,19 +178,17 @@ export class ProgramDraft {
 
   // ---- the device
 
-  /** The program on the device changed meanwhile: put the edits on top of the new one. */
+  /** The program on the device changed meanwhile, in other slots: put the edits on top of the new one. */
   compare() {
-    const { view, t: { program }, feedback } = this.#panel;
+    if (window.confirm(this.#panel.t.program.compareQuestion)) this.merge();
+  }
+
+  /** ``deviceWins``: what the user decided for the slots that were changed on both sides. */
+  merge(deviceWins = false) {
+    const { view, feedback } = this.#panel;
     if (!view?.editable || !this.rows) return;
-    const merged = rebase(this.base, this.rows, view.rows);
-    if (!merged) {
-      feedback.say('error', program.conflict, { slot: 'program' });
-      this.#panel.render();
-      return;
-    }
-    if (!window.confirm(program.compareQuestion)) return;
+    this.rows = rebase(this.base, this.rows, view.rows, deviceWins);
     this.base = [...view.rows];
-    this.rows = merged;
     this.undoSteps = [];
     this.chosen = new Set();
     this.store();

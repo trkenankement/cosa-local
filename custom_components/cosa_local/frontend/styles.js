@@ -915,6 +915,9 @@ button.primary,
 .draftGrid .cell.changed {
   border-bottom: 3px solid var(--cl-text);
 }
+.draftGrid .cell.conflict {
+  background: repeating-linear-gradient(45deg, var(--fill) 0 3px, var(--error-color, #db4437) 3px 6px);
+}
 .draftActions,
 .draftChips {
   display: flex;

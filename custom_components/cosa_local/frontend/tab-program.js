@@ -1,8 +1,8 @@
 /* Weekly program: the timetable, the tools to edit it and the draft's save bar. */
 import { choice, foldable, temperatureSteps } from './components.js';
 import { h } from './dom.js';
-import { programGrid } from './program-grid.js';
-import { PROFILES, SLOTS, isProgram, nextTransition, range, timeLabel } from './program-model.js';
+import { focusCell, programGrid } from './program-grid.js';
+import { PROFILES, SLOTS, isProgram, joinSlots, nextTransition, range, timeLabel } from './program-model.js';
 import { templates } from './program-templates.js';
 import { profileSetting } from './temperature-input.js';
 
@@ -49,12 +49,30 @@ function programCard(panel, { writable, editable, rangePart }) {
     selectionButtons(panel, editable),
     saveBar(panel, editable),
     feedback.at('program'),
-    draft.isOutdated(view) && [
-      h('p.notice', null, t.program.changedOnDevice),
-      h('button', { id: 'draft-compare', disabled: !editable, onclick: () => draft.compare() }, t.program.compare),
-    ],
+    draft.isOutdated(view) && changedOnDevice(panel, editable),
     !writable && !panel.isPending() && h('p.notice', null, lockText(panel)),
     h('p.programFoot', null, t.program.legendNote));
+}
+
+const NAMED_CONFLICTS = 3;
+
+function changedOnDevice({ view, draft, t }, editable) {
+  const { program, shortDays } = t;
+  const button = (id, label, onclick) => h('button', { id, disabled: !editable, onclick }, label);
+  const slots = draft.conflicts(view);
+  if (!slots.length) {
+    return [h('p.notice', null, program.changedOnDevice), button('draft-compare', program.compare, () => draft.compare())];
+  }
+  const places = joinSlots(slots);
+  const named = places.slice(0, NAMED_CONFLICTS)
+    .map(({ day, start, end }) => `${shortDays[day]} ${timeLabel(start)}–${timeLabel(end)}`);
+  if (places.length > named.length) named.push(program.conflictMore(places.length - named.length));
+  return [
+    h('p.notice', { id: 'conflict', role: 'status' }, program.conflict(slots.length, named.join(', '))),
+    h('div.draftActions', null,
+      button('conflict-mine', program.keepMine, () => draft.merge()),
+      button('conflict-device', program.keepDevice, () => draft.merge(true))),
+  ];
 }
 
 /** Why the program is read-only: the specific cause when the server names one. */
@@ -104,13 +122,19 @@ function profileSteps(panel, profile) {
     temperatures.isSending(setting) && h('span.sending', null, t.common.sending));
 }
 
-function paintButtons({ draft, t }, editable) {
+function paintButtons(panel, editable) {
+  const { draft, t } = panel;
+  const paint = (event, profile) => {
+    draft.paint(profile);
+    const byKeyboard = event.detail === 0;
+    if (byKeyboard && !draft.chosen.size) focusCell(panel, draft.focusSlot); // these buttons are disabled now
+  };
   return h('div.draftActions.draftPaint', null, PROFILES.map(profile => h('button', {
     id: 'paint-' + profile,
     class: profile,
     'data-paint': profile,
     disabled: !editable || !draft.chosen.size,
-    onclick: () => draft.paint(profile),
+    onclick: event => paint(event, profile),
   }, h('i.dot', null), t.profile[profile])));
 }
 
@@ -163,8 +187,10 @@ function rangePicker(panel, editable, narrow) {
 
 function selectRange(panel) {
   const { draft, feedback, t } = panel;
-  if (draft.rangeStart >= draft.rangeEnd || !draft.rangeDays.size) {
-    feedback.say('error', t.program.invalidRange, { slot: 'range' });
+  const problem = !draft.rangeDays.size ? t.program.noDay
+    : draft.rangeStart >= draft.rangeEnd ? t.program.invalidRange : null;
+  if (problem) {
+    feedback.say('error', problem, { slot: 'range' });
     panel.render();
     return;
   }
@@ -179,7 +205,7 @@ function dayCopier(panel, editable) {
   const { draft, t } = panel;
   const chooseSource = value => {
     draft.copySource = Number(value);
-    draft.copyDays.delete(draft.copySource);
+    draft.copyDays.clear();
     panel.render();
   };
   return foldable(panel, 'copy', t.program.copy,
@@ -188,7 +214,8 @@ function dayCopier(panel, editable) {
       options: t.days.map((name, day) => [day, name]), onchange: chooseSource,
     }),
     dayChips(panel, 'copy-day-', draft.copyDays, draft.copySource),
-    h('button', { id: 'copy-apply', disabled: !editable, onclick: () => draft.copyDay() }, t.program.copyApply));
+    h('button', { id: 'copy-apply', disabled: !editable, onclick: () => draft.copyDay() }, t.program.copyApply),
+    panel.feedback.at('copy'));
 }
 
 function dayChips(panel, idPrefix, days, excluded) {

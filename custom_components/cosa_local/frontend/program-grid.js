@@ -7,7 +7,8 @@ const DRAG_FROM = 8; // pixels
 const HOURS = [0, 4, 8, 12, 16, 20, 24];
 
 export function programGrid(panel, rows, editable) {
-  const { draft, t } = panel;
+  const { draft, t, view } = panel;
+  const conflicts = new Set(draft.conflicts(view));
   const drag = panel.gridDrag;
   return h('div.timeline.draftGrid', {
     key: 'grid',
@@ -24,26 +25,30 @@ export function programGrid(panel, rows, editable) {
     h('button.day', {
       id: 'grid-day-' + day, title: name, 'aria-label': name, disabled: !editable, onclick: () => draft.toggleDay(day),
     }, t.shortDays[day]),
-    dayBar(panel, day, rows[day], editable),
+    dayBar(panel, day, rows[day], editable, conflicts),
   ]));
 }
 
 // A day is drawn again only when something in it changed.
-function dayBar(panel, day, codes, editable) {
-  const { draft, t } = panel;
+function dayBar(panel, day, codes, editable, conflicts) {
+  const { draft, t, view } = panel;
   const slots = range(day * SLOTS, (day + 1) * SLOTS);
   const marks = slots.map(slot => (draft.chosen.has(slot) ? 1 : 0)).join('');
   const focusSlot = slots.includes(draft.focusSlot) ? draft.focusSlot : -1;
-  return panel.cache.get('day-' + day, [codes, draft.base?.[day], marks, focusSlot, editable, t], () => h(
+  // Only a day with a conflict depends on what the thermostat has now.
+  const device = slots.some(slot => conflicts.has(slot)) ? view.rows[day] : null;
+  return panel.cache.get('day-' + day, [codes, draft.base?.[day], marks, focusSlot, editable, t, device], () => h(
     'div.bar', { key: 'bar-' + day, role: 'group', 'aria-label': t.days[day] },
     slots.map((slot, i) => {
       const profile = profileOf(codes[i]);
       const changed = draft.base && codes[i] !== draft.base[day][i];
       const chosen = marks[i] === '1';
-      const label = `${t.days[day]} ${timeLabel(i)}–${timeLabel(i + 1)} · ${t.profile[profile]}`;
+      const conflict = device !== null && conflicts.has(slot);
+      const label = `${t.days[day]} ${timeLabel(i)}–${timeLabel(i + 1)} · ${t.profile[profile]}`
+        + (conflict ? ` · ${t.program.onDevice(t.profile[profileOf(device[i])])}` : '');
       return h('button.cell.segment', {
         key: slot,
-        class: profile + (changed ? ' changed' : '') + (chosen ? ' selected' : ''),
+        class: profile + (changed ? ' changed' : '') + (chosen ? ' selected' : '') + (conflict ? ' conflict' : ''),
         'data-cell': slot,
         'data-slots': 1,
         title: label,
@@ -52,7 +57,9 @@ function dayBar(panel, day, codes, editable) {
         tabindex: slot === focusSlot ? 0 : -1,
         disabled: !editable,
         onclick: event => {
-          if (event.detail === 0) draft.toggleSlot(slot); // keyboard; the mouse and a finger select while dragging
+          if (event.detail !== 0) return; // the mouse and a finger select while dragging
+          draft.block = null;
+          draft.toggleSlot(slot);
         },
       });
     }),
@@ -63,18 +70,24 @@ function moveFocus(panel, event) {
   const cell = event.target.closest('[data-cell]');
   if (!cell || cell.disabled) return;
   const slot = Number(cell.dataset.cell);
+  const day = slot - (slot % SLOTS);
   const next = {
-    ArrowLeft: Math.max(0, slot - 1),
-    ArrowRight: Math.min(WEEK - 1, slot + 1),
-    ArrowUp: Math.max(0, slot - SLOTS),
-    ArrowDown: Math.min(WEEK - 1, slot + SLOTS),
+    ArrowLeft: slot - 1,
+    ArrowRight: slot + 1,
+    ArrowUp: slot - SLOTS,
+    ArrowDown: slot + SLOTS,
+    Home: day,
+    End: day + SLOTS - 1,
   }[event.key];
   if (next === undefined) return;
   event.preventDefault();
+  if (next < 0 || next >= WEEK) return; // the edge of the week
+  if (event.shiftKey) panel.draft.extendBlock(slot, next);
+  else panel.draft.block = null;
   focusCell(panel, next);
 }
 
-function focusCell(panel, slot) {
+export function focusCell(panel, slot) {
   panel.draft.focusSlot = slot;
   panel.render();
   panel.shadowRoot.querySelector(`[data-cell="${slot}"]`)?.focus({ preventScroll: true });
@@ -100,7 +113,9 @@ export class GridDrag {
   down = event => {
     const cell = event.target.closest('[data-cell]');
     if (!cell || cell.disabled || event.button !== 0) return;
-    const { chosen } = this.#panel.draft;
+    const { draft } = this.#panel;
+    const { chosen } = draft;
+    draft.block = null;
     const from = Number(cell.dataset.cell);
     const finger = event.pointerType === 'touch';
     if (!finger) event.preventDefault();

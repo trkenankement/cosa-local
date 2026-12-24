@@ -259,9 +259,19 @@ const TABLE = {
       'Rebase draft on current device program? Nothing is written yet.',
     ],
     conflict: [
-      'Aynı zaman dilimleri cihazda da değişmiş. Çakışmayı inceleyip taslağı yeniden oluşturun.',
-      'Conflicting device edits. Review and recreate the draft.',
+      (count, where) => `${count} dilimi hem siz hem termostat farklı değiştirdi: ${where}. Çizelgede işaretli; hangisi kalsın?`,
+      (count, where) => `You and the thermostat changed ${count} slots differently: ${where}. They are marked in the timetable; which one should stay?`,
     ],
+    conflictMore: [count => `ve ${count} yer daha`, count => `and ${count} more`],
+    keepMine: ['Benimki kalsın', 'Keep mine'],
+    keepDevice: ['Termostattaki kalsın', 'Keep the thermostat’s'],
+    onDevice: [name => `termostatta: ${name}`, name => `on the thermostat: ${name}`],
+    nothingPainted: [
+      'Seçilen dilimler zaten böyle, bir şey değişmedi.',
+      'The selected slots are like this already, nothing changed.',
+    ],
+    nothingCopied: ['Bu günler zaten aynı, bir şey değişmedi.', 'These days are the same already, nothing changed.'],
+    nothingApplied: ['Program zaten böyle, bir şey değişmedi.', 'The program is like this already, nothing changed.'],
     lock: {
       pending: [
         'Son ayar doğrulanana kadar program düzenlenemez.',
@@ -315,6 +325,8 @@ const TABLE = {
     end: ['Bitiş', 'End'],
     selectRange: ['Aralığı seç', 'Select range'],
     invalidRange: ['Bitiş, başlangıçtan sonra olmalı.', 'End must follow start.'],
+    noDay: ['Önce en az bir gün seçin.', 'Choose at least one day first.'],
+    noTargetDay: ['Önce kopyalanacak günleri seçin.', 'Choose the days to copy to first.'],
     copy: ['Gün kopyala', 'Copy days'],
     copySource: ['Kaynak gün', 'Source day'],
     copyApply: ['Taslağa kopyala', 'Copy into draft'],

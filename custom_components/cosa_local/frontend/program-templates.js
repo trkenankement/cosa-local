@@ -11,6 +11,7 @@ export function templates(panel, { editable, folded = false }) {
   const content = [
     h('div.templateGrid', null, TEMPLATE_NAMES.map(name => templateCard(panel, name, editable))),
     h('div.templateLegend', null, PROFILES.map(profile => h('span.' + profile, null, h('i.dot', null), t.profile[profile]))),
+    panel.feedback.at('templates'),
     h('p.templateHelp', null, folded ? t.templates.help : t.templates.previewHelp),
   ];
   if (folded) return foldable(panel, 'templates', t.templates.heading, h('section.surface', null, content));
@@ -22,7 +23,9 @@ function templateCard(panel, name, editable) {
   const rows = templateRows(name);
   const apply = () => {
     const { admin, busy, view, draft } = panel;
-    if (admin && !busy && view?.available && view.editable === true && isProgram(view.rows)) draft.edit(rows);
+    if (admin && !busy && view?.available && view.editable === true && isProgram(view.rows)) {
+      draft.edit(rows, t.program.nothingApplied, 'templates');
+    }
   };
   return h('button.template', {
     type: 'button', id: 'template-' + name, 'data-template': name, 'aria-label': t.templates[name].name,

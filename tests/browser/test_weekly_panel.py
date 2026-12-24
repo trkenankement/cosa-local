@@ -355,6 +355,7 @@ class DashboardTests(unittest.TestCase):
     def test_copy_day(self):
         self.page.evaluate('rows[0]="5"+rows[0].slice(1)');self.tab('Program');self.press('Cihazdan oku')
         self.page.get_by_text('Gün kopyala',exact=True).click()
+        self.page.locator('#copy-day-1').click()  # no day is chosen beforehand
         self.press('Taslağa kopyala')
         self.assertFalse(self.page.evaluate('rows[0]===rows[1]'))
         self.page.once('dialog',lambda d:d.accept());self.press('Kaydet')

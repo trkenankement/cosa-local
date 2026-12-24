@@ -71,13 +71,17 @@ class ProgramTests(unittest.TestCase):
         base = ['2' * 96] * 7
         mine = ['3' + '2' * 95] + base[1:]
         theirs = base[:6] + ['4' * 96]
-        merged, conflict = run('''
-            const { rebase } = await load('program-model.js');
+        merged, no_conflict, conflict, kept, given_up = run('''
+            const { conflicts, joinSlots, rebase } = await load('program-model.js');
             const [base, mine, theirs, same] = JSON.parse(process.argv[2]);
-            show([rebase(base, mine, theirs), rebase(base, mine, same)]);
-        ''', [base, mine, theirs, ['4' + '2' * 95] + base[1:]])
+            show([rebase(base, mine, theirs), conflicts(base, mine, theirs), joinSlots(conflicts(base, mine, same)),
+              rebase(base, mine, same), rebase(base, mine, same, true)]);
+        ''', [base, mine, theirs, ['4' + '2' * 94 + '5'] + base[1:]])
         self.assertEqual(merged, [mine[0], *base[1:6], theirs[6]])
-        self.assertIsNone(conflict)
+        self.assertEqual(no_conflict, [])
+        self.assertEqual(conflict, [{'day': 0, 'start': 0, 'end': 1}])
+        self.assertEqual(kept[0], '3' + '2' * 94 + '5')
+        self.assertEqual(given_up[0], '4' + '2' * 94 + '5')
 
     def test_templates_are_complete_programs(self):
         self.assertEqual(run('''

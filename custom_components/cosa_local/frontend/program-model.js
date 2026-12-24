@@ -60,17 +60,31 @@ function currentSlot(zone, now) {
   return WEEKDAYS.indexOf(parts.weekday) * SLOTS + Number(parts.hour) * 4 + Math.floor(Number(parts.minute) / 15);
 }
 
-/** The edits of ``draft`` (made on ``base``) on top of ``current``; null when both changed the same slot. */
-export function rebase(base, draft, current) {
-  if (![base, draft, current].every(isProgram)) return null;
+/** The slots that ``draft`` and ``current`` changed to different profiles since ``base``. */
+export function conflicts(base, draft, current) {
+  if (![base, draft, current].every(isProgram)) return [];
   const [before, mine, theirs] = [base, draft, current].map(rows => rows.join(''));
-  const merged = [];
-  for (let i = 0; i < WEEK; i++) {
-    const changed = mine[i] !== before[i];
-    if (changed && theirs[i] !== before[i] && theirs[i] !== mine[i]) return null;
-    merged.push(changed ? mine[i] : theirs[i]);
+  return range(0, WEEK).filter(i => mine[i] !== before[i] && theirs[i] !== before[i] && theirs[i] !== mine[i]);
+}
+
+/** The edits of ``draft`` (made on ``base``) on top of ``current``. Where both changed a slot, ``draft`` wins unless
+    ``deviceWins``. */
+export function rebase(base, draft, current, deviceWins = false) {
+  const [before, mine, theirs] = [base, draft, current].map(rows => rows.join(''));
+  const lost = new Set(deviceWins ? conflicts(base, draft, current) : []);
+  return splitWeek(range(0, WEEK).map(i => (mine[i] !== before[i] && !lost.has(i) ? mine[i] : theirs[i])));
+}
+
+/** Slots as [{ day, start, end }], neighbours of one day joined. */
+export function joinSlots(slots) {
+  const found = [];
+  for (const slot of slots) {
+    const [day, start] = [Math.floor(slot / SLOTS), slot % SLOTS];
+    const last = found.at(-1);
+    if (last?.day === day && last.end === start) last.end++;
+    else found.push({ day, start, end: start + 1 });
   }
-  return splitWeek(merged);
+  return found;
 }
 
 /** Hours of one day type: sleep until ``wake`` and from ``bed`` on, away between ``leave`` and ``back``. */
