@@ -103,7 +103,7 @@ async def _open_runtime(hass, entry):
 
 async def _attach_helpers(hass, entry, runtime):
     """Statistics, notices, flow advice and program control, with their timers."""
-    from . import clock_health, flow_ha, statistics_ha
+    from . import clock_health, flow_ha, outdoor_choice, statistics_ha
     from .templates import Templates
 
     runtime.templates = Templates(hass, entry.entry_id)
@@ -113,6 +113,7 @@ async def _attach_helpers(hass, entry, runtime):
     clock_tick, runtime.clock_issue_remove = clock_health.attach(hass, entry, runtime)
     runtime.service_issue_remove = service_issue(hass, entry, runtime)
     runtime.bootstrap_issue_remove = await bootstrap_issue(hass, entry, runtime)
+    outdoor_choice.watch(hass, entry)
     runtime.flow_advisor = await flow_ha.attach(hass, entry, runtime)
     control = await _program_control(hass, entry, runtime)
     _start_timers(hass, runtime, control, clock_tick)

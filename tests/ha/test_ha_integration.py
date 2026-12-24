@@ -146,11 +146,11 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
     bad = await hass.config_entries.options.async_configure(
         form['flow_id'], {'ssid': 'x', 'password': 'y', 'bssid': 'zz', 'confirm': True}
     )
-    assert bad['errors'] == {'bssid': 'invalid_bssid'}
+    assert bad['errors'] == {'bssid': 'invalid_bssid', 'password': 'retype_password'}
     refused = await hass.config_entries.options.async_configure(
         form['flow_id'], {'ssid': 'x', 'password': 'y', 'bssid': '00:11:22:33:44:55', 'confirm': False}
     )
-    assert refused['errors'] == {'base': 'wifi_mode_required'}
+    assert refused['errors'] == {'base': 'wifi_mode_required', 'password': 'retype_password'}
     defaults = {str(key): key.default() for key in refused['data_schema'].schema}
     assert defaults['ssid'] == 'x' and defaults['bssid'] == '00:11:22:33:44:55' and defaults['password'] == ''
     # More than one device answered: its own reason, not "Setup failed".
@@ -173,10 +173,14 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
         await hass.async_block_till_done(wait_background_tasks=True)
         done = await hass.config_entries.options.async_configure(progress['flow_id'])
         # Back in the form with the reason; the password must be typed again.
-        assert done['type'] is FlowResultType.FORM and done['errors'] == {'base': 'native_conflict'}, done
+        assert done['type'] is FlowResultType.FORM and done['errors'] == {
+            'base': 'native_conflict',
+            'password': 'retype_password',
+        }, done
         assert {str(key): key.default() for key in done['data_schema'].schema} == {
             'ssid': 'Home',
             'password': '',
+            'open_network': False,
             'bssid': '00:11:22:33:44:55',
             'confirm': False,
         }
