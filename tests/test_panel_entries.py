@@ -5,12 +5,10 @@ import shutil
 import subprocess
 import unittest
 
-MODULE = Path(__file__).resolve().parents[1] / 'custom_components/cosa_local/frontend/weekly-panel.js'
+MODULE = Path(__file__).resolve().parents[1] / 'custom_components/cosa_local/frontend/entries.js'
 SCRIPT = '''
-globalThis.HTMLElement = class {};
-globalThis.customElements = {get: () => true, define: () => {}};
 const mod = await import(process.argv[1]);
-const t = {device: 'Yerel cihaz', simulation: 'Simülasyon'};
+const t = {localDevice: 'Yerel cihaz', simulation: 'Simülasyon'};
 const cases = JSON.parse(process.argv[2]);
 console.log(JSON.stringify(cases.map(entries => mod.entryLabels(entries, t))));
 '''

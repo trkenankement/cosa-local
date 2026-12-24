@@ -1,0 +1,93 @@
+/* A write without confirmation locks the settings until the thermostat has told its state. This asks it to. */
+import { h } from './dom.js';
+
+export class Resync {
+  static TIMING = { limit: 60000, pause: 1500 };
+
+  #panel;
+  #run = null;
+  #failed = false;
+
+  constructor(panel) {
+    this.#panel = panel;
+  }
+
+  get isRunning() {
+    return this.#run !== null;
+  }
+
+  forget() {
+    this.#run = null;
+    this.#failed = false;
+  }
+
+  async start() {
+    const panel = this.#panel;
+    if (this.#run || panel.busy || !panel.admin || !panel.entry) return;
+    const visit = panel.epoch;
+    const run = { until: Date.now() + Resync.TIMING.limit };
+    const isActive = () => this.#run === run && panel.isCurrent(visit);
+    this.#run = run;
+    this.#failed = false;
+    panel.render();
+    const asked = await this.#ask();
+    while (isActive()) {
+      await panel.readAgain(visit);
+      if (!isActive()) break;
+      if (panel.view?.status?.pending_write !== true && panel.view?.available) break;
+      if (!asked || Date.now() > run.until) {
+        this.#failed = true;
+        break;
+      }
+      await new Promise(done => setTimeout(done, Resync.TIMING.pause));
+    }
+    if (this.#run !== run) return;
+    this.#run = null;
+    if (!panel.isCurrent(visit)) return;
+    panel.feedback.settle();
+    panel.render();
+    if (this.#failed) panel.shadowRoot.getElementById('pendingNotice')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  // False: this backend cannot ask the thermostat, reading again is all there is.
+  async #ask() {
+    try {
+      await this.#panel.read({ type: 'cosa_local/resync', entry_id: this.#panel.entry });
+      return true;
+    } catch (error) {
+      return error?.code === 'not_needed';
+    }
+  }
+
+  // ---- drawing
+
+  button(id) {
+    const { resync, resyncing } = this.#panel.t.pending;
+    return h('button.pillAction', {
+      id,
+      disabled: this.#panel.busy || this.isRunning,
+      'aria-busy': this.isRunning ? 'true' : undefined,
+      onclick: () => void this.start(),
+    }, this.isRunning ? resyncing : resync);
+  }
+
+  notice(withButton) {
+    if (!this.#panel.isPending()) return null;
+    const { view, t: { pending } } = this.#panel;
+    const offline = !this.isRunning && view?.status?.connected !== true;
+    const text = this.isRunning ? pending.reconnecting
+      : offline ? pending.offline
+        : this.#failed ? pending.noAnswer : pending.body;
+    return h('div.notice.deviceBanner.pendingNotice', { id: 'pendingNotice' },
+      h('div.bannerText', null,
+        h('div.bannerTitle', null, pending.title),
+        h('p', { id: view?.available ? 'lockReason' : undefined }, text)),
+      withButton && !offline && this.button('resync'));
+  }
+
+  /** Read out by a screen reader: [politely, at once]. */
+  spoken() {
+    const { reconnecting, noAnswer } = this.#panel.t.pending;
+    return [this.isRunning ? reconnecting : '', this.#failed && this.#panel.isPending() ? noAnswer : ''];
+  }
+}

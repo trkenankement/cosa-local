@@ -11,7 +11,8 @@ import pytest
 pytest.importorskip('playwright', reason='needs playwright and Chromium (CI "browser" job)')
 from playwright.sync_api import sync_playwright, expect  # noqa: E402
 
-MODULE=Path(__file__).resolve().parents[2]/'custom_components/cosa_local/frontend/weekly-panel.js'
+FRONTEND=Path(__file__).resolve().parents[2]/'custom_components/cosa_local/frontend'
+ORIGIN='http://panel.test/'  # answered by serve(), no network; the modules import each other by relative address
 FIXTURE='''
 window.requests=[]; window.rows=Array.from({length:7},(_,d)=>'3'.repeat(24)+'2'.repeat(12)+'4'.repeat(32)+'2'.repeat(20)+'3'.repeat(8));
 window.rev='a'.repeat(64); window.editable=true; window.mode='manual'; window.returnMode='manual'; window.interrupt=false;window.option='home';window.profiles={home:22,sleep:19,away:17,custom:23};window.duration=15;window.detection=true;window.online=true;window.pending=false;window.controlFail=false;
@@ -50,6 +51,14 @@ window.fakeHass={language:'tr',config:{time_zone:'Europe/Istanbul'},user:{id:'fi
 }};
 '''
 
+def serve(page,body):
+    """Answer every request of the page: the panel's modules from the repository, anything else with ``body``."""
+    def answer(route):
+        name=route.request.url.removeprefix(ORIGIN)
+        if name.endswith('.js'):route.fulfill(content_type='text/javascript; charset=utf-8',body=(FRONTEND/name).read_text(encoding='utf-8'))
+        else:route.fulfill(content_type='text/html; charset=utf-8',body=body)
+    page.route('**/*',answer)
+
 class BrowserTests(unittest.TestCase):
     program_default=True
     @classmethod
@@ -65,10 +74,11 @@ class BrowserTests(unittest.TestCase):
         self.page.set_default_timeout(3000)
         self.errors=[];self.network=[]
         self.page.on('pageerror',lambda error:self.errors.append(str(error)))
-        self.page.on('request',lambda request:self.network.append(request.url))
-        self.page.set_content('<html><body style="margin:0;font-family:Arial,sans-serif"><cosa-local-panel></cosa-local-panel></body></html>')
+        self.page.on('request',lambda request:None if request.url.startswith(ORIGIN) else self.network.append(request.url))
+        serve(self.page,'<html><body style="margin:0;font-family:Arial,sans-serif"><cosa-local-panel></cosa-local-panel></body></html>')
+        self.page.goto(ORIGIN)
         self.page.evaluate(FIXTURE)
-        self.page.add_script_tag(type='module',content=MODULE.read_text(encoding='utf-8'))
+        self.page.add_script_tag(type='module',url=ORIGIN+'panel.js')
         self.page.evaluate('''async()=>{await customElements.whenDefined('cosa-local-panel');document.querySelector('cosa-local-panel').hass=window.fakeHass;}''')
         expect(self.page.get_by_text('Simülasyon — gerçek cihaz bağlı değil',exact=True)).to_be_visible()  # version comes from the view
         if self.program_default:self.page.get_by_role('tab',name='Program',exact=True).click()
@@ -219,7 +229,7 @@ class DashboardTests(unittest.TestCase):
         self.page.evaluate("""()=>{const ui=document.querySelector('cosa-local-panel');
             ui.hass={...fakeHass,connection:{}};}""")
         expect(self.page.locator('#draft-save')).to_be_enabled()
-        self.assertTrue(self.page.evaluate("document.querySelector('cosa-local-panel').draftDirty()"))
+        self.assertTrue(self.page.evaluate("document.querySelector('cosa-local-panel').draft.isDirty()"))
 
     def test_new_connection_does_not_wait_for_old_poll(self):
         result = self.page.evaluate("""async()=>{
@@ -228,11 +238,11 @@ class DashboardTests(unittest.TestCase):
           fakeHass.callWS=()=>new Promise(r=>release=r);
           const old=ui.poll();
           ui.hass={...fakeHass,connection:{},callWS:original};
-          while(ui._busy)await new Promise(r=>setTimeout(r,10));
+          while(ui.busy)await new Promise(r=>setTimeout(r,10));
           const start=requests.length;
           await ui.poll();
           release(null);await old;
-          return [requests.length-start,ui._view.available];
+          return [requests.length-start,ui.view.available];
         }""")
         self.assertEqual(result, [1, True])
 
@@ -241,14 +251,14 @@ class DashboardTests(unittest.TestCase):
           const ui=document.querySelector('cosa-local-panel'),original=fakeHass.callWS;
           let release;
           fakeHass.callService=()=>new Promise(r=>release=r);
-          ui._view.mode_entity='select.first';
-          const old=ui.setBoilerMode('fixed');
+          Object.assign(ui.view,{mode_entity:'select.first',flow:{flow:45,boiler_mode:'follow'}});
+          ui.go('device');ui.shadowRoot.querySelector('#boiler-fixed').click();
           ui.hass={...fakeHass,connection:{},callWS:async msg=>msg.type==='cosa_local/entries'?
             [{entry_id:'second',simulation:true}]:{...await original(msg),mode_entity:'select.second',flow:{flow:45,boiler_mode:'follow'}}};
-          while(ui._busy)await new Promise(r=>setTimeout(r,10));
-          ui._hass.callWS=()=>new Promise(()=>{});
-          release();await old;
-          return [ui._entry,ui._view.flow.boiler_mode];
+          while(ui.busy)await new Promise(r=>setTimeout(r,10));
+          ui.hass.callWS=()=>new Promise(()=>{});
+          release();await new Promise(r=>setTimeout(r,50));
+          return [ui.entry,ui.view.flow.boiler_mode];
         }""")
         self.assertEqual(result, ['second', 'follow'])
 
@@ -264,7 +274,7 @@ class DashboardTests(unittest.TestCase):
 
     def test_device_action(self):
         self.page.evaluate("""()=>{const ui=document.querySelector('cosa-local-panel');
-            ui._view.last_action={previous:'away',profile:'sleep',scheduled:true,at:1796601600};}""")
+            ui.view.last_action={previous:'away',profile:'sleep',scheduled:true,at:1796601600};}""")
         self.tab('Cihaz')
         expect(self.page.get_by_text('Son otomatik müdahale')).to_be_visible()
         expect(self.page.get_by_text('Cihaz doğruladı')).to_be_visible()
@@ -362,7 +372,7 @@ class DashboardTests(unittest.TestCase):
         self.page.evaluate('online=false');self.page.evaluate('document.querySelector("cosa-local-panel").poll()');expect(self.page.locator('.roomGrid .value').first).to_have_text('—')
         self.page.evaluate('online=true');self.page.evaluate('document.querySelector("cosa-local-panel").poll()');expect(self.page.locator('.roomGrid .value').first).to_have_text('23,8 °C');expect(self.page.get_by_role('status')).to_have_text('')
     def test_one_failed_poll_keeps_the_screen_and_three_clear_it(self):
-        self.page.evaluate("""()=>{const hass=document.querySelector("cosa-local-panel")._hass,orig=hass.callWS.bind(hass);
+        self.page.evaluate("""()=>{const hass=document.querySelector("cosa-local-panel").hass,orig=hass.callWS.bind(hass);
           window.failing=0;hass.callWS=async m=>{if(window.failing&&m.type==="cosa_local/program/get")throw Error("link");return orig(m);};}""")
         self.page.evaluate('failing=1');self.page.evaluate('document.querySelector("cosa-local-panel").poll()')
         expect(self.page.locator('.roomGrid .value').first).to_have_text('23,8 °C')
@@ -397,7 +407,7 @@ class DashboardTests(unittest.TestCase):
     def test_pending_target_protects_entry_switch(self):
         self.page.evaluate("""() => {
             const panel=document.querySelector('cosa-local-panel');
-            panel._entries.push({entry_id:'second',title:'Second',simulation:true});
+            panel.entries.push({entry_id:'second',title:'Second',simulation:true});
             panel.render();
         }""")
         self.page.locator('#target-inc').click()
@@ -429,8 +439,8 @@ class DashboardTests(unittest.TestCase):
     def test_switch_while_stats_request_pending_and_selector_focused(self):
         self.page.evaluate("""() => {
           const panel=document.querySelector('cosa-local-panel');
-          clearInterval(panel._poll);
-          panel._entries.push({entry_id:'B',simulation:true,title:'Second'});
+          clearInterval(panel.pollTimer);
+          panel.entries.push({entry_id:'B',simulation:true,title:'Second'});
           const original=fakeHass.callWS;
           fakeHass.callWS=async msg=>{
             if(msg.type!=='cosa_local/statistics')return original(msg);
@@ -614,15 +624,15 @@ class DashboardTests(unittest.TestCase):
                 calls.push([m.entry_id,m.operation]);
                 return new Promise(r=>release=r);
             };
-            ui.nudge('profile:home','temperature',{profile:'home'},22.5);
-            const old=ui.control('manual',{profile:'away'});
+            ui.temperatures.change({key:'profile:home',operation:'temperature',parameters:{profile:'home'}},22.5);
+            const old=ui.commands.control('manual',{profile:'away'});
             ui.hass={...fakeHass,connection:{},callWS:async m=>{
                 if(m.type==='cosa_local/entries')return [{entry_id:'second',simulation:true}];
                 if(m.type!=='cosa_local/control')return orig(m);
                 calls.push([m.entry_id,m.operation,m.profile]);
                 return {result:'confirmed'};
             }};
-            while(ui._busy)await new Promise(r=>setTimeout(r,10));
+            while(ui.busy)await new Promise(r=>setTimeout(r,10));
             release({result:'confirmed'});
             await old;
             return calls;

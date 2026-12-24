@@ -1,0 +1,104 @@
+/* Commands to the thermostat. One at a time, each sent once: a write is never repeated by itself. */
+
+/** Where the result of an operation appears, see feedback.js. */
+const SLOTS = {
+  manual_target: 'dial', manual: 'profiles', schedule: 'mode', ventilation_on: 'vent', ventilation_off: 'vent',
+  temperature: 'legend', window_detection: 'device', window_duration: 'device', pid_window: 'device',
+};
+const SHOWS_SENDING_ITSELF = ['manual_target', 'temperature'];
+const CONNECTION_LOST = 3; // error number of Home Assistant's own connection
+
+export class Commands {
+  #panel;
+
+  constructor(panel) {
+    this.#panel = panel;
+  }
+
+  isPossible() {
+    const { busy, admin, view } = this.#panel;
+    return !busy && admin && Boolean(view?.available && view.control);
+  }
+
+  async control(operation, parameters = {}, { okText, revision, slot = SLOTS[operation], button = '' } = {}) {
+    const panel = this.#panel;
+    if (!this.isPossible()) return false;
+    if (panel.temperatures.isWaiting()) {
+      if (!await panel.temperatures.sendFirst() || !this.isPossible()) return false;
+      revision = undefined; // that write made it old
+    }
+    const { result } = panel.t;
+    return this.run(
+      { type: 'cosa_local/control', revision: revision ?? panel.view.revision, operation, ...parameters },
+      {
+        operation, slot, button,
+        okText: okText ?? result.confirmed,
+        sameText: result.alreadySet,
+        wanted: wantedState(panel.view, operation, parameters),
+        quiet: SHOWS_SENDING_ITSELF.includes(operation),
+      },
+    );
+  }
+
+  /** Sends ONE command, reads the state at once and says what became of it. */
+  async run(message, details) {
+    const panel = this.#panel;
+    const command = { ...details, tab: panel.tab };
+    const visit = panel.beginWork();
+    panel.feedback.say('busy', panel.t.common.sending, command);
+    panel.render();
+    let result = null;
+    let error = null;
+    try {
+      result = await panel.hass.callWS({ ...message, entry_id: panel.entry });
+    } catch (reason) {
+      error = reason ?? {};
+    }
+    if (panel.isCurrent(visit)) await panel.readAgain(visit);
+    if (!panel.isCurrent(visit)) return false;
+    panel.busy = false;
+    const code = this.#outcome(result, error);
+    const done = ['confirmed', 'already_set'].includes(code);
+    if (done) panel.feedback.succeed(code === 'confirmed' ? command.okText : command.sameText, command);
+    else panel.feedback.fail(code, command);
+    panel.render();
+    return done;
+  }
+
+  #outcome(result, error) {
+    const pending = this.#panel.isPending();
+    if (error) {
+      const code = failureCode(error);
+      // Older backends use one code for everything; their views have no program_revision.
+      const vague = code === 'lost' || (code === 'failed' && this.#panel.view?.program_revision === undefined);
+      return vague && pending ? 'unconfirmed' : code;
+    }
+    if (result?.conflict === true) return 'conflict';
+    if (['confirmed', 'already_set'].includes(result?.result)) return result.result;
+    if (result?.pending === true || pending) return 'unconfirmed';
+    return result?.result === 'interrupted' ? 'not_applied' : 'failed';
+  }
+}
+
+// Only the two codes named by the backend say something about the write.
+function failureCode(error) {
+  if (['stale', 'unconfirmed'].includes(error?.code)) return error.code;
+  return error?.error?.code === CONNECTION_LOST ? 'lost' : 'failed';
+}
+
+/** A function that tells later whether the device has the requested state after all. */
+function wantedState(before, operation, parameters) {
+  const near = (a, b) => Math.abs(a - b) < 0.05;
+  const permanent = before.control.target_profile;
+  return {
+    manual_target: view => near(permanent ? view.profiles[permanent] : view.control.target, parameters.value),
+    manual: view => view.mode === 'manual' && view.control.option === parameters.profile,
+    schedule: view => view.mode === 'schedule',
+    ventilation_on: view => view.control.ventilation,
+    ventilation_off: view => !view.control.ventilation,
+    temperature: view => near(view.profiles[parameters.profile], parameters.value),
+    window_detection: view => view.control.detection === parameters.enabled,
+    window_duration: view => view.control.duration === parameters.minutes,
+    pid_window: view => near(view.pid?.pidWindowLow, parameters.low) && near(view.pid?.pidWindowHigh, parameters.high),
+  }[operation];
+}

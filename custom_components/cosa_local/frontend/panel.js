@@ -1,0 +1,413 @@
+/* Cosa Local panel for Home Assistant: the element, reading the device and one visit's state.
+   Local modules only: no external requests and no analytics. */
+import { Commands } from './commands.js';
+import { Cache, FocusKeeper, patch } from './dom.js';
+import { knownEntries } from './entries.js';
+import { Feedback } from './feedback.js';
+import { Formatter } from './format.js';
+import { closedBandEditor } from './heating-band.js';
+import { ProgramDraft } from './program-draft.js';
+import { GridDrag } from './program-grid.js';
+import { Resync } from './resync.js';
+import { TABS, drawPanel } from './shell.js';
+import { Statistics } from './statistics.js';
+import { forget, recall, remember, rememberedNames } from './storage.js';
+import { TemperatureInput } from './temperature-input.js';
+import { textsFor } from './texts.js';
+import { checkedView } from './view.js';
+
+const POLL = 5000;
+const POLL_WHILE_LOCKED = 1500; // a lock normally lasts a moment, another command is running
+const RETRY_ENTRIES = 15000;
+const LOOK_FOR_DEVICE = { every: 5000, limit: 120000 };
+const READ_TIMEOUT = 15000;
+const MISSED_POLLS = 3;
+
+class CosaLocalPanel extends HTMLElement {
+  static RESYNC = Resync.TIMING;
+
+  #hass;
+  #narrow;
+  #drawing = [];
+  #focus;
+  #soonTimer;
+  #polling = null;
+  #missedPolls = 0;
+  #started = false;
+  #wanted = null; // the remembered device while it is not loaded yet
+  #readAt = null;
+
+  // What is shown
+  entries = [];
+  entry = null;
+  view = null; // last answer about the device
+  tab = TABS[0];
+  message = null; // about reading: 'empty' or 'unavailable'
+  open = {}; // folded parts
+  editedProfile = null;
+  dialStep = 0.1;
+  band = closedBandEditor();
+  announcement = '';
+  format = new Formatter();
+
+  busy = false; // a command or a requested read is running
+  epoch = 0; // counts visits, devices and commands: answers to an older one are ignored
+  lastEntryRetry = 0;
+  pollTimer = null;
+
+  cache = new Cache();
+  feedback = new Feedback(this);
+  commands = new Commands(this);
+  temperatures = new TemperatureInput(this);
+  resync = new Resync(this);
+  draft = new ProgramDraft(this);
+  gridDrag = new GridDrag(this);
+  stats = new Statistics(this);
+
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' });
+    this.#focus = new FocusKeeper(this.shadowRoot);
+  }
+
+  get t() { return textsFor(this.#hass?.language); }
+
+  get admin() { return this.#hass?.user?.is_admin === true; }
+
+  // ---- set by Home Assistant
+
+  get hass() { return this.#hass; }
+
+  set hass(value) {
+    const before = this.#hass;
+    const wasAdmin = this.admin;
+    this.#hass = value;
+    this.format = new Formatter(value);
+    if (before?.user?.id !== value?.user?.id || wasAdmin !== this.admin || before?.connection !== value?.connection) {
+      if (value?.user) this.#forgetOtherUsers();
+      this.#endVisit();
+      this.stats.resetPeriod();
+      this.render();
+    }
+    const menu = this.shadowRoot.querySelector('ha-menu-button');
+    if (menu) menu.hass = value;
+    this.#start();
+  }
+
+  get narrow() { return this.#narrow; }
+
+  set narrow(value) {
+    if (this.#narrow === value) return;
+    this.#narrow = value;
+    this.render();
+  }
+
+  connectedCallback() {
+    this.render();
+    this.#start();
+    this.pollTimer ??= setInterval(() => void this.poll(), POLL);
+    window.addEventListener('pagehide', this.#leaving);
+    document.addEventListener('visibilitychange', this.#leaving);
+  }
+
+  disconnectedCallback() {
+    window.removeEventListener('pagehide', this.#leaving);
+    document.removeEventListener('visibilitychange', this.#leaving);
+    clearInterval(this.pollTimer);
+    this.pollTimer = null;
+    this.temperatures.sendUnseen();
+    this.#endVisit();
+    this.shadowRoot.replaceChildren();
+    this.#drawing = [];
+  }
+
+  #leaving = event => {
+    if (event.type === 'pagehide' || document.hidden) this.temperatures.sendNow();
+  };
+
+  // ---- a visit: one user, one connection, from opening the panel to leaving it
+
+  #start() {
+    if (!this.isConnected || this.#started || !this.admin) return;
+    this.#started = true;
+    void this.#loadEntries();
+  }
+
+  #endVisit() {
+    this.#forgetSession();
+    this.temperatures.forget();
+    this.stats.forget();
+    this.epoch++;
+    this.#polling = null;
+    this.#started = false;
+    this.busy = false;
+    this.entries = [];
+    this.entry = null;
+    this.view = null;
+    this.message = null;
+    this.tab = TABS[0];
+    this.open = {};
+    this.#resetDraft();
+  }
+
+  /** What belongs to the shown device. */
+  #forgetSession() {
+    clearTimeout(this.#soonTimer);
+    this.feedback.drop();
+    this.resync.forget();
+    this.#wanted = null;
+  }
+
+  #resetDraft() {
+    this.draft.reset();
+    this.gridDrag.forget();
+    this.band = closedBandEditor();
+  }
+
+  #forgetOtherUsers() {
+    const user = this.#hass.user.id;
+    for (const name of rememberedNames()) if (!this.admin || recall(name)?.user !== user) forget(name);
+  }
+
+  #rememberPlace() {
+    const entry = this.#wanted?.entry ?? this.entry ?? recall('place')?.entry ?? null;
+    remember('place', { user: this.#hass.user.id, entry, tab: this.tab });
+  }
+
+  isCurrent(visit) {
+    return this.isConnected && this.admin && visit === this.epoch;
+  }
+
+  /** Blocks the controls until ``busy`` is set to false. Returns the visit for isCurrent(). */
+  beginWork() {
+    this.busy = true;
+    this.message = null;
+    return ++this.epoch;
+  }
+
+  /** The thermostat has not confirmed the last setting; everything that writes is locked. */
+  isPending() {
+    return this.resync.isRunning || this.view?.status?.pending_write === true;
+  }
+
+  // ---- devices
+
+  async #loadEntries() {
+    if (this.busy || !this.admin) return;
+    const visit = this.beginWork();
+    const place = recall('place');
+    if (TABS.includes(place?.tab)) this.tab = place.tab;
+    this.render();
+    try {
+      const entries = await this.read({ type: 'cosa_local/entries' });
+      if (!this.isCurrent(visit)) return;
+      this.entries = knownEntries(entries);
+      this.#selectEntry(place?.entry);
+      if (this.entry) await this.#readView(visit);
+      else this.message = 'empty';
+    } catch {
+      if (this.isCurrent(visit)) {
+        this.view = null;
+        this.message = 'unavailable';
+      }
+    }
+    this.#endWork(visit);
+  }
+
+  #endWork(visit) {
+    if (!this.isCurrent(visit)) return;
+    this.busy = false;
+    this.render();
+  }
+
+  /** The remembered device; if it is not loaded yet, the first one until it is. */
+  #selectEntry(remembered) {
+    const found = this.entries.some(item => item.entry_id === remembered);
+    const entry = found ? remembered : this.entries[0]?.entry_id ?? null;
+    if (entry !== this.entry) {
+      this.view = null;
+      this.feedback.drop();
+    }
+    this.entry = entry;
+    this.#wanted = remembered && !found ? { entry: remembered, until: Date.now() + LOOK_FOR_DEVICE.limit } : null;
+    this.#restoreDraft();
+  }
+
+  #restoreDraft() {
+    this.#resetDraft();
+    this.draft.restore();
+  }
+
+  /** After a restart of Home Assistant the remembered device can be loaded later than the others. */
+  async #findWanted() {
+    const wanted = this.#wanted;
+    const visit = this.epoch;
+    if (Date.now() > wanted.until) {
+      this.#wanted = null;
+      return;
+    }
+    const inUse = this.draft.isDirty() || this.temperatures.isWaiting();
+    if (inUse || Date.now() - this.lastEntryRetry < LOOK_FOR_DEVICE.every) return;
+    this.lastEntryRetry = Date.now();
+    let entries;
+    try {
+      entries = knownEntries(await this.read({ type: 'cosa_local/entries' }));
+    } catch {
+      return; // the next poll looks again
+    }
+    const loaded = entries.some(item => item.entry_id === wanted.entry);
+    if (loaded && this.isCurrent(visit) && this.#wanted === wanted) void this.#loadEntries();
+  }
+
+  chooseDevice(entry) {
+    if (this.draft.isDirty() && !window.confirm(this.t.shell.discardDraft)) {
+      this.render(); // the list goes back to the shown device
+      return;
+    }
+    this.draft.reset();
+    this.draft.store();
+    this.#forgetSession();
+    this.entry = entry;
+    this.#rememberPlace();
+    this.#restoreDraft();
+    this.view = null;
+    this.stats.forget();
+    void this.reload();
+  }
+
+  // ---- reading
+
+  async read(message) {
+    let timer;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Read timed out')), READ_TIMEOUT);
+    });
+    try {
+      return await Promise.race([this.#hass.callWS(message), timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async #readView(visit) {
+    const answer = await this.read({ type: 'cosa_local/program/get', entry_id: this.entry });
+    if (!this.isCurrent(visit)) return;
+    const view = checkedView(answer);
+    if (view?.available) {
+      this.view = view;
+      this.draft.follow(view);
+      this.#readAt = new Date();
+      if (this.message === 'unavailable') this.message = null;
+    } else if (this.resync.isRunning && this.view?.available) {
+      // While the thermostat reconnects on request, the last cards stay (locked) and the notice explains it.
+      this.view = { ...this.view, status: { ...this.view.status, ...view?.status, pending_write: true } };
+    } else {
+      this.view = view;
+      this.message = 'unavailable';
+    }
+  }
+
+  /** After a command. If this read fails, the last known cards stay and the next poll tries again. */
+  async readAgain(visit) {
+    try { await this.#readView(visit); } catch { /* see above */ }
+  }
+
+  /** The refresh button. */
+  async reload() {
+    if (this.busy || !this.admin) return;
+    if (!this.entry) {
+      await this.#loadEntries();
+      return;
+    }
+    const visit = this.beginWork();
+    this.feedback.dropSuccess();
+    this.render();
+    if (this.tab === 'statistics') void this.stats.read();
+    try {
+      await this.#readView(visit);
+      if (this.isCurrent(visit)) this.feedback.settle();
+    } catch {
+      if (this.isCurrent(visit)) this.message = 'unavailable';
+    }
+    this.#endWork(visit);
+  }
+
+  async poll() {
+    const stopped = this.busy || this.#polling || this.resync.isRunning || this.gridDrag.isActive || document.hidden;
+    if (!this.isConnected || !this.admin || stopped) return;
+    if (!this.entry) {
+      if (Date.now() - this.lastEntryRetry <= RETRY_ENTRIES) return;
+      this.lastEntryRetry = Date.now();
+      void this.#loadEntries();
+      return;
+    }
+    if (this.#wanted) void this.#findWanted();
+    const visit = this.epoch;
+    const request = {};
+    this.#polling = request;
+    try {
+      await this.#readView(visit);
+      this.#missedPolls = 0;
+    } catch {
+      if (this.isCurrent(visit)) this.#missPoll();
+    }
+    if (this.#polling === request) this.#polling = null;
+    if (this.isCurrent(visit) && !this.busy) {
+      this.#pollSoon();
+      this.feedback.settle();
+      this.render();
+    }
+    if (this.tab === 'statistics' && this.stats.isOld()) void this.stats.read();
+  }
+
+  /** One missed poll (a slow or restarting Home Assistant) keeps the last screen; only repeated ones clear it. */
+  #missPoll() {
+    this.#missedPolls++;
+    if (this.#missedPolls < MISSED_POLLS && this.view) return;
+    this.view = null;
+    this.message = 'unavailable';
+  }
+
+  #pollSoon() {
+    clearTimeout(this.#soonTimer);
+    if (this.isPending()) this.#soonTimer = setTimeout(() => void this.poll(), POLL_WHILE_LOCKED);
+  }
+
+  readTime() {
+    return this.#readAt ? this.format.time(this.#readAt) : '—';
+  }
+
+  // ---- drawing
+
+  go(tab) {
+    if (tab !== this.tab) this.feedback.dropSuccess();
+    this.tab = tab;
+    this.#rememberPlace();
+    this.render();
+    if (tab === 'statistics') void this.stats.read();
+  }
+
+  focusTab() {
+    this.shadowRoot.querySelector('[role=tab][aria-selected=true]')?.focus({ preventScroll: true });
+  }
+
+  render() {
+    this.#focus.around(() => {
+      const next = drawPanel(this).filter(Boolean);
+      patch(this.shadowRoot, this.#drawing, next);
+      this.#drawing = next;
+    });
+    this.feedback.revealError();
+  }
+
+  /** Read out by a screen reader, although nothing visible says it. */
+  announce(text) {
+    queueMicrotask(() => {
+      this.announcement = text;
+      this.render();
+      this.announcement = '';
+    });
+  }
+}
+
+if (!customElements.get('cosa-local-panel')) customElements.define('cosa-local-panel', CosaLocalPanel);
