@@ -324,7 +324,7 @@
     "progress": {
       "native_setup": "Sending the Wi-Fi details to the Cosa. This can take up to 2 minutes. Closing this window stops it.",
       "wait_device": "The Cosa has received the details. Now waiting for it to connect to Home Assistant; this can take up to 3 minutes.",
-      "wait_pairing": "Waiting for the Cosa to connect. You can switch the control unit off and on now. Even if you close this window, the permission lasts 10 minutes."
+      "wait_pairing": "Waiting for the Cosa to connect. You can switch the control unit off and on now. Keep this window open until it has connected; closing it ends the permission."
     },
     "error": {
       "invalid_address": "Enter an address of your home network, for example 192.168.1.50.",

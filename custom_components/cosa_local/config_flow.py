@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
+from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
 from time import monotonic, time
@@ -19,7 +21,7 @@ from .bootstrap_file import StartupFileError, read_bootstrap
 from .const import DEFAULT_BOOTSTRAP, DEMO, DOMAIN, PAIRING_SECONDS, PHYSICAL
 from .device_store import DeviceStore
 from .network_preflight import check_ports
-from .private import create_entry_directory, entry_directory
+from .private import create_entry_directory, entry_directory, remove_entry_directory
 from .protocol_core.addresses import lan_ipv4
 from .protocol_core.bootstrap import fresh_template
 from .protocol_core.esptouch import MultipleAnswersError
@@ -343,11 +345,7 @@ class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         await self.async_set_unique_id(template['identity']['endpoint'])
         self._abort_if_unique_id_configured()
         try:
-            token = await self.hass.async_add_executor_job(create_entry_directory, self.hass.config.config_dir)
-            path = await self.hass.async_add_executor_job(entry_directory, self.hass.config.config_dir, token)
-            await self.hass.async_add_executor_job(
-                lambda: DeviceStore(path).create(template, host, clients=clients))
-            await self._new_marker(path)
+            token = await self._new_directory(lambda path: DeviceStore(path).create(template, host, clients=clients))
         except (OSError, ValueError, RuntimeError, ImportError):
             return self.async_abort(reason='storage_error')
         source = user_input.get('outdoor_entity')
@@ -359,12 +357,25 @@ class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def _create_simulation(self):
         try:
-            token = await self.hass.async_add_executor_job(create_entry_directory, self.hass.config.config_dir)
-            path = await self.hass.async_add_executor_job(entry_directory, self.hass.config.config_dir, token)
-            await self._new_marker(path)
+            token = await self._new_directory()
         except (OSError, ValueError, RuntimeError):
             return self.async_abort(reason='storage_error')
         return self.async_create_entry(title=self._simulation_title(), data={'kind': DEMO, 'storage': token})
+
+    async def _new_directory(self, fill: Callable[[Path], Any] | None = None) -> str:
+        """The private files of a new entry, complete or not there at all."""
+        run, config_dir = self.hass.async_add_executor_job, self.hass.config.config_dir
+        token = await run(create_entry_directory, config_dir)
+        try:
+            path = await run(entry_directory, config_dir, token)
+            if fill is not None:
+                await run(fill, path)
+            await self._new_marker(path)
+        except BaseException:
+            with suppress(OSError, ValueError):
+                await run(remove_entry_directory, config_dir, token)
+            raise
+        return token
 
     @staticmethod
     async def _new_marker(path) -> None:
@@ -458,6 +469,8 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
     def __init__(self) -> None:
         self._task: asyncio.Task | None = None  # Wi-Fi setup, or waiting for the device
         self._wifi_result = ''
+        self._wifi_error: dict[str, str] = {}  # why the last attempt failed
+        self._pairing_runtime = None  # its pairing window was opened by this dialog
         self._wifi_typed: dict[str, str] = {}
         self._networks: list[wifi_scan.Network] | None = None
         self._wait_seconds = CONNECT_SECONDS
@@ -469,6 +482,18 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
         """Runtime of a still loaded entry; None if it unloaded during the flow."""
         entry = self.config_entry
         return entry.runtime_data if entry.state is ConfigEntryState.LOADED else None
+
+    @callback
+    def async_remove(self) -> None:
+        """The dialog is over: end the permission to connect that it gave.
+
+        Until then the thermostat's former login would be refused. A device that
+        has received the new address keeps the permission: it is about to use it.
+        """
+        runtime = self._pairing_runtime
+        if runtime is not None and not runtime.closed and not self._connected and self._wifi_result != 'configured':
+            runtime.backend.close_pairing()
+            runtime.refresh()
 
     # ---- first page ----
 
@@ -532,6 +557,7 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
         errors = {}
         if user_input is not None:
             if user_input.get('confirm') is True:
+                self._pairing_runtime, self._wifi_result = runtime, ''
                 runtime.open_pairing()
                 self._wait_seconds = PAIRING_WAIT_SECONDS
                 return await self.async_step_wait_pairing()
@@ -580,14 +606,16 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
             if runtime is None:
                 return self.async_abort(reason='entry_unavailable')
             if user_input is None:
-                return await self._wifi_form({})
+                return await self._wifi_form(self._wifi_error)
             if errors := self._wifi_errors(user_input):
                 return await self._wifi_form(errors)
             try:
                 profile = await self.hass.async_add_executor_job(runtime.device_store.load)
             except (OSError, ValueError, KeyError):
                 return self.async_abort(reason='storage_error')
+            self._wifi_error = {}
             self._start_wifi_setup(runtime, user_input.get('password', ''), profile['host'])
+        self._pairing_runtime = runtime
         if not self._task.done():
             return self.async_show_progress(step_id='native', progress_action='native_setup', progress_task=self._task)
         self._wifi_result = _wifi_outcome(self._task)
@@ -639,7 +667,8 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
             self._wait_seconds = CONNECT_SECONDS
             return await self.async_step_wait_device()
         # Back to the form with the reason: usually one field needs correcting.
-        return await self._wifi_form({'base': 'native_' + self._wifi_result})
+        self._wifi_error = {'base': 'native_' + self._wifi_result}
+        return await self._wifi_form(self._wifi_error)
 
     # ---- local DNS and clock ----
 

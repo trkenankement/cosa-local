@@ -316,6 +316,8 @@ async def bootstrap_issue(hass, entry, runtime):
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if not await hass.config_entries.async_unload_platforms(entry, list(PLATFORMS)):
         return False
+    if (sending := hass.data.get(DOMAIN, {}).get('wifi_setup', {}).get(entry.entry_id)) is not None:
+        sending.cancel()  # Wi-Fi setup started in the options dialog
     from .panel import remove_entry
     from . import statistics_ha
     try:

@@ -324,7 +324,7 @@
     "progress": {
       "native_setup": "Wi-Fi bilgileri Cosa'ya gönderiliyor. Bu, 2 dakikaya kadar sürebilir. Pencereyi kapatırsanız gönderim durur.",
       "wait_device": "Cosa bilgileri aldı. Şimdi Home Assistant'a bağlanması bekleniyor; bu, 3 dakikaya kadar sürebilir.",
-      "wait_pairing": "Cosa'nın bağlanması bekleniyor. Kontrol ünitesinin elektriğini şimdi kesip verebilirsiniz. Pencereyi kapatsanız da izin 10 dakika sürer."
+      "wait_pairing": "Cosa'nın bağlanması bekleniyor. Kontrol ünitesinin elektriğini şimdi kesip verebilirsiniz. Bağlantı kurulana kadar bu pencereyi açık bırakın; kapatırsanız izin sona erer."
     },
     "error": {
       "invalid_address": "Ev ağınızdaki bir adres yazın, örneğin 192.168.1.50.",

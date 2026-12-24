@@ -103,8 +103,8 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
     opened = await hass.config_entries.options.async_configure(pair['flow_id'], {'confirm': True})
     assert opened['type'] is FlowResultType.SHOW_PROGRESS and opened['progress_action'] == 'wait_pairing'
     assert entry.runtime_data.diagnostics()['pairing_open'] is True
-    hass.config_entries.options.async_abort(opened['flow_id'])  # closing the dialog leaves the window open
-    assert entry.runtime_data.diagnostics()['pairing_open'] is True
+    hass.config_entries.options.async_abort(opened['flow_id'])  # closing the dialog closes the window too
+    assert entry.runtime_data.diagnostics()['pairing_open'] is False
     # The imported startup file is still in /config: Repairs asks the owner to delete it.
     from homeassistant.helpers import issue_registry as ir
     assert result['data']['bootstrap'] == 'cosa_bootstrap.json'
@@ -140,6 +140,7 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
     calls = []
     async def fake_native(ssid, password, bssid, host, timeout=90):
         calls.append((ssid, bssid, host))
+        entry.runtime_data.open_pairing()  # as the real one does
         await asyncio.sleep(.05)
         return {'result': 'configured', 'device_ip': '192.168.0.50'}
     monkeypatch.setattr(entry.runtime_data, 'native_setup', fake_native)
