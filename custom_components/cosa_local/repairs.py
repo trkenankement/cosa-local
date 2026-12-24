@@ -77,7 +77,7 @@ class StatisticsClockFlow(RepairsFlow):
         self._runtime = runtime
         self.offset = runtime.shadow_offset
         return self.async_show_form(step_id='confirm', data_schema=vol.Schema({}),
-                                    description_placeholders={'date': dt_util.now().isoformat(timespec='minutes')})
+                                    description_placeholders={'date': dt_util.now().strftime('%Y-%m-%d %H:%M')})
 
 
 class StorePermissionsFlow(RepairsFlow):

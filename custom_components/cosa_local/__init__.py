@@ -43,103 +43,23 @@ def setup_failure(err: BaseException) -> str:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    from homeassistant.core import callback
-    from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
-    from homeassistant.helpers.event import async_track_time_interval
-    from .ha_runtime import create_runtime
-
-    try:
-        runtime = await create_runtime(hass.config.config_dir, entry.data, hass.async_add_executor_job)
-    except (OSError, ValueError, TypeError, KeyError, RuntimeError) as err:
-        # The stored HA address is no longer on this host (backup restored on
-        # another machine, DHCP change): point the owner to Reconfigure.
-        listen_address_issue(hass, entry, isinstance(err, OSError) and err.errno == errno.EADDRNOTAVAIL)
-        reason = setup_failure(err)
-        if reason == 'store_invalid':
-            if await store_permissions_issue(hass, entry):
-                # Only the owner or mode is wrong: Repairs offers to fix it.
-                raise ConfigEntryError(translation_domain=DOMAIN, translation_key='store_permissions') from None
-            # Retrying cannot repair a damaged or unreadable private store.
-            raise ConfigEntryError(translation_domain=DOMAIN, translation_key=reason) from None
-        raise ConfigEntryNotReady(translation_domain=DOMAIN, translation_key=reason) from None
-    listen_address_issue(hass, entry, False)
-    from homeassistant.helpers import issue_registry as ir
-    ir.async_delete_issue(hass, DOMAIN, 'store_permissions_' + entry.entry_id)
+    runtime = await _open_runtime(hass, entry)
     entry.runtime_data = runtime
     runtime.on_listener_failed = lambda: listener_failed(hass, entry)
     runtime.create_task = lambda coro, name: entry.async_create_task(hass, coro, name)
-    from . import statistics_ha
     # Everything after the listeners are bound runs under one cleanup, so a
     # failed setup never leaves 8883/53/80 bound for HA's retry.
     platforms_loaded = False
     try:
-        await statistics_ha.attach(hass, entry, runtime)
-        if getattr(runtime, 'auto', None) is not None and hasattr(runtime.backend, 'outdoor_temperature'):
-            runtime.backend.outdoor_temperature = lambda: outdoor_temperature(hass, entry)
-        from . import clock_health
-        clock_tick, runtime.clock_issue_remove = clock_health.attach(hass, entry, runtime)
-        runtime.service_issue_remove = service_issue(hass, entry, runtime)
-        runtime.bootstrap_issue_remove = await bootstrap_issue(hass, entry, runtime)
-
-        @callback
-        def update_entities(now):
-            runtime.refresh(now)
-            statistics_ha.tick(runtime)
-            clock_tick()
-
-        from . import flow_ha
-        advisor = runtime.flow_advisor = await flow_ha.attach(hass, entry, runtime)
-
-        async def flow_tick(now):
-            await advisor.tick()
-
-        control = None
-        if getattr(runtime, 'auto', None) is not None:
-            from .local_control import LocalControl
-            control = LocalControl(runtime, entry)
-            runtime.local_control = control
-            from homeassistant.helpers.storage import Store
-            await control.attach(Store(hass, 1, f'cosa_local_guard.{entry.entry_id}', private=True, atomic_writes=True))
-
-        async def control_tick(now):
-            from homeassistant.util import dt as dt_util
-            if control is not None:
-                await control.tick(dt_util.now())
-
-        runtime.remove_tick = async_track_time_interval(hass, update_entities, timedelta(seconds=1))
-        if control is not None:
-            runtime.remove_control_tick = async_track_time_interval(hass, control_tick, timedelta(seconds=20))
-        if advisor is not None:
-            runtime.remove_flow_tick = async_track_time_interval(hass, flow_tick, timedelta(seconds=60))
+        await _attach_helpers(hass, entry, runtime)
         await hass.config_entries.async_forward_entry_setups(entry, list(PLATFORMS))
         platforms_loaded = True
         from .panel import add_entry
         await add_entry(hass, entry)
-
-        # HA stop does not unload entries: save statistics and device state now.
-        from homeassistant.const import EVENT_HOMEASSISTANT_STOP
-
-        stop_listener = None
-
-        async def _on_stop(_event):
-            nonlocal stop_listener
-            stop_listener = None  # a fired once-listener must not be removed again
-            try:
-                await statistics_ha.close(runtime)
-            finally:
-                await runtime.close()
-
-        stop_listener = hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, _on_stop)
+        _close_at_shutdown(hass, entry, runtime)
         # Listening again: a notice from an earlier listener failure is resolved.
         from homeassistant.helpers import issue_registry as ir
         ir.async_delete_issue(hass, DOMAIN, 'listener_stopped_' + entry.entry_id)
-
-        @callback
-        def _remove_stop_listener():
-            if stop_listener is not None:
-                stop_listener()
-
-        entry.async_on_unload(_remove_stop_listener)
     except BaseException:
         try:
             if platforms_loaded:
@@ -149,6 +69,106 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             await runtime.close()
         raise
     return True
+
+
+async def _open_runtime(hass, entry):
+    """Read the stored entry and start listening, or tell the owner why not."""
+    from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
+    from homeassistant.helpers import issue_registry as ir
+    from .ha_runtime import create_runtime
+    try:
+        runtime = await create_runtime(hass.config.config_dir, entry.data, hass.async_add_executor_job)
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError) as err:
+        # The stored HA address is no longer on this host (backup restored on
+        # another machine, DHCP change): point the owner to Reconfigure.
+        listen_address_issue(hass, entry, isinstance(err, OSError) and err.errno == errno.EADDRNOTAVAIL)
+        reason = setup_failure(err)
+        if reason != 'store_invalid':
+            raise ConfigEntryNotReady(translation_domain=DOMAIN, translation_key=reason) from None
+        if await store_permissions_issue(hass, entry):
+            # Only the owner or mode is wrong: Repairs offers to fix it.
+            raise ConfigEntryError(translation_domain=DOMAIN, translation_key='store_permissions') from None
+        # Retrying cannot repair a damaged or unreadable private store.
+        raise ConfigEntryError(translation_domain=DOMAIN, translation_key=reason) from None
+    listen_address_issue(hass, entry, False)
+    ir.async_delete_issue(hass, DOMAIN, 'store_permissions_' + entry.entry_id)
+    return runtime
+
+
+async def _attach_helpers(hass, entry, runtime):
+    """Statistics, notices, flow advice and program control, with their timers."""
+    from . import clock_health, flow_ha, statistics_ha
+    await statistics_ha.attach(hass, entry, runtime)
+    if getattr(runtime, 'auto', None) is not None and hasattr(runtime.backend, 'outdoor_temperature'):
+        runtime.backend.outdoor_temperature = lambda: outdoor_temperature(hass, entry)
+    clock_tick, runtime.clock_issue_remove = clock_health.attach(hass, entry, runtime)
+    runtime.service_issue_remove = service_issue(hass, entry, runtime)
+    runtime.bootstrap_issue_remove = await bootstrap_issue(hass, entry, runtime)
+    runtime.flow_advisor = await flow_ha.attach(hass, entry, runtime)
+    control = await _program_control(hass, entry, runtime)
+    _start_timers(hass, runtime, control, clock_tick)
+
+
+async def _program_control(hass, entry, runtime):
+    """Manual hold and program run by HA; only for entries that start by themselves."""
+    if getattr(runtime, 'auto', None) is None:
+        return None
+    from homeassistant.helpers.storage import Store
+    from .local_control import LocalControl
+    control = runtime.local_control = LocalControl(runtime, entry)
+    await control.attach(Store(hass, 1, f'cosa_local_guard.{entry.entry_id}', private=True, atomic_writes=True))
+    return control
+
+
+def _start_timers(hass, runtime, control, clock_tick):
+    from homeassistant.core import callback
+    from homeassistant.helpers.event import async_track_time_interval
+    from homeassistant.util import dt as dt_util
+    from . import statistics_ha
+    advisor = runtime.flow_advisor
+
+    @callback
+    def update_entities(now):
+        runtime.refresh(now)
+        statistics_ha.tick(runtime)
+        clock_tick()
+
+    async def control_tick(_now):
+        await control.tick(dt_util.now())
+
+    async def flow_tick(_now):
+        await advisor.tick()
+
+    runtime.remove_tick = async_track_time_interval(hass, update_entities, timedelta(seconds=1))
+    if control is not None:
+        runtime.remove_control_tick = async_track_time_interval(hass, control_tick, timedelta(seconds=20))
+    if advisor is not None:
+        runtime.remove_flow_tick = async_track_time_interval(hass, flow_tick, timedelta(seconds=60))
+
+
+def _close_at_shutdown(hass, entry, runtime):
+    """HA stop does not unload entries: save statistics and device state then."""
+    from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+    from homeassistant.core import callback
+    from . import statistics_ha
+    stop_listener = None
+
+    async def on_stop(_event):
+        nonlocal stop_listener
+        stop_listener = None  # a fired once-listener must not be removed again
+        try:
+            await statistics_ha.close(runtime)
+        finally:
+            await runtime.close()
+
+    stop_listener = hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, on_stop)
+
+    @callback
+    def remove_stop_listener():
+        if stop_listener is not None:
+            stop_listener()
+
+    entry.async_on_unload(remove_stop_listener)
 
 
 def _remove_issues(runtime):
@@ -229,7 +249,7 @@ def service_issue(hass, entry, runtime):
     if not failed:
         ir.async_delete_issue(hass, DOMAIN, issue_id)
         return None
-    ports = ', '.join({'dns': 'DNS 53', 'clock': 'HTTP 80'}[name] for name in failed)
+    ports = ', '.join({'dns': '53', 'clock': '80'}[name] for name in failed)
     ir.async_create_issue(hass, DOMAIN, issue_id, is_fixable=False, severity=ir.IssueSeverity.WARNING,
                           translation_key='service_port_busy', translation_placeholders={'ports': ports})
     return lambda: ir.async_delete_issue(hass, DOMAIN, issue_id)
@@ -296,6 +316,8 @@ async def bootstrap_issue(hass, entry, runtime):
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if not await hass.config_entries.async_unload_platforms(entry, list(PLATFORMS)):
         return False
+    if (sending := hass.data.get(DOMAIN, {}).get('wifi_setup', {}).get(entry.entry_id)) is not None:
+        sending.cancel()  # Wi-Fi setup started in the options dialog
     from .panel import remove_entry
     from . import statistics_ha
     try:

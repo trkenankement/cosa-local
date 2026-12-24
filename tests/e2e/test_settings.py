@@ -13,10 +13,10 @@ import pytest
 
 from custom_components.cosa_local.protocol_core.bootstrap import BOOTSTRAP_FORMAT, fresh_template
 
-from .harness import NETWORK, start_instance
+from .harness import NETWORK, REPOSITORY, start_instance
+from .wifi import WifiSetup
 
 INTEGRATION_PAGE = '/config/integrations/integration/cosa_local'
-OPTION_MENU = ('native', 'pair', 'services', 'control', 'outdoor', 'flow', 'history')
 SETUP_MENU = ('fresh', 'device')
 # An own address for entries added by a test; the harness starts at .11.
 SECOND_HOST = NETWORK + '10'
@@ -24,6 +24,9 @@ SCREENS = [('desktop', 'tr'), ('desktop', 'en'), ('phone', 'tr'), ('phone', 'en'
 SUBMIT = re.compile(r'^\s*(Gönder|Submit)\s*$')
 ADD_DEVICE = re.compile(r'^\s*(Cihaz ekle|Add device)\s*$')
 CLOSE = re.compile(r'^\s*(Bitir|Finish|Kapat|Close)\s*$')
+
+TEXTS = {language: json.loads((REPOSITORY / 'custom_components/cosa_local/translations' / f'{language}.json').read_text('utf-8'))
+         for language in ('tr', 'en')}
 
 CONNECTED = "() => Boolean(document.querySelector('home-assistant')?.hass?.connected)"
 VISIBLE_TEXT = r"""root => {
@@ -37,6 +40,16 @@ VISIBLE_TEXT = r"""root => {
   };
   visit(root);
   return texts.join('\n');
+}"""
+
+ICON_WIDTHS = r"""() => {
+  const widths = [];
+  const visit = root => root.querySelectorAll('*').forEach(node => {
+    if (node.nodeName === 'IMG' && node.src.includes('/cosa_local/')) widths.push(node.naturalWidth);
+    if (node.shadowRoot) visit(node.shadowRoot);
+  });
+  visit(document);
+  return widths;
 }"""
 
 
@@ -55,6 +68,7 @@ class Dialog:
         self.browser.wait_until(lambda: self.page.evaluate(CONNECTED), timeout=30)
         self.root = self.page.locator('dialog-data-entry-flow')
         self.screenshots, self.name = screenshots, f'{viewport}_{language}'
+        self.options = TEXTS[language]['options']
 
     def screenshot(self, name):
         self.page.wait_for_timeout(600)  # the opening animation
@@ -67,12 +81,20 @@ class Dialog:
     def choose(self, number):
         self.root.locator('step-flow-menu').locator('ha-list-item-button').nth(number).click()
 
-    def open_option(self, ha, name):
+    def choose_option(self, name):
+        """By its name: the order depends on the connection."""
+        label = self.options['step']['init_ready']['menu_options'][name]
+        self.root.locator('step-flow-menu').locator('ha-list-item-button').filter(has_text=label).click()
+
+    def open_configure(self):
         row = self.page.locator('ha-config-entry-row').first
         row.wait_for()
         row.locator('ha-icon-button[slot=end]').first.click()
         self.wait_step('step-flow-menu')
-        self.choose(OPTION_MENU.index(name))
+
+    def open_option(self, ha, name):
+        self.open_configure()
+        self.choose_option(name)
         self.wait_step('step-flow-form')
 
     def open_setup(self, name):
@@ -340,7 +362,7 @@ def test_only_the_imported_startup_file_is_offered_for_deletion(ha, tmp_path, sc
         assert bootstrap_notices(dialog) == []
 
         added = ha.config_flow({'next_step_id': 'device'}, {
-            'bootstrap': path.name, 'host': SECOND_HOST, 'dns': False, 'clock': False})['result']['entry_id']
+            'bootstrap': path.name, 'host': SECOND_HOST})['result']['entry_id']
         assert bootstrap_notices(dialog) == ['bootstrap_file_' + added]
         open_notice()
         dialog.screenshot('startup_file_offered')
@@ -353,10 +375,169 @@ def test_only_the_imported_startup_file_is_offered_for_deletion(ha, tmp_path, sc
 
         ha.api('DELETE', f'/api/config/config_entries/entry/{added}')
         added = ha.config_flow({'next_step_id': 'device'}, {
-            'bootstrap': path.name, 'host': SECOND_HOST, 'dns': False, 'clock': False})['result']['entry_id']
+            'bootstrap': path.name, 'host': SECOND_HOST})['result']['entry_id']
         open_notice()
         submit()
         dialog.screenshot('startup_file_deleted')
         assert not path.exists()
         assert bootstrap_notices(dialog) == []
+    dialog.close()
+
+
+# ---- from "Add device" to the connected Cosa (F02, F03, H12) --------------
+
+@pytest.fixture
+def new_ha():
+    with start_instance(device=False, simulation=True) as instance:
+        yield instance
+
+
+def fill_wifi(dialog, *, bssid='AA-BB-CC-DD-EE-FF'):
+    for number, value in enumerate(('Ev ağı', 'secret-word', bssid)):
+        dialog.field(number).fill(value)
+    confirm = dialog.root.locator('ha-checkbox')
+    if confirm.get_attribute('checked') is None:
+        confirm.click()
+
+
+def wait_text(dialog, text, timeout=30):
+    dialog.browser.wait_until(lambda: dialog.root.count() and text in dialog.text(), timeout)
+
+
+def plain(text):
+    """The first words before any formatting, as the page shows them."""
+    return re.split(r'\*\*|\n', text)[0].strip()
+
+
+@pytest.mark.parametrize('screen', [('desktop', 'tr'), ('phone', 'en')], ids='-'.join)
+def test_one_dialog_leads_to_the_connected_device(new_ha, tmp_path, screen):
+    ha = new_ha
+    dialog = Dialog(ha, tmp_path, *screen)
+    steps, errors = dialog.options['step'], dialog.options['error']
+    assert dialog.page.locator('ha-config-entry-row').first.locator('ha-icon-button[slot=end]').count() == 0, \
+        'the simulation has nothing to configure (H04)'
+
+    dialog.open_setup('fresh')
+    dialog.screenshot('new_1_form')
+    dialog.field(0).fill(ha.host)
+    dialog.field(1).fill(ha.host)
+    dialog.submit()
+    assert TEXTS[screen[1]]['config']['error']['own_address'] in dialog.text()  # A14
+    dialog.screenshot('new_2_own_address')
+    dialog.field(1).fill(ha.device_ip)
+    dialog.submit()
+    wait_text(dialog, steps['connect']['title'])
+    dialog.screenshot('new_3_connect')
+    ha.entry_id = next(entry['entry_id'] for entry in ha.api('GET', '/api/config/config_entries/entry?domain=cosa_local')
+                       if entry['entry_id'] != ha.simulation_entry_id)
+    device = ha.create_device()
+
+    dialog.choose_option('native')
+    dialog.wait_step('step-flow-form')
+    dialog.screenshot('new_4_wifi')
+    fill_wifi(dialog, bssid='AA-BB-CC')
+    dialog.submit()
+    assert errors['invalid_bssid'] in dialog.text()
+    assert [dialog.field(n).input_value() for n in range(3)] == ['Ev ağı', '', 'AA-BB-CC']
+    dialog.screenshot('new_5_wrong_bssid')
+
+    with WifiSetup(ha, 'Ev ağı', 'secret-word', accepts=False):
+        fill_wifi(dialog)
+        dialog.submit()
+        wait_text(dialog, errors['native_configure_failed'], 60)
+        dialog.screenshot('new_6_refused')
+    with WifiSetup(ha, 'Ev ağı', 'secret-word') as cosa:
+        fill_wifi(dialog)
+        dialog.submit()
+        dialog.screenshot('new_7_sending')
+        wait_text(dialog, dialog.options['progress']['wait_device'], 60)
+        dialog.screenshot('new_8_waiting')
+        assert len(cosa.requests) == 1
+        device.start()
+        wait_text(dialog, plain(dialog.options['abort']['connected']))
+        dialog.screenshot('new_9_connected')
+    dialog.finish()
+    dialog.close()
+
+
+def test_page_reload_joins_the_running_wifi_setup(new_ha, tmp_path):
+    """A53: the reloaded page started a second attempt, which stopped the first."""
+    ha = new_ha
+    ha.api('DELETE', f'/api/config/config_entries/entry/{ha.simulation_entry_id}')
+    ha.add_device_entry()
+    dialog = Dialog(ha, tmp_path, 'desktop', 'en')
+    sending = dialog.options['progress']['native_setup']
+    with WifiSetup(ha, 'Ev ağı', 'secret-word', answers=False) as cosa:
+        dialog.open_configure()
+        dialog.choose_option('native')
+        dialog.wait_step('step-flow-form')
+        fill_wifi(dialog)
+        dialog.submit()
+        wait_text(dialog, sending)
+        dialog.browser.open(INTEGRATION_PAGE)
+        dialog.open_configure()
+        dialog.choose_option('native')
+        wait_text(dialog, sending)
+        dialog.screenshot('reload_joined')
+        dialog.root.locator('ha-icon-button[slot=headerNavigationIcon]').click()  # closing it stops the attempt
+        dialog.page.wait_for_timeout(1000)
+        sent = cosa.packets
+        dialog.page.wait_for_timeout(2000)
+        assert cosa.packets == sent > 0
+        assert not pairing_open(ha)
+    dialog.close()
+
+
+def pairing_open(ha):
+    return ha.api('GET', f'/api/diagnostics/config_entry/{ha.entry_id}')['data']['pairing_open']
+
+
+def test_closing_the_page_ends_the_permission_to_connect(new_ha, tmp_path):
+    ha = new_ha
+    ha.api('DELETE', f'/api/config/config_entries/entry/{ha.simulation_entry_id}')
+    ha.add_device_entry()
+    dialog = Dialog(ha, tmp_path, 'phone', 'tr')
+    dialog.open_configure()
+    dialog.choose_option('pair')
+    dialog.wait_step('step-flow-form')
+    dialog.root.locator('ha-checkbox').click()
+    dialog.submit()
+    wait_text(dialog, dialog.options['progress']['wait_pairing'])
+    dialog.screenshot('pair_wait')
+    assert pairing_open(ha)
+    dialog.root.locator('ha-icon-button[slot=headerNavigationIcon]').click()
+    ha.wait_until(lambda: not pairing_open(ha), 10, 'the permission outlived the dialog')
+    dialog.close()
+
+
+# ---- heating water form (H03, H10) ----------------------------------------
+
+def test_wrong_numbers_are_named_with_their_range(ha, dialog):
+    errors = dialog.options['error']
+    dialog.open_option(ha, 'flow')
+    dialog.screenshot('flow_open')
+    dialog.field(0).fill('10')
+    dialog.submit()
+    assert errors['out_of_range'].format(low=20, high=60) in dialog.text()
+    dialog.screenshot('flow_low')
+    dialog.field(0).fill('38')
+    dialog.root.locator('ha-expansion-panel').first.locator('#summary').click()
+    dialog.page.wait_for_timeout(500)
+    dialog.screenshot('flow_advanced')
+    slope = dialog.root.locator('ha-expansion-panel').first.locator('input[type=number]').nth(3)
+    assert slope.input_value() == '1.4'
+    slope.fill('9')
+    dialog.submit()
+    dialog.screenshot('flow_advanced_wrong')
+    assert errors['flow_slope_range'] in dialog.text()
+    message = dialog.root.locator('ha-alert').first.bounding_box()
+    assert 0 < message['y'] < dialog.page.viewport_size['height'] - 100, 'the message must be on the screen'
+
+
+# ---- icon (H14) -----------------------------------------------------------
+
+def test_home_assistant_serves_the_icon_itself(ha, tmp_path):
+    """The internet collection has no picture for this integration, so every page showed a broken one."""
+    dialog = Dialog(ha, tmp_path, 'desktop', 'tr')
+    dialog.browser.wait_until(lambda: dialog.page.evaluate(ICON_WIDTHS) and all(dialog.page.evaluate(ICON_WIDTHS)))
     dialog.close()

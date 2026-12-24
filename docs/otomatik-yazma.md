@@ -8,7 +8,7 @@ Kural 1.0'ın sözleşmesidir: aşağıdaki davranış kasıtlıdır ve testlerl
 
 Hepsi birlikte doğru olmalıdır:
 
-1. **Yapılandır → Petek suyu sıcaklığı** altında bir kombi çıkışı (`number`) seçilmiştir. Cosa Local'in kendi `number` varlıkları seçilemez.
+1. **Yapılandır → Petek suyu sıcaklığı** sayfasında **Kombinin su sıcaklığı varlığı** (`number`) seçilmiştir. Cosa Local'in kendi `number` varlıkları seçilemez.
 2. Petek suyu modu **Öneriyi izle**'dir. **Sabit tut** seçiliyse hiçbir şey yazılmaz.
 3. Dış sıcaklık kaynağı güncel ve geçerlidir (hava durumu için en çok 3 saat, sensör için 12 saat eski; -50 ile 45 °C arası).
 4. Cihazın durumu bilinir ve ısıtma modundadır; pencere açığı algılanmamıştır ve havalandırma çalışmıyordur.
@@ -29,7 +29,7 @@ Hepsi birlikte doğru olmalıdır:
 
 ## Kapatmak
 
-**Yapılandır → Petek suyu sıcaklığı** altında kombi çıkışını boş bırakın. Yazılmış son değer kombide kalır; Cosa Local onu geri almaz.
+**Yapılandır → Petek suyu sıcaklığı** sayfasında **Kombinin su sıcaklığı varlığı** alanını boş bırakın. Yazılmış son değer kombide kalır; Cosa Local onu geri almaz.
 
 ## Neden bu kadar temkinli
 

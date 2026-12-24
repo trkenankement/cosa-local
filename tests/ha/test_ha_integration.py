@@ -66,10 +66,10 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
     result = await hass.config_entries.flow.async_configure(result['flow_id'], {'next_step_id': 'device'})
     assert result['step_id'] == 'device'
     bad = await hass.config_entries.flow.async_configure(result['flow_id'], {
-        'bootstrap': 'missing.json', 'host': '127.0.0.1', 'device_ip': '', 'dns': False, 'clock': False})
+        'bootstrap': 'missing.json', 'host': '127.0.0.1', 'device_ip': ''})
     assert bad['errors'] == {'bootstrap': 'bootstrap_missing'}
     result = await hass.config_entries.flow.async_configure(result['flow_id'], {
-        'bootstrap': 'cosa_bootstrap.json', 'host': '127.0.0.1', 'device_ip': '', 'dns': False, 'clock': False})
+        'bootstrap': 'cosa_bootstrap.json', 'host': '127.0.0.1', 'device_ip': ''})
     assert result['type'] is FlowResultType.CREATE_ENTRY, result
     assert result['data']['format'] == 3 and 'storage' in result['data']
     await hass.async_block_till_done()
@@ -80,7 +80,11 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
 
     # Options menu for an automatic entry.
     menu = await hass.config_entries.options.async_init(entry.entry_id)
-    assert menu['type'] is FlowResultType.MENU and set(menu['menu_options']) == {'native', 'pair', 'services', 'control', 'outdoor', 'flow', 'history'}
+    assert menu['step_id'] == 'connect'  # opened by the page right after setup (F02)
+    hass.config_entries.options.async_abort(menu['flow_id'])
+    menu = await hass.config_entries.options.async_init(entry.entry_id)
+    assert menu['type'] is FlowResultType.MENU and menu['step_id'] == 'init_waiting'
+    assert menu['menu_options'] == ['native', 'pair', 'services', 'outdoor', 'flow', 'control', 'history']
     history = await hass.config_entries.options.async_configure(menu['flow_id'], {'next_step_id': 'history'})
     assert history['step_id'] == 'history'
     await hass.config_entries.options.async_configure(history['flow_id'], {
@@ -97,8 +101,10 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
     # Without a device IP the window does not open by itself (docs/kurulum.md): open it here.
     assert entry.runtime_data.diagnostics()['pairing_open'] is False
     opened = await hass.config_entries.options.async_configure(pair['flow_id'], {'confirm': True})
-    assert opened['type'] is FlowResultType.ABORT and opened['reason'] == 'pairing_open'
+    assert opened['type'] is FlowResultType.SHOW_PROGRESS and opened['progress_action'] == 'wait_pairing'
     assert entry.runtime_data.diagnostics()['pairing_open'] is True
+    hass.config_entries.options.async_abort(opened['flow_id'])  # closing the dialog closes the window too
+    assert entry.runtime_data.diagnostics()['pairing_open'] is False
     # The imported startup file is still in /config: Repairs asks the owner to delete it.
     from homeassistant.helpers import issue_registry as ir
     assert result['data']['bootstrap'] == 'cosa_bootstrap.json'
@@ -110,7 +116,7 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
     bad = await hass.config_entries.options.async_configure(form['flow_id'], {'ssid': 'x', 'password': 'y', 'bssid': 'zz', 'confirm': True})
     assert bad['errors'] == {'bssid': 'invalid_bssid'}
     refused = await hass.config_entries.options.async_configure(form['flow_id'], {'ssid': 'x', 'password': 'y', 'bssid': '00:11:22:33:44:55', 'confirm': False})
-    assert refused['errors'] == {'base': 'acknowledge_required'}
+    assert refused['errors'] == {'base': 'wifi_mode_required'}
     defaults = {str(key): key.default() for key in refused['data_schema'].schema}
     assert defaults['ssid'] == 'x' and defaults['bssid'] == '00:11:22:33:44:55' and defaults['password'] == ''
     # More than one device answered: its own reason, not "Setup failed".
@@ -125,12 +131,16 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
         menu = await hass.config_entries.options.async_init(entry.entry_id)
         form = await hass.config_entries.options.async_configure(menu['flow_id'], {'next_step_id': 'native'})
         progress = await hass.config_entries.options.async_configure(form['flow_id'], {'ssid': 'Home', 'password': 'pw', 'bssid': '00:11:22:33:44:55', 'confirm': True})
-        await hass.async_block_till_done()
+        await hass.async_block_till_done(wait_background_tasks=True)
         done = await hass.config_entries.options.async_configure(progress['flow_id'])
-        assert done['type'] is FlowResultType.ABORT and done['reason'] == 'native_conflict', done
+        # Back in the form with the reason; the password must be typed again.
+        assert done['type'] is FlowResultType.FORM and done['errors'] == {'base': 'native_conflict'}, done
+        assert {str(key): key.default() for key in done['data_schema'].schema} == {
+            'ssid': 'Home', 'password': '', 'bssid': '00:11:22:33:44:55', 'confirm': False}
     calls = []
     async def fake_native(ssid, password, bssid, host, timeout=90):
         calls.append((ssid, bssid, host))
+        entry.runtime_data.open_pairing()  # as the real one does
         await asyncio.sleep(.05)
         return {'result': 'configured', 'device_ip': '192.168.0.50'}
     monkeypatch.setattr(entry.runtime_data, 'native_setup', fake_native)
@@ -138,9 +148,11 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
     form = await hass.config_entries.options.async_configure(menu['flow_id'], {'next_step_id': 'native'})
     progress = await hass.config_entries.options.async_configure(form['flow_id'], {'ssid': 'Home', 'password': 'pw', 'bssid': '00:11:22:33:44:55', 'confirm': True})
     assert progress['type'] is FlowResultType.SHOW_PROGRESS
+    await asyncio.sleep(.1)
     await hass.async_block_till_done()
-    done = await hass.config_entries.options.async_configure(progress['flow_id'])
-    assert done['type'] is FlowResultType.ABORT and done['reason'] == 'native_configured', done
+    # The same dialog goes on until the device has really connected.
+    waiting = await hass.config_entries.options.async_configure(progress['flow_id'])
+    assert waiting['type'] is FlowResultType.SHOW_PROGRESS and waiting['progress_action'] == 'wait_device', waiting
     assert calls == [('Home', '00:11:22:33:44:55', '127.0.0.1')]
 
     # Fake Cosa: first login pairs, then the startup sequence and live state.
@@ -174,6 +186,12 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
             break
     state = hass.states.get(climate.entity_id)
     assert state.state == 'heat'
+    await asyncio.sleep(1.1)
+    await hass.async_block_till_done()
+    done = await hass.config_entries.options.async_configure(waiting['flow_id'])
+    assert done['type'] is FlowResultType.ABORT and done['reason'] == 'connected', done
+    menu = await hass.config_entries.options.async_init(entry.entry_id)
+    assert menu['step_id'] == 'init_ready'
     assert state.attributes['current_temperature'] == 21.4
     assert state.attributes['target_temp_step'] == 0.1 and state.attributes['max_temp'] == 32
     assert state.attributes['hvac_action'] == 'heating'
@@ -238,11 +256,12 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
     hass.states.async_set('number.boiler', '70', {'unit_of_measurement': '°C', 'min': 35, 'max': 80})
     menu = await hass.config_entries.options.async_init(entry.entry_id)
     form = await hass.config_entries.options.async_configure(menu['flow_id'], {'next_step_id': 'flow'})
-    bad = await hass.config_entries.options.async_configure(form['flow_id'], {'flow_min_flow': 60, 'flow_max_flow': 40})
-    assert bad['errors'] == {'base': 'invalid_flow_range'}
     bad = await hass.config_entries.options.async_configure(form['flow_id'], {
-        'flow_output_entity': 'number.boiler', 'flow_min_flow': 21, 'flow_max_flow': 32})
-    assert bad['errors'] == {'base': 'invalid_flow_output'}
+        'flow_min_flow': 60, 'flow_max_flow': 40, 'flow_advanced': {}})
+    assert bad['errors'] == {'flow_max_flow': 'flow_limits_swapped'}
+    bad = await hass.config_entries.options.async_configure(form['flow_id'], {
+        'flow_output_entity': 'number.boiler', 'flow_min_flow': 21, 'flow_max_flow': 32, 'flow_advanced': {}})
+    assert bad['errors'] == {'flow_output_entity': 'invalid_flow_output'}
     # The outdoor source has its own step; the boiler form no longer carries it and keeps it.
     outdoor_menu = await hass.config_entries.options.async_init(entry.entry_id)
     outdoor_form = await hass.config_entries.options.async_configure(outdoor_menu['flow_id'], {'next_step_id': 'outdoor'})
@@ -254,7 +273,7 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
     form = await hass.config_entries.options.async_configure(menu['flow_id'], {'next_step_id': 'flow'})
     assert 'outdoor_entity' not in {str(k) for k in form['data_schema'].schema}
     saved_options = await hass.config_entries.options.async_configure(form['flow_id'], {
-        'flow_output_entity': 'number.boiler', 'flow_min_flow': 30, 'flow_max_flow': 65})
+        'flow_output_entity': 'number.boiler', 'flow_min_flow': 30, 'flow_max_flow': 65, 'flow_advanced': {}})
     assert saved_options['type'] is FlowResultType.CREATE_ENTRY
     assert entry.options['outdoor_entity'] == 'sensor.out'
     await hass.async_block_till_done()
@@ -328,21 +347,6 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
     await hass.async_add_executor_job(request_cleanup)
 
 
-async def test_device_form_rejects_busy_service_port(hass, monkeypatch):
-    import custom_components.cosa_local.config_flow as cf
-    monkeypatch.setattr(cf, '_private_ipv4', lambda v: v)
-    busy = {'mqtt': 'available', 'dns_udp': 'available', 'dns_tcp': 'in_use', 'clock': 'in_use'}
-    monkeypatch.setattr(cf, 'check_ports', lambda host, device=None: dict(busy))
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={'source': config_entries.SOURCE_USER})
-    result = await hass.config_entries.flow.async_configure(result['flow_id'], {'next_step_id': 'device'})
-    form = {'bootstrap': 'missing.json', 'host': '192.168.1.2', 'device_ip': '', 'dns': True, 'clock': True}
-    result = await hass.config_entries.flow.async_configure(result['flow_id'], form)
-    assert result['errors'] == {'dns': 'port_busy', 'clock': 'port_busy'}
-    # Helpers off: their ports do not matter, the flow goes on to the (missing) startup file.
-    result = await hass.config_entries.flow.async_configure(result['flow_id'], {**form, 'dns': False, 'clock': False})
-    assert result['errors'] == {'bootstrap': 'bootstrap_missing'}
-
-
 async def test_device_form_checks_address_and_mqtt_port(hass, monkeypatch):
     import custom_components.cosa_local.config_flow as cf
     monkeypatch.setattr(cf, '_private_ipv4', lambda v: v)
@@ -350,8 +354,7 @@ async def test_device_form_checks_address_and_mqtt_port(hass, monkeypatch):
     monkeypatch.setattr(cf, 'check_ports', lambda host, device=None: dict(ports))
     result = await hass.config_entries.flow.async_init(DOMAIN, context={'source': config_entries.SOURCE_USER})
     result = await hass.config_entries.flow.async_configure(result['flow_id'], {'next_step_id': 'device'})
-    # Even with DNS and clock off, 8883 must be free on this address.
-    form = {'bootstrap': 'missing.json', 'host': '192.168.1.2', 'device_ip': '', 'dns': False, 'clock': False}
+    form = {'bootstrap': 'missing.json', 'host': '192.168.1.2', 'device_ip': ''}
     result = await hass.config_entries.flow.async_configure(result['flow_id'], form)
     assert result['errors'] == {'host': 'mqtt_port_busy'}
     ports['mqtt'] = 'address_unavailable'
@@ -372,7 +375,7 @@ async def test_service_port_issue_created_and_removed(hass):
     remove = service_issue(hass, entry, runtime)
     registry = ir.async_get(hass)
     issue = registry.async_get_issue(DOMAIN, 'service_port_' + entry.entry_id)
-    assert issue is not None and issue.translation_placeholders == {'ports': 'HTTP 80'}
+    assert issue is not None and issue.translation_placeholders == {'ports': '80'}
     remove()
     assert registry.async_get_issue(DOMAIN, 'service_port_' + entry.entry_id) is None
     runtime.services.status['clock_error'] = False
@@ -738,10 +741,10 @@ async def test_fresh_device_flow_needs_no_file_and_keeps_no_location(hass, monke
         result = await hass.config_entries.flow.async_configure(result['flow_id'], {'next_step_id': 'fresh'})
         assert result['step_id'] == 'fresh'
         bad = await hass.config_entries.flow.async_configure(result['flow_id'], {
-            'host': '8.8.8.8', 'device_ip': '', 'dns': False, 'clock': False})
+            'host': '8.8.8.8', 'device_ip': ''})
         assert bad['errors'] == {'host': 'invalid_address'}
         result = await hass.config_entries.flow.async_configure(result['flow_id'], {
-            'host': '127.0.0.1', 'device_ip': '', 'dns': False, 'clock': False})
+            'host': '127.0.0.1', 'device_ip': ''})
         assert result['type'] is FlowResultType.CREATE_ENTRY, result
         await hass.async_block_till_done()
         entry = hass.config_entries.async_entries(DOMAIN)[-1]

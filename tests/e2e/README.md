@@ -7,6 +7,7 @@ Her test, gerçek bir Home Assistant açar, içine bu eklentiyi kurar, 8883 port
 | `harness.py` | Örneği başlatır ve durdurur: `start_instance()` |
 | `device.py` | Sentetik cihaz: gecikme, yanıtsızlık, kopma, dışarıdan değişiklik |
 | `browser.py` | Oturumu açık tarayıcı; panel komutlarını, hataları ve onay sorularını kaydeder |
+| `wifi.py` | Wi-Fi kurulum modundaki sentetik cihaz |
 | `history.py` | 75 günlük sentetik istatistik |
 | `test_smoke.py` | Düzenin çalıştığını gösteren kısa testler |
 

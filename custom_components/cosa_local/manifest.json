@@ -1,6 +1,7 @@
 {
   "domain": "cosa_local",
   "name": "Cosa Local",
+  "after_dependencies": ["hassio"],
   "categories": ["climate.thermostats_heating"],
   "codeowners": [
     "@trkenankement"

@@ -343,8 +343,7 @@ class Instance:
     def add_device_entry(self) -> str:
         """Set up a new Cosa through the integration's own dialog."""
         answer = self.config_flow({'next_step_id': 'fresh'}, {
-            'host': self.host, 'device_ip': self.device_ip, 'dns': False, 'clock': False,
-            'outdoor_entity': OUTDOOR_SENSOR})
+            'host': self.host, 'device_ip': self.device_ip, 'outdoor_entity': OUTDOOR_SENSOR})
         self.entry_id = created_entry(answer)
         return self.entry_id
 
