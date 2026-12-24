@@ -48,8 +48,11 @@ Tam durumdaki başlıca alanlar: `mode, option, targetTemperature, operationMode
 
 - Haftalık program tek `updates` komutuyla, 672 dilimin tamamı olarak gönderilir. Yazma, cihaz aynı programı kendi bildiriminde yayınlayınca onaylanır.
 - `config` cihazın son bildirdiği ayarları taşır. Onaylanmayan bir yazmadan sonra bu ayarlar eski olabilir ve cihazın uyguladığı değişikliği geri alabilir.
-- Bu yüzden Cosa Local böyle bir bağlantıda önce cihazın kendi bildirimini en çok 3 saniye bekler, `config` mesajını sonra gönderir. Cihazın bu sürede bildirmediği ve yazmadan etkilenmiş olabilecek alanlar `config` içinde yer almaz.
-- Bu sıra sahte cihazla sınandı. Gerçek termostatın eksik alanlı `config` mesajına nasıl davrandığı henüz denenmedi.
+- Bu yüzden komutun değiştirebileceği alanların adları, komut gönderilmeden önce son bildirilen ayarlarla birlikte diske yazılır (`state.json`, `unconfirmed`). Onaydan sonra önce onaylanan ayar yazılır, sonra bekleyen yazma işareti kaldırılır.
+- Böyle bir yazmadan sonraki bağlantıda Cosa Local cihazın kendi bildirimini en çok 3 saniye bekler, sonra `config` gönderir. Cihazın bu sürede bildirmediği alanlardan yalnız adı yazılı olanlar çıkarılır. Haftalık modda onaylanmayan bir programda etkin profil ve hedef sıcaklık da çıkarılır. Bu sırada gelen istekler `config` sonrasında yanıtlanır.
+- Eksik `config` sonrasında cihaz 15 saniye içinde tam durumunu bildirmezse `config` bir kez eksiksiz gönderilir. Bu durumda onaylanmayan değişiklik geri alınabilir; panel cihazın bildirdiği durumu gösterir.
+- Bekleyen yazma işareti var ama alan adı yoksa (ilk eşleştirme, eski sürümden geçiş) `config` hemen ve eksiksiz gönderilir. Onaylanmayan yazma yoksa bağlantı mesajları 1.1.0 ile aynıdır.
+- `deviceSetTemp` mesajının yalnız `config` içindeki sıcaklıklara yanıt olarak gelip gelmediği bilinmiyor. Bu sıra her iki olasılıkla da sahte cihazda sınandı. Gerçek termostatın eksik alanlı `config` mesajına nasıl davrandığı henüz denenmedi.
 
 ### Çocuk kilidi uzaktan değiştirilemiyor (2026-12-10 denemesi)
 
