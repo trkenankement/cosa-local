@@ -22,10 +22,10 @@
 | No | Soru | Önerim |
 | --- | --- | --- |
 | K1 ✅ | "Özel" profili haftalık programda kullanılıyorsa Genel sekmesindeki +/− neyi değiştirsin? | O an çalışan profilin sıcaklığını. Özel boştaysa bugünkü davranış kalsın. |
-| K2 | Panel tek dosya mı kalsın? | Birkaç küçük dosyaya bölünsün, derleme adımı eklenmesin. |
+| K2 ✅ | Panel tek dosya mı kalsın? | Birkaç küçük dosyaya bölünsün, derleme adımı eklenmesin. |
 | K3 | Eski kayıt biçimi (sürüm 3 öncesi) desteklensin mi? | Hayır, kaldırılsın. Bugünkü kurulum bu kayıtları zaten oluşturamıyor. |
-| K4 | `CONTRIBUTING.md` sıkışık yazımı "kasıtlı" sayıyor ve biçim düzeltmelerini reddediyor. Kural değişsin mi? | Evet. Değişmezse kod temizliği yapılamaz. |
-| K5 | "Haftalık programı HA yürütsün" açılınca program hemen uygulansın mı? | Evet. Bugün bir sonraki saat geçişine kadar hiçbir şey olmuyor. |
+| K4 ✅ | `CONTRIBUTING.md` sıkışık yazımı "kasıtlı" sayıyor ve biçim düzeltmelerini reddediyor. Kural değişsin mi? | Evet. Değişmezse kod temizliği yapılamaz. |
+| K5 ✅ | "Haftalık programı HA yürütsün" açılınca program hemen uygulansın mı? | Evet. Bugün bir sonraki saat geçişine kadar hiçbir şey olmuyor. |
 
 ---
 
