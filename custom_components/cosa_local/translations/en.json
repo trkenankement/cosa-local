@@ -657,6 +657,15 @@
     },
     "choice_not_saved": {
       "message": "Cosa Local: the choice could not be saved, so automatic writing stays off. Check the free space of the disk and choose again."
+    },
+    "ventilation_running": {
+      "message": "Cosa Local: ventilation is running, so nothing was sent. Wait until it ends, or press Stop ventilation, and try again."
+    },
+    "window_open": {
+      "message": "Cosa Local: the thermostat noticed an open window and heating rests, so nothing was sent. Close the window and try again when heating is back."
+    },
+    "preset_needed": {
+      "message": "Cosa Local: the thermostat follows neither a profile nor its weekly program, so nothing was sent. Choose a preset first, for example Home."
     }
   }
 }

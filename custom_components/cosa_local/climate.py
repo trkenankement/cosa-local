@@ -2,7 +2,6 @@
 
 from homeassistant.components.climate import ClimateEntity, ClimateEntityFeature, HVACMode, HVACAction
 from homeassistant.const import UnitOfTemperature, ATTR_TEMPERATURE
-from homeassistant.helpers.temperature import display_temp
 from .entity import CosaEntity, invalid
 from .protocol_core import protocol as p
 
@@ -21,29 +20,14 @@ class CosaClimate(CosaEntity, ClimateEntity):
     _attr_min_temp = p.MIN_TEMP
     _attr_max_temp = p.MAX_TEMP
     _attr_target_temperature_step = p.TEMP_STEP
+    # Always both: without the feature Home Assistant refuses the call itself and
+    # says that the thermostat has no target temperature, instead of the reason.
+    _attr_supported_features = ClimateEntityFeature.PRESET_MODE | ClimateEntityFeature.TARGET_TEMPERATURE
 
     def __init__(self, entry):
         super().__init__(entry, 'climate', None)
         # Name stays the device name; the key only translates preset names.
         self._attr_translation_key = 'thermostat'
-
-    @property
-    def supported_features(self):
-        snap = self.snap
-        controller = self.runtime.controller
-        return (
-            ClimateEntityFeature.PRESET_MODE | ClimateEntityFeature.TARGET_TEMPERATURE
-            if snap is not None and controller.writable and p.can_adjust_manual_target(snap)
-            else ClimateEntityFeature.PRESET_MODE
-        )
-
-    @property
-    def extra_state_attributes(self):
-        # Keep the current target readable even when HA must not show edit controls.
-        snap = self.snap
-        if snap is not None and not self.supported_features & ClimateEntityFeature.TARGET_TEMPERATURE:
-            return {ATTR_TEMPERATURE: display_temp(self.hass, snap.target, UnitOfTemperature.CELSIUS, self.precision)}
-        return None
 
     @property
     def hvac_mode(self):

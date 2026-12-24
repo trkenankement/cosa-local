@@ -657,6 +657,15 @@
     },
     "choice_not_saved": {
       "message": "Cosa Local: seçim kaydedilemedi, bu yüzden otomatik yazma kapalı kalıyor. Diskin boş alanını kontrol edip yeniden seçin."
+    },
+    "ventilation_running": {
+      "message": "Cosa Local: havalandırma sürüyor, bu yüzden hiçbir şey gönderilmedi. Bitmesini bekleyin ya da Havalandırmayı durdur düğmesine basıp yeniden deneyin."
+    },
+    "window_open": {
+      "message": "Cosa Local: termostat açık pencere algıladı ve ısıtmaya ara verdi, bu yüzden hiçbir şey gönderilmedi. Pencereyi kapatın, ısıtma geri gelince yeniden deneyin."
+    },
+    "preset_needed": {
+      "message": "Cosa Local: termostat şu anda ne bir profili ne de haftalık programı izliyor, bu yüzden hiçbir şey gönderilmedi. Önce bir ön ayar seçin, örneğin Evde."
     }
   }
 }
