@@ -500,8 +500,10 @@ class WaitingTargetTests(StartupCase):
     async def test_refused_when_it_would_change_another_profile(self):
         home_week, sleep_week, custom_week = (['2' * 96] * 7, ['3' * 96] * 7, ['5' * 96] * 7)
         half_custom = [*custom_week[:6], '2' * 96]
-        for before, after in ((home_week, custom_week), (custom_week, home_week),
-                              (custom_week, ['3' * 95 + '5'] * 7)):
+        now = time.localtime()
+        later = (now.tm_hour * 4 + now.tm_min // 15 + 48) % 96  # never the slot that is running
+        custom_later = ['3' * later + '5' + '3' * (95 - later)] * 7
+        for before, after in ((home_week, custom_week), (custom_week, home_week), (custom_week, custom_later)):
             with self.subTest(before=before[0][:1], after=after[0][:1]):
                 home, call = await self.crossing(before, after)
                 self.assertIsInstance(call.exception(), StaleState)

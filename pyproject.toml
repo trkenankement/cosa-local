@@ -3,18 +3,14 @@
 
 [tool.ruff]
 target-version = "py312"
+line-length = 120
+
+[tool.ruff.format]
+quote-style = "single"
 
 [tool.ruff.lint]
-# Correctness checks only. The code base uses a compact style (one-line
-# statements, long lines), so the style rules below are not enforced and
-# the code is not reformatted.
 select = ["E", "W", "F"]
-ignore = [
-    "E501",  # line length
-    "E701",  # multiple statements on one line (colon)
-    "E702",  # multiple statements on one line (semicolon)
-    "E731",  # lambda assignment
-]
+ignore = ["E501"]  # long texts and tables; the formatter keeps the code itself short
 
 [tool.ruff.lint.per-file-ignores]
 "custom_components/cosa_local/protocol_core/__init__.py" = ["F403"]  # deliberate re-export

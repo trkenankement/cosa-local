@@ -13,7 +13,7 @@ Testler gerçek cihaza ya da buluta bağlanmaz. Linux/macOS içindir (FIFO, dosy
 ```sh
 # Birim testleri ve lint (Python 3.13 veya üstü)
 python3 -m pip install -r requirements_test.txt
-ruff check .
+ruff check . && ruff format --check .
 python3 -m pytest -q tests --ignore=tests/ha --ignore=tests/browser
 
 # Home Assistant Core içinde (Python 3.14.2 veya üstü, ayrı bir ortam)
@@ -33,7 +33,7 @@ python3 -m pytest -q tests/browser
 
 ## Kod
 
-- **Okunur yazın.** Kısa işlevler, satırda tek ifade, anlamı belli adlar. Yorum yalnız nedeni açıklar. Eski dosyalardaki sıkışık satırları, zaten değiştirdiğiniz yerde açın; yalnız biçim değiştiren büyük bir değişiklik ayrı bir istek olsun ve davranışa dokunmasın.
+- **Okunur yazın.** Kısa işlevler, satırda tek ifade, anlamı belli adlar. Yorum yalnız nedeni açıklar. Biçimi `ruff format` belirler.
 - Davranışı değiştiren her istek, düzeltmeden önce başarısız olan bir test ve gerekiyorsa [sürüm senaryosu](docs/surum-senaryolari.md) satırı ekler.
 - Cihaza yazan değişiklikler "doğrulanmadan yazma yok" ilkesine uymalı: komut yalnız cihazdan geri okunarak doğrulanır, doğrulanamazsa kendiliğinden tekrarlanmaz.
 - Kullanıcının gördüğü her metin Türkçe ve İngilizce eklenir (`strings.json`, `translations/`). Türkçe metin "siz" der ve teknik sözcük kullanmaz. Eksik metin testte hata verir.
