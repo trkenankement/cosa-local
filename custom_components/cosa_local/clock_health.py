@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from time import monotonic
 
+from .const import DOMAIN
+
 MISSING_AFTER = 10 * 60     # s of continuous ``na`` before raising
 MAX_OFFSET = 5 * 60         # s absolute offset to the HA clock
 
@@ -44,8 +46,7 @@ def _notice(found, offset):
 
 def attach(hass, entry, runtime):
     """Return a tick callback that keeps one Repairs issue up to date."""
-    from homeassistant.helpers import issue_registry as ir
-    from .const import DOMAIN
+    from homeassistant.helpers import issue_registry as ir  # the rest also runs without HA
     health, state = ClockHealth(), {'shown': None}
     issue_id = 'device_clock_' + entry.entry_id
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import re
+import shutil
 import uuid
 from dataclasses import dataclass, field
 
@@ -95,7 +96,6 @@ def remove_entry_directory(config: str, token: str) -> bool:
     read. Administrator-provided cosa_local_private profiles are never touched.
     Returns False when it is already gone.
     """
-    import shutil
     try:
         path = entry_directory(config, token)
     except FileNotFoundError:

@@ -14,7 +14,7 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 
-from . import efficiency
+from . import efficiency, statistics_ha
 from .const import DOMAIN
 from .program_editor import apply_draft
 from .control_panel import panel_view, control, ACTIONS
@@ -192,10 +192,9 @@ async def ws_resync(hass, connection, msg):
     vol.Required('tolerance'): vol.In([0.3, 0.5, 0.7, 1.0])})
 @websocket_api.async_response
 async def ws_statistics(hass, connection, msg):
-    from .statistics_ha import load_again
     runtime = _runtime(hass, msg['entry_id'])
     if runtime and runtime.statistics_failed:
-        await load_again(runtime)
+        await statistics_ha.load_again(runtime)
     stats = runtime.statistics if runtime and not runtime.closed else None
     if stats is None:
         result = {'available': False, 'simulation': bool(runtime and runtime.simulation)}
@@ -251,13 +250,12 @@ def _efficiency(runtime, entry, stats, days, zone, summary, dates):
     vol.Required('confirm'): vol.All(bool, True)})
 @websocket_api.async_response
 async def ws_clear_statistics(hass, connection, msg):
-    from .statistics_ha import clear
     runtime = _runtime(hass, msg['entry_id'])
     if not runtime or runtime.closed or runtime.statistics is None:
         connection.send_error(msg['id'], 'not_found', 'Statistics unavailable')
         return
     try:
-        await clear(runtime)
+        await statistics_ha.clear(runtime)
     except (OSError, RuntimeError) as err:
         _LOGGER.warning('Cosa Local statistics could not be cleared (%s)', type(err).__name__)
         connection.send_error(msg['id'], 'clear_failed', 'Statistics could not be cleared')

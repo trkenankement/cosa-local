@@ -17,6 +17,7 @@ import re
 import ssl
 from typing import Any
 
+from .certs import generate
 from .protocol_core import protocol as p
 from .protocol_core.addresses import is_lan_ipv4
 from .protocol_core.private_files import open_private_dir, open_private_file, read_private_file, write_atomic
@@ -95,7 +96,6 @@ class DeviceStore:
 
     def create(self, template: dict, host: str, *, port: int = 8883, dns: bool = False, clock: bool = False,
                clients: list[str] | None = None) -> dict:
-        from .certs import generate
         cert, key = generate(host)
         write_private(self.directory, 'server.key', key)
         write_private(self.directory, 'server.pem', cert)
@@ -112,7 +112,6 @@ class DeviceStore:
         it is regenerated together with the stored host. The device and the
         pairing stay as they are; the caller reloads the entry.
         """
-        from .certs import generate
         profile = self.load()
         profile['host'] = host
         validate_profile(profile)  # refuse before anything is written
@@ -174,7 +173,6 @@ class DeviceStore:
             # A certificate and key that do not belong together (an interrupted host
             # change) would otherwise keep the entry retrying forever. The certificate
             # only carries the HA address, so a new pair for the stored host is safe.
-            from .certs import generate
             _LOGGER.warning('Cosa Local: the TLS certificate and key did not match; created a new pair')
             cert, key = generate(self.load()['host'])
             write_private(self.directory, 'server.key', key)

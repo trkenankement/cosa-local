@@ -9,14 +9,15 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 import ipaddress
 
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+
 from .protocol_core.local_services import MQTT_HOST
 
 
 def generate(ha_ip: str, *, days: int = 3650) -> tuple[bytes, bytes]:
-    from cryptography import x509
-    from cryptography.hazmat.primitives import hashes, serialization
-    from cryptography.hazmat.primitives.asymmetric import rsa
-    from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
     ip = ipaddress.IPv4Address(ha_ip)
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)

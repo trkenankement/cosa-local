@@ -14,7 +14,8 @@ def _stub_homeassistant():
         pass
     mods = {name: types.ModuleType(name) for name in (
         'homeassistant', 'homeassistant.const', 'homeassistant.helpers',
-        'homeassistant.helpers.storage', 'homeassistant.util', 'homeassistant.util.unit_conversion')}
+        'homeassistant.helpers.storage', 'homeassistant.helpers.entity_registry',
+        'homeassistant.helpers.issue_registry', 'homeassistant.util', 'homeassistant.util.unit_conversion')}
     mods['homeassistant.const'].UnitOfTemperature = SimpleNamespace(CELSIUS='°C')
     mods['homeassistant.helpers.storage'].Store = object
     mods['homeassistant.util.unit_conversion'].TemperatureConverter = SimpleNamespace(VALID_UNITS={'°C'})

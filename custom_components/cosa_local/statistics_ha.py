@@ -3,6 +3,7 @@ import asyncio
 import logging
 from time import monotonic, time
 
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
 
 from .statistics import LocalStatistics, numeric
@@ -34,7 +35,6 @@ async def load_again(runtime):
 
 
 def _storage_issue(runtime, failed):
-    from homeassistant.helpers import issue_registry as ir
     hass = runtime.statistics_hass
     issue_id = 'statistics_storage_' + runtime.statistics_entry.entry_id
     runtime.statistics_failed = failed
@@ -118,7 +118,6 @@ def _settle(runtime, elapsed):
 
 def _hold(runtime, now, elapsed):
     """Keep a suspect timeline separate, even after a long stable offset."""
-    from homeassistant.helpers import issue_registry as ir
     if runtime.statistics_shadow is None or abs(now - elapsed - runtime.shadow_offset) > 30:
         if runtime.statistics_shadow is not None:
             runtime.statistics_gap = None  # the clock moved again: not just time switched off
@@ -134,7 +133,6 @@ def _hold(runtime, now, elapsed):
 
 def _release(runtime):
     if runtime.statistics_clock_issue:
-        from homeassistant.helpers import issue_registry as ir
         ir.async_delete_issue(runtime.statistics_store.hass, DOMAIN,
                               'statistics_clock_' + runtime.statistics_entry.entry_id)
     runtime.statistics_clock_issue = False

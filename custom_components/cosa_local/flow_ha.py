@@ -8,9 +8,11 @@ from collections import deque
 from dataclasses import dataclass
 from time import monotonic, time
 
+from homeassistant.helpers import entity_registry
 from homeassistant.helpers.storage import Store
 
 from . import flow, outdoor
+from .verified_storage import blocked, report, save_checked
 
 _LOGGER = logging.getLogger(__name__)
 WRITE_INTERVAL = 600
@@ -459,7 +461,6 @@ class FlowAdvisor:
 
     async def confirm_mode(self, option):
         """Require a durable user choice after failed restoration."""
-        from .verified_storage import save_checked
         async with self._lock:
             if self.runtime.closed or self.runtime.statistics_closing:
                 raise RuntimeError('Entry closing')
@@ -527,8 +528,6 @@ async def attach(hass, entry, runtime):
     if runtime.simulation:
         return None
     store = Store(hass, 1, f'cosa_local_flow.{entry.entry_id}', private=True, atomic_writes=True)
-    from homeassistant.helpers import entity_registry
-    from .verified_storage import blocked, report
     try:
         stored = await store.async_load()
         # HA can move malformed JSON aside and return None. An existing

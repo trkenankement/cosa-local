@@ -6,17 +6,19 @@ from datetime import datetime, timezone
 import logging
 import re
 from time import monotonic
+from zoneinfo import ZoneInfo
 
 from .const import DEMO, PHYSICAL, PAIRING_SECONDS
 from .demo import DemoPeer
+from .device_store import DeviceStore
 from .private import entry_directory, load_enrollment
 from .protocol_core.pending_file import FilePendingStore
+from .protocol_core.protocol import DeviceIdentity
 from .protocol_core.runtime import Unavailable
 from .protocol_core.transport import LocalMQTT
 from .protocol_core.bootstrap import AutoStartup, DeviceState
 from .protocol_core.local_services import CLOCK_HOST, LocalServices
 from .protocol_core import esptouch, native_config
-
 from .shared_state import SharedState
 
 _LOGGER = logging.getLogger(__name__)
@@ -102,7 +104,6 @@ class EntryRuntime(SharedState):
         then unknown rather than guessed against UTC.
         """
         try:
-            from zoneinfo import ZoneInfo
             zone = (self.auto.template.get('config', {}).get('endpoint', {}) or {}).get('timeZone')
             if not isinstance(zone, str) or not zone:
                 return None
@@ -376,7 +377,6 @@ class EntryRuntime(SharedState):
 
 
 def p_identity(template):
-    from .protocol_core.protocol import DeviceIdentity
     return DeviceIdentity(**template['identity'])
 
 
@@ -395,7 +395,6 @@ async def create_runtime(config_dir, data, executor):
             await runtime.close()
             raise
     elif data.get('format') == 3:
-        from .device_store import DeviceStore
         device_store = DeviceStore(path)
         profile = await executor(device_store.load)
         stored_state = await executor(device_store.load_state)
