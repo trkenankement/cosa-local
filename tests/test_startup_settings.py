@@ -319,6 +319,30 @@ class MarkerTests(StartupCase):
         self.assertEqual(home.configs()[0]['option'], 'away')
         self.assertEqual(home.running()['option'], 'away')
 
+    async def test_cancelled_state_write_never_replaces_a_newer_one(self):
+        home = await self.home()
+        runtime, store = home.runtime, home.runtime.device_store
+        await asyncio.sleep(2.2)  # the delayed save after pairing
+        save, calls, endpoint = store.save_state, [], runtime.auto.state.endpoint
+
+        def slow_first(state):
+            calls.append(state)
+            if len(calls) == 1:
+                time.sleep(.5)
+            return save(state)
+        with mock.patch.object(store, 'save_state', slow_first):
+            endpoint['openWindowDuration'] = 15
+            write = asyncio.create_task(runtime._write_state())
+            await asyncio.sleep(.1)
+            for _ in range(2):
+                write.cancel()
+                await asyncio.sleep(.05)
+            self.assertTrue(write.cancelled())
+            endpoint['openWindowDuration'] = 60
+            await runtime._write_state()
+        await asyncio.sleep(.6)
+        self.assertEqual(home.stored()['endpoint']['openWindowDuration'], 60)
+
     async def test_only_written_settings_are_left_out(self):
         home = await self.home()
         complete = set(home.configs()[0])

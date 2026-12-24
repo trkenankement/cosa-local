@@ -177,7 +177,7 @@ class EntryRuntime:
         try:
             await asyncio.shield(write)
         except asyncio.CancelledError:
-            await asyncio.gather(write, return_exceptions=True)
+            await asyncio.wait({write})  # unlike gather, never cancels the write
             raise
 
     async def save_unconfirmed(self, fields):
