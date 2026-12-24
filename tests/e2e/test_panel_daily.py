@@ -45,8 +45,8 @@ def phone(ha):
 
 def shown(browser, selector):
     """Text of an element, None if it is not there."""
-    element = browser.page.locator(selector)
-    return element.inner_text().strip() if element.count() else None
+    texts = browser.page.locator(selector).all_inner_texts()  # in one step: it can go at any moment
+    return texts[0].strip() if texts else None
 
 
 def message(browser):
