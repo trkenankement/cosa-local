@@ -190,8 +190,8 @@ const TABLE = {
       'The thermostat did not answer. Check the power and Wi-Fi of the control unit; the settings unlock by themselves once it is connected again.',
     ],
     cannotAsk: [
-      'Bu kayıt eski kurulum yöntemiyle eklenmiş; bağlantısını buradan yenileyemez. Ayarlar → Cihazlar ve hizmetler → Cosa Local → Yapılandır bölümünde “Onaylı başlangıç”ı onaylayın, sonra kontrol ünitesinin elektriğini kapatıp açın.',
-      'This entry was added with the old setup method and cannot renew its connection from here. Approve the start under Settings → Devices & services → Cosa Local → Configure, then switch the control unit off and on.',
+      'Bu kayıt eski kurulum yöntemiyle eklenmiş; bağlantısını buradan yenileyemez. Ayarlar → Cihazlar ve hizmetler → Cosa Local → Yapılandır bölümünde “Başlangıcı bir kez onayla” işlemini gönderin, sonra kontrol ünitesinin elektriğini kapatıp açın.',
+      'This entry was added with the old setup method and cannot renew its connection from here. Submit “Approve one start” under Settings → Devices & services → Cosa Local → Configure, then switch the control unit off and on.',
     ],
   },
 

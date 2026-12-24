@@ -5,7 +5,7 @@ pytest.importorskip('playwright', reason='needs playwright and Chromium (CI "bro
 from playwright.sync_api import expect  # noqa: E402
 
 from panel_page import (  # noqa: E402
-    LANDSCAPE, PHONE, TABS, commands, in_view, paint, poll, save, scrolled, status, tab)
+    LANDSCAPE, PHONE, TABS, commands, in_view, paint, poll, save, scrolled, status, swipe, tab)
 
 STALE = 'Durum bu sırada değişti, komut gönderilmedi. Yeni durumu görüp tekrar deneyin.'
 
@@ -513,19 +513,6 @@ def test_program_is_not_sent_when_the_temperature_fails(page):
 
 
 # ---- A40: finger on the grid -----------------------------------------------
-
-def swipe(page, dx, dy, cell='[data-cell="230"]'):
-    box = page.locator(cell).bounding_box()
-    x, y = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
-    touch = page.context.new_cdp_session(page)
-    touch.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': x, 'y': y}]})
-    for step in range(1, 11):
-        point = {'x': x + dx * step / 10, 'y': y + dy * step / 10}
-        touch.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [point]})
-        page.wait_for_timeout(16)
-    touch.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
-    page.wait_for_timeout(300)
-
 
 def chosen(page):
     return page.evaluate('ui().draft.chosen.size')

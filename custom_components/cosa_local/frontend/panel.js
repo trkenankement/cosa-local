@@ -245,6 +245,7 @@ class CosaLocalPanel extends HTMLElement {
     this.busy = false;
     this.render();
     if (this.tab === 'program') void this.ownTemplates.read();
+    if (this.tab === 'statistics' && this.stats.isOld()) void this.stats.read();
   }
 
   /** The remembered device; if it is not loaded yet, the first one until it is. */

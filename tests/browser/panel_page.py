@@ -153,3 +153,17 @@ def in_view(page, locator):
 
 def scrolled(page):
     return page.evaluate('document.scrollingElement.scrollTop')
+
+
+def swipe(page, dx, dy, cell='[data-cell="230"]'):
+    """One finger, from the middle of ``cell``."""
+    box = page.locator(cell).bounding_box()
+    x, y = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+    touch = page.context.new_cdp_session(page)
+    touch.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': x, 'y': y}]})
+    for step in range(1, 11):
+        point = {'x': x + dx * step / 10, 'y': y + dy * step / 10}
+        touch.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [point]})
+        page.wait_for_timeout(16)
+    touch.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+    page.wait_for_timeout(300)

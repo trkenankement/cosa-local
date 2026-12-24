@@ -32,6 +32,8 @@ export class TargetDial {
   }
 
   get isActive() {
+    // Without the dial, as when the thermostat has just gone offline, no event ends the drag.
+    if (this.#drag && !this.#drag.ring.isConnected) this.forget();
     return this.#drag !== null;
   }
 
@@ -102,7 +104,7 @@ export class TargetDial {
     event.preventDefault();
     const before = this.shown(this.#panel.view.control.target);
     const ring = event.currentTarget;
-    this.#drag = { id: event.pointerId, before, value: before };
+    this.#drag = { ring, id: event.pointerId, before, value: before };
     ring.focus({ preventScroll: true }); // for Escape
     ring.setPointerCapture(event.pointerId);
     this.#panel.render();
