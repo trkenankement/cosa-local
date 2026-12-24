@@ -484,6 +484,29 @@ def test_page_reload_joins_the_running_wifi_setup(new_ha, tmp_path):
         sent = cosa.packets
         dialog.page.wait_for_timeout(2000)
         assert cosa.packets == sent > 0
+        assert not pairing_open(ha)
+    dialog.close()
+
+
+def pairing_open(ha):
+    return ha.api('GET', f'/api/diagnostics/config_entry/{ha.entry_id}')['data']['pairing_open']
+
+
+def test_closing_the_page_ends_the_permission_to_connect(new_ha, tmp_path):
+    ha = new_ha
+    ha.api('DELETE', f'/api/config/config_entries/entry/{ha.simulation_entry_id}')
+    ha.add_device_entry()
+    dialog = Dialog(ha, tmp_path, 'phone', 'tr')
+    dialog.open_configure()
+    dialog.choose_option('pair')
+    dialog.wait_step('step-flow-form')
+    dialog.root.locator('ha-checkbox').click()
+    dialog.submit()
+    wait_text(dialog, dialog.options['progress']['wait_pairing'])
+    dialog.screenshot('pair_wait')
+    assert pairing_open(ha)
+    dialog.root.locator('ha-icon-button[slot=headerNavigationIcon]').click()
+    ha.wait_until(lambda: not pairing_open(ha), 10, 'the permission outlived the dialog')
     dialog.close()
 
 
