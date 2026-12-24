@@ -335,3 +335,75 @@ async def test_cleared_history_is_not_returned_by_inflight_read(hass, hass_ws_cl
     finally:
         release.set()
         entries[key] = original
+
+
+async def test_unknown_entry_is_answered_by_every_command(hass, hass_ws_client, simulation):
+    client = await hass_ws_client(hass)
+    commands = {
+        'program/get': {},
+        'control': {'revision': REVISION, 'operation': 'manual', 'profile': 'sleep'},
+        'program/draft': {'revision': REVISION, 'rows': ['3' * 96] * 7},
+        'resync': {},
+        'statistics/clear': {'confirm': True}}
+    for number, (command, fields) in enumerate(commands.items(), 1):
+        await client.send_json({'id': number, 'type': f'cosa_local/{command}', 'entry_id': 'missing', **fields})
+        msg = await client.receive_json()
+        assert not msg['success'] and msg['error']['code'] == 'not_found', command
+    await client.send_json({'id': 9, 'type': 'cosa_local/statistics', 'entry_id': 'missing', 'days': 7, 'tolerance': 0.5})
+    assert (await client.receive_json())['result'] == {'available': False, 'simulation': False}
+
+
+async def test_failures_behind_a_command_have_their_own_codes(hass, hass_ws_client, simulation, monkeypatch, caplog):
+    from custom_components.cosa_local import efficiency, statistics_ha
+    from custom_components.cosa_local.protocol_core.runtime import Unavailable
+    client = await hass_ws_client(hass)
+
+    def failing(error):
+        async def fail(*args, **kwargs):
+            raise error
+        return fail
+
+    async def call(number, command, **fields):
+        await client.send_json({'id': number, 'type': f'cosa_local/{command}', 'entry_id': simulation.entry_id, **fields})
+        return await client.receive_json()
+
+    def broken(*args, **kwargs):
+        raise ZeroDivisionError
+    monkeypatch.setattr(efficiency, 'for_boiler', broken)
+    shown = await call(1, 'statistics', days=7, tolerance=0.5)
+    assert shown['success'] and shown['result']['heat'] is not None  # the rest is still shown
+    assert shown['result']['efficiency'] == {'available': False, 'reason': 'error'}
+    assert 'savings estimate failed (ZeroDivisionError)' in caplog.text
+
+    monkeypatch.setattr(statistics_ha, 'clear', failing(OSError('disk full')))
+    assert (await call(2, 'statistics/clear', confirm=True))['error']['code'] == 'clear_failed'
+
+    runtime = hass.data[DOMAIN]['entries'][simulation.entry_id]
+    monkeypatch.setattr(runtime, 'resync', failing(Unavailable('synthetic')))
+    assert (await call(3, 'resync'))['error']['code'] == 'cosa_unavailable'
+
+
+async def test_settings_entities_reach_the_device(hass, simulation):
+    async def call(domain, service, key, **data):
+        target = entity_id(hass, domain, simulation, key)
+        await hass.services.async_call(domain, service, {'entity_id': target, **data}, blocking=True)
+        await hass.async_block_till_done()
+        return hass.states.get(target).state
+
+    assert await call('switch', 'turn_off', 'window_detection') == 'off'
+    assert await call('switch', 'turn_on', 'window_detection') == 'on'
+    assert float(await call('number', 'set_value', 'profile_sleep', value=17.5)) == 17.5
+    assert float(await call('number', 'set_value', 'boiler_flow_setpoint', value=60)) == 60
+    assert await call('select', 'select_option', 'boiler_mode', option='fixed') == 'fixed'
+
+
+async def test_choosing_ventilation_again_while_it_runs_does_nothing(hass, simulation):
+    climate = entity_id(hass, 'climate', simulation, 'climate')
+    await hass.services.async_call(
+        'button', 'press', {'entity_id': entity_id(hass, 'button', simulation, 'ventilation_start')}, blocking=True)
+    await hass.async_block_till_done()
+    before = hass.states.get(climate)
+    await hass.services.async_call(
+        'climate', 'set_preset_mode', {'entity_id': climate, 'preset_mode': 'ventilation'}, blocking=True)
+    await hass.async_block_till_done()
+    assert hass.states.get(climate).attributes == before.attributes
