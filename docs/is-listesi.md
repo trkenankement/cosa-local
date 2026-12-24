@@ -72,7 +72,7 @@ Hepsi çalışan Home Assistant'ta görüldü.
   - Bitti: fark sıfıra yakınsa "Kombi ayarınız zaten uygun", eksiyse artacağı açıkça yazılır.
 - [ ] **A13 Birkaç dakikalık veriyle kesin sonuç gösteriliyor.** Beş dakikalık kayıtla "Konfor %0" ve "Bu dönemin %0 kadarı kayıtlı" çıktı.
   - Bitti: yeterli kayıt yoksa oran yerine "Veri toplanıyor" yazılır.
-- [ ] **A14 Cosa adresi olarak Home Assistant'ın kendi adresi kabul ediliyor.** Kayıt uyarısız oluşuyor ve eşleştirme penceresi yanlış adrese açılıyor.
+- [x] **A14 Cosa adresi olarak Home Assistant'ın kendi adresi kabul ediliyor.** Kayıt uyarısız oluşuyor ve eşleştirme penceresi yanlış adrese açılıyor.
   - Yer: `config_flow.py`, `_network_input`.
 - [ ] **A15 "Haftalık programı HA yürütsün" açılınca program uygulanmıyor.** Termostat manuel "Uyku"da kaldı, 45 saniye sonra da programdaki "Dışarıda"ya geçmedi. Karar: K5.
 - [ ] **A16 Gün kopyalamada hedef günler önceden seçili.** Salı-Cuma işaretli geliyor. Kaynak Cumartesi yapılınca da öyle kalıyor; dikkat etmeyen dört günü birden değiştirir (`_copyDays`, `panel.js:209`).
@@ -144,9 +144,9 @@ Hepsi çalışan Home Assistant'ta görüldü.
 - [ ] **A38** İstatistik dosyası okunamazsa "Yeniden dene" hiç işe yaramıyor, Onarımlar'da da bildirim çıkmıyor.
 - [ ] **A46** Çizelgede klavye: Pazartesi'de yukarı ok 00.00'a, Pazar'da aşağı ok 23.45'e atlıyor. Boyadıktan sonra odak kayboluyor. Toplu seçim yok (`panel.js:634`).
 - [ ] **A47** Sonucu olmayan işlemler (aynı profille boyama gibi) boş bir "Geri al" adımı ekliyor ve seçimi siliyor.
-- [ ] **A53** Wi-Fi kurulumu sürerken sayfa yenilenirse gönderim arkada sürüyor; yeni deneme yalnız "Kurulum başarısız." diyor.
+- [x] **A53** Wi-Fi kurulumu sürerken sayfa yenilenirse gönderim arkada sürüyor; yeni deneme yalnız "Kurulum başarısız." diyor.
 - [ ] **A54** Saat farkı bildirimi ham saniye gösteriyor ("-3701") ve fark değişse de güncellenmiyor (`clock_health.py:49`).
-- [ ] **A55** Aynı Cosa adresiyle ikinci bir kayıt uyarısız ekleniyor.
+- [x] **A55** Aynı Cosa adresiyle ikinci bir kayıt uyarısız ekleniyor.
 
 ---
 
@@ -320,10 +320,10 @@ Kural: her satır masaüstü ve telefonda, açık ve koyu temada, Türkçe ve İ
 - [ ] **D06 (P2) Görünüm testi.** Dört sekme × telefon/masaüstü × açık/koyu ekran görüntüsü karşılaştırması.
 - [ ] **D07 (P2) JavaScript denetimi.** Bugün yalnız yazım hatası kontrolü var. ESLint ve küçük birim testleri eklensin.
 - [ ] **D08 (P2) Tür denetimi (mypy)** `protocol_core` ile başlasın.
-- [ ] **D09 (P2) Çeviri testi.** Türkçe ve İngilizce anahtarlar bugün eşit (216/216); koddaki sabit İngilizce metni de yakalasın.
+- [x] **D09 (P2) Çeviri testi.** Türkçe ve İngilizce anahtarlar bugün eşit (216/216); koddaki sabit İngilizce metni de yakalasın.
 - [ ] **D10 (P2) Güvenlik incelemesi.** Eşleştirme, ağ dinleyicileri ve özel dosyalar. Bulgular herkese açık bu dosyaya değil, size yazılır.
 - [ ] **D11 (P3) Uzun süre testi.** 24 saat çalışma, tekrar tekrar kopma, bellek ve disk yazımı.
-- [ ] **D12 (P3) Tarayıcı testleri** Playwright'ın kendi Chromium'u yoksa açılmıyor (64 hata). `COSA_TEST_CHROMIUM` ayarı belgelere yazılsın.
+- [x] **D12 (P3) Tarayıcı testleri** Playwright'ın kendi Chromium'u yoksa açılmıyor (64 hata). `COSA_TEST_CHROMIUM` ayarı belgelere yazılsın.
 
 ---
 
@@ -338,7 +338,7 @@ Kural: her satır masaüstü ve telefonda, açık ve koyu temada, Türkçe ve İ
   - `native_config.port_open`, `_create(…, profile=…)`.
   - Kullanılmıyor görünen yaklaşık 35 panel metni.
 - [ ] **E05 (P2) Eski kayıt yolu (K3).** `load_enrollment`, `StartupPlan`, `approve_startup`, `enable_discovery`, `async_step_legacy`, `tools/setup_preflight.py`. `async_step_legacy` simülasyonda hâlâ açılıyor; önce H04.
-- [ ] **E06 (P2) Uzun fonksiyonları böl.** `flow_ha._tick` 139, `transport._handle` 131, `__init__.async_setup_entry` 107, `transport._observe` 85, `statistics.observe` 83 satır.
+- [ ] **E06 (P2) Uzun fonksiyonları böl.** `flow_ha._tick` 139, `transport._handle` 131, `__init__.async_setup_entry` 107, `transport._observe` 85, `statistics.observe` 83 satır. *`async_setup_entry` bölündü.*
 - [ ] **E07 (P2) Ortak çalışma nesnesi.** 87 `getattr(…)` çağrısı var; özellikler sonradan ekleniyor. Alanları belli tek bir sınıf olsun.
 - [ ] **E08 (P2) Fonksiyon içi `import`ları yukarı al** (72 satır), yalnız gerçekten gereken yerde kalsın.
 - [ ] **E09 (P2) Tek biçim.** `ruff format` ve ek kurallar (K4). Davranış değişikliğiyle aynı pakete konmasın.
@@ -351,8 +351,8 @@ Kural: her satır masaüstü ve telefonda, açık ve koyu temada, Türkçe ve İ
 ## F. Eksik özellikler
 
 - [ ] **F01 (P1) Gerçekçi simülasyon.** Bugün oda hep 23,8 °C, kombi hiç yanmıyor, program ilerlemiyor, istatistik ve petek suyu kartı yok. Cihazı olmayan biri panelin yarısını deneyemiyor.
-- [ ] **F02 (P2) Kurulum sihirbazı.** Kayıt oluşunca kullanıcı ne yapacağını bilmiyor; Wi-Fi adımı ayrı menüde. Kayıt → Wi-Fi kurulumu → cihaz bağlandı onayı tek akış olsun. Panelde de "Cihaz henüz bağlanmadı, sıradaki adım" kartı.
-- [ ] **F03 (P2) BSSID'yi elle yazdırma.** Kullanıcıdan modemin MAC adresi isteniyor. Otomatik bulma ya da adım adım açıklama araştırılsın.
+- [ ] **F02 (P2) Kurulum sihirbazı.** Kayıt oluşunca kullanıcı ne yapacağını bilmiyor; Wi-Fi adımı ayrı menüde. Kayıt → Wi-Fi kurulumu → cihaz bağlandı onayı tek akış olsun. Panelde de "Cihaz henüz bağlanmadı, sıradaki adım" kartı. *Sihirbaz bitti; panel kartı bekliyor.*
+- [x] **F03 (P2) BSSID'yi elle yazdırma.** Kullanıcıdan modemin MAC adresi isteniyor. Otomatik bulma ya da adım adım açıklama araştırılsın. *Listeden seçim ve adım adım açıklama eklendi; liste yalnız Home Assistant makinesinde Wi-Fi varsa dolar ve gerçek donanımda denenmedi.*
 - [ ] **F04 (P2) Konfor toleransı seçimi.** Arka uç 0,3 / 0,5 / 0,7 / 1,0 destekliyor, panel hep 0,5 kullanıyor.
 - [ ] **F05 (P3) Panel tercihlerini hatırla.** Kadran adımı, son sekme, son dönem.
 - [ ] **F06 (P3) Hazır programı düzenleme ve kendi şablonunu kaydetme.**
@@ -363,30 +363,30 @@ Kural: her satır masaüstü ve telefonda, açık ve koyu temada, Türkçe ve İ
 
 ## G. Belgeler
 
-- [ ] **G01 (P2)** `petek-suyu-sicakligi.md` karşılaştırma tablosu alt sınırı 30 °C varsayılan diyor; kodda varsayılan 38 °C (`flow.py:21`).
+- [x] **G01 (P2)** `petek-suyu-sicakligi.md` karşılaştırma tablosu alt sınırı 30 °C varsayılan diyor; kodda varsayılan 38 °C (`flow.py:21`).
 - [ ] **G02 (P2)** `protokol.md` günlük satırını `Cosa Local clock request from device` yazıyor; kod farklı yazıyor.
-- [ ] **G03 (P2)** `verim-ve-tasarruf.md` depoda olmayan bir "araştırma raporuna" gönderiyor.
-- [ ] **G04 (P2)** Program kaydetme davranışı A02'den sonra yeniden yazılsın.
-- [ ] **G05 (P3)** `README.md` sadeleşsin; ekran görüntüleri yeni tasarımla yenilensin; `README.en.md` eşitlensin.
-- [ ] **G06 (P3)** `CONTRIBUTING.md` K4 kararına göre güncellensin.
-- [ ] **G07 (P3)** Kendi kurulumunuzu anlatan notlar (0.13.x, 0.14.x) kullanıcı belgelerinden ayrılsın.
+- [x] **G03 (P2)** `verim-ve-tasarruf.md` depoda olmayan bir "araştırma raporuna" gönderiyor.
+- [x] **G04 (P2)** Program kaydetme davranışı A02'den sonra yeniden yazılsın.
+- [ ] **G05 (P3)** `README.md` sadeleşsin; ekran görüntüleri yeni tasarımla yenilensin; `README.en.md` eşitlensin. *Metinler bitti; ekran görüntüleri yeni tasarımla çekilecek.*
+- [x] **G06 (P3)** `CONTRIBUTING.md` K4 kararına göre güncellensin.
+- [x] **G07 (P3)** Kendi kurulumunuzu anlatan notlar (0.13.x, 0.14.x) kullanıcı belgelerinden ayrılsın.
 
 ## H. Kurulum ve ayar metinleri
 
-- [ ] **H01 (P2)** Aynı alan üç ayrı adla geçiyor: "önerilir", "isteğe bağlı", "isteğe bağlı izin listesi". İlk kurulumda metin "isteğe bağlı", alan adı "önerilir" diyor.
-- [ ] **H02 (P2)** DNS ve saat kutuları ilk kurulum formundan çıkarılsın; çoğu kişiye gerekmiyor.
-- [ ] **H03 (P2)** Petek suyu formunda 14 alan alt alta. Temel ve ileri diye ayrılsın, her alana bir cümle açıklama eklensin.
-- [ ] **H04 (P2)** Simülasyonda "Yapılandır" eski kayıtlara ait "incele / onayla" formunu açıyor. Simülasyonda ayar yoksa düğme hiç çıkmasın.
-- [ ] **H05 (P3)** Ağ ön kontrolü, Cosa Local'in kendi kullandığı portu "kullanımda" diye gösteriyor; "Cosa Local kullanıyor" yazmalı.
-- [ ] **H06 (P2)** Dış sıcaklık adımı "Seçmezseniz bu hesaplar veri alamaz" diyor; tek hava durumu varlığı varsa kendiliğinden kullanılıyor.
-- [ ] **H07 (P3)** "Bağlantı: Kontrol edilebilir." cümlesi anlaşılır yazılsın.
-- [ ] **H08 (P3)** Yeniden yapılandırma hatası adresin yalnız başlangıç dosyalı kayıtlarda olduğunu söylüyor; dosyasız kayıtlarda da var.
-- [ ] **H09 (P2)** Başlangıç dosyası okunamıyor, yanlış klasörde ya da cihaz desteklenmiyorsa hep aynı "geçerli değil" yazısı çıkıyor.
-- [ ] **H10 (P2)** Petek suyu formunda aralık dışı sayı girilince İngilizce "value must be at least 20" çıkıyor, izin verilen aralık yazmıyor.
-- [ ] **H11 (P2)** Kaydı silmek Cosa Local'in kendi istatistik geçmişini de siliyor ama pencere bunu söylemiyor.
-- [ ] **H12 (P2)** Eşleştirme tamamlandığında hiçbir yerde haber verilmiyor (F02 ile birlikte).
-- [ ] **H13 (P3)** Ağ ön kontrolü sonuçları kullanıcının değil Home Assistant'ın dilinde; "tekrar çalıştır" yazılan değerleri unutuyor.
-- [ ] **H14 (P3)** Entegrasyon sayfasında iki cihazın adı da "Cosa Local"; adlandırma penceresinde marka simgesi kırık.
+- [x] **H01 (P2)** Aynı alan üç ayrı adla geçiyor: "önerilir", "isteğe bağlı", "isteğe bağlı izin listesi". İlk kurulumda metin "isteğe bağlı", alan adı "önerilir" diyor.
+- [x] **H02 (P2)** DNS ve saat kutuları ilk kurulum formundan çıkarılsın; çoğu kişiye gerekmiyor.
+- [x] **H03 (P2)** Petek suyu formunda 14 alan alt alta. Temel ve ileri diye ayrılsın, her alana bir cümle açıklama eklensin.
+- [x] **H04 (P2)** Simülasyonda "Yapılandır" eski kayıtlara ait "incele / onayla" formunu açıyor. Simülasyonda ayar yoksa düğme hiç çıkmasın.
+- [x] **H05 (P3)** Ağ ön kontrolü, Cosa Local'in kendi kullandığı portu "kullanımda" diye gösteriyor; "Cosa Local kullanıyor" yazmalı.
+- [x] **H06 (P2)** Dış sıcaklık adımı "Seçmezseniz bu hesaplar veri alamaz" diyor; tek hava durumu varlığı varsa kendiliğinden kullanılıyor.
+- [x] **H07 (P3)** "Bağlantı: Kontrol edilebilir." cümlesi anlaşılır yazılsın.
+- [x] **H08 (P3)** Yeniden yapılandırma hatası adresin yalnız başlangıç dosyalı kayıtlarda olduğunu söylüyor; dosyasız kayıtlarda da var.
+- [x] **H09 (P2)** Başlangıç dosyası okunamıyor, yanlış klasörde ya da cihaz desteklenmiyorsa hep aynı "geçerli değil" yazısı çıkıyor.
+- [x] **H10 (P2)** Petek suyu formunda aralık dışı sayı girilince İngilizce "value must be at least 20" çıkıyor, izin verilen aralık yazmıyor.
+- [x] **H11 (P2)** Kaydı silmek Cosa Local'in kendi istatistik geçmişini de siliyor ama pencere bunu söylemiyor. *Home Assistant'ın silme penceresi değiştirilemiyor; uyarı istatistik ayarında ve kurulum rehberinde.*
+- [x] **H12 (P2)** Eşleştirme tamamlandığında hiçbir yerde haber verilmiyor (F02 ile birlikte).
+- [x] **H13 (P3)** Ağ ön kontrolü sonuçları kullanıcının değil Home Assistant'ın dilinde; "tekrar çalıştır" yazılan değerleri unutuyor.
+- [ ] **H14 (P3)** Entegrasyon sayfasında iki cihazın adı da "Cosa Local"; adlandırma penceresinde marka simgesi kırık. *Simge ve kayıt adı bitti; cihaz adı bekliyor.*
 
 ## I. Depo ve dallar
 

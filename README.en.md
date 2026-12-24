@@ -14,8 +14,8 @@ The boiler control unit normally connects to `kiwi-iot.cosa.com.tr`. Cosa Local 
 - Adds the thermostat as a `climate` entity. Target temperature from 5 to 32 °C in 0.1 °C steps.
 - Manages the Home, Sleep, Away and Custom profiles and the weekly program.
 - Has its own panel: weekly program editor, ready-made templates, heating statistics.
-- Computes a [radiator water temperature](docs/petek-suyu-sicakligi.md) from the outdoor and room temperature and, if you choose, writes it to your boiler ([rule](docs/otomatik-yazma.md)).
-- Estimates efficiency and savings from the same outdoor temperature source ([method](docs/verim-ve-tasarruf.md)).
+- Recommends a [radiator water temperature](docs/petek-suyu-sicakligi.md) from the weather and the room temperature. If your boiler is also connected to Home Assistant, it can [write the value to the boiler](docs/otomatik-yazma.md).
+- Estimates [efficiency and savings](docs/verim-ve-tasarruf.md) from the same outdoor temperature.
 - Watches the device clock and raises a Repairs issue if it is lost or drifts.
 - Shows the child-lock state. The lock can only be changed on the thermostat itself (menu P04); it cannot be written remotely.
 
@@ -25,49 +25,64 @@ The boiler control unit normally connects to `kiwi-iot.cosa.com.tr`. Cosa Local 
 - Home Assistant 2026.12 or newer with a fixed IP
 - 2.4 GHz Wi-Fi for the device
 - A router that lets you cut the device's internet access (for fully local use)
-- No Cosa account and no startup file: for a new or factory-reset device Home Assistant generates the device identity itself. (An existing startup file still works, see the [setup guide](docs/kurulum.md#b-başlangıç-dosyasıyla-ileri-düzey), Turkish.)
-- An outdoor temperature source: your own temperature sensor or a weather integration such as Met.no. You choose it during setup or later under **Configure → Outdoor temperature source**.
+- For the outdoor temperature: a weather integration (such as Met.no) or your own sensor. Only needed for the water temperature recommendation and the savings estimate
+
+No Cosa account and no startup file is needed; Home Assistant generates the device identity itself.
 
 ## Install
 
 1. Go to **Settings → Marketplace**, select **Add from link** in the upper-right corner and enter `https://github.com/trkenankement/cosa-local`. If asked for the type, choose *Integration*. The Marketplace asks you to connect GitHub for this.
 2. Install **Cosa Local** and complete a restart if the Marketplace asks for one.
-3. **Settings → Devices & services → Add integration → Cosa Local → Set up a new or reset Cosa (no file needed)**. Confirm the Home Assistant IP and optionally the Cosa IP. Pick the outdoor temperature source here or later under **Configure → Outdoor temperature source**.
-4. Point the device at Home Assistant: **Configure → Point the device to Home Assistant (Wi-Fi setup)**, following the [setup guide](docs/kurulum.md) (Turkish).
+3. Go to **Settings → Devices & services → Add integration → Cosa Local** and choose **Set up a new or reset Cosa (no file needed)**. To look around without a device, choose **Try the simulation first (no device needed)**.
+4. In the same dialog, choose **Send the Wi-Fi details to the Cosa**. The dialog tells you when Cosa has connected.
 
-Installations and updates are managed through Home Assistant's built-in [Marketplace](https://www.home-assistant.io/integrations/marketplace/). New versions appear under **Settings → Updates**.
+Detailed steps, troubleshooting and the way back: [setup guide](docs/kurulum.md) (Turkish). New versions appear under **Settings → Updates**.
 
-The **Cosa Local** sidebar panel is available only to Home Assistant administrators. Other users can use Cosa entities on dashboards shared with them, subject to Home Assistant permissions.
-
-Home Assistant generates the device identity itself and learns the thermostat's MAC and serial number from the device on first connect; your location is not needed. An existing startup file still works, but is optional and private (it holds your device identity).
+The **Cosa Local** sidebar panel is available only to Home Assistant administrators. Saving the program, target temperature and statistics settings are described in [daily use](docs/kullanim.md) (Turkish).
 
 ## Fully local use
 
-Pointing the device at Home Assistant is not enough; also cut its internet access at the router. Without internet the device cannot get the time from `time.nuvia.com.tr`. Either rely on the thermostat's own clock (enough for most users), or let Home Assistant run the weekly program ("Run the weekly program in HA"). The local clock service (DNS + port 80) is not yet verified on a real device. Details: [fully local use](docs/tamamen-yerel.md) (Turkish).
+Connecting the device to Home Assistant is not enough; also cut its internet access at the router.
+
+Without internet the question of the time remains. The device normally gets it from `time.nuvia.com.tr`. There are three ways:
+
+| Way | What it needs | Its limit |
+| --- | --- | --- |
+| The thermostat's clock | Nothing | Does not come back if the unit and the thermostat lose the time together |
+| Time from Home Assistant | DNS redirection and a free port 80 (Home Assistant OS uses 8123 for its own pages by default) | Not yet verified on a real device with the current version |
+| Home Assistant runs the program | One option | The program does not advance while Home Assistant is off |
+
+For most users **the thermostat's clock** is enough. If you have trouble with the time, turn on **Let Home Assistant run the weekly program** under **Configure → Weekly program and manual mode**. Details: [fully local use](docs/tamamen-yerel.md) (Turkish).
 
 ## Known limits
 
+- All real-device tests were done with one device: Cosa v5, `KKU1_230V`, firmware 3.4.0. Other hardware and firmware is not verified.
 - The child lock cannot be changed remotely; the official app has no such option either.
-- The local clock service (DNS + port 80) is not verified on a real device.
-- Long outages are not verified. Starting and stopping ventilation is verified; its automatic end when the time runs out was not tested.
+- The local clock service (DNS + port 80), long outages and the automatic end of ventilation are not verified on a real device.
 - Water temperature fields on OpenTherm-connected Cosa units were not tested.
-- Other hardware and firmware versions are not verified.
-- New-device setup was tested on one unit (Cosa v5, `KKU1_230V`, firmware 3.4.0) by putting it in Wi-Fi setup mode with the Wi-Fi button. The unit had been reset by its owner before setup.
+- The panel shows how long the thermostat asks for heat; it does not measure burner time or gas use.
 
-Report your experience with another device as an [issue](https://github.com/trkenankement/cosa-local/issues) and attach the diagnostics file. Remove serial numbers, MAC addresses, ids and Wi-Fi details before sharing.
+Simulation and automatic tests do not replace a test with the real device. Details: [validation record](docs/dogrulama.md) (Turkish).
+
+If you have another device, report your experience as an [issue](https://github.com/trkenankement/cosa-local/issues) and attach the diagnostics file. Remove serial numbers, MAC addresses, ids and Wi-Fi details before sharing.
 
 ## Documentation
 
-Most pages are in Turkish: [install](docs/kurulum.md), [fully local use](docs/tamamen-yerel.md), [water temperature](docs/petek-suyu-sicakligi.md), [efficiency](docs/verim-ve-tasarruf.md), [boiler write rule](docs/otomatik-yazma.md), [validation record](docs/dogrulama.md), [protocol](docs/protokol.md), [changelog](CHANGELOG.md). [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
+Most pages are in Turkish: [install](docs/kurulum.md), [daily use](docs/kullanim.md), [fully local use](docs/tamamen-yerel.md), [water temperature](docs/petek-suyu-sicakligi.md), [efficiency](docs/verim-ve-tasarruf.md), [boiler write rule](docs/otomatik-yazma.md), [validation record](docs/dogrulama.md), [protocol](docs/protokol.md), [changelog](CHANGELOG.md). [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
 
 ## Development
 
-```sh
-python3 -m pip install -r requirements_test.txt
-ruff check .
-python3 -m pytest -q tests --ignore=tests/ha --ignore=tests/browser
-```
+Tests, code rules and releasing: [CONTRIBUTING.md](CONTRIBUTING.md) (Turkish).
 
-Home Assistant Core tests need Python 3.14.2 or newer; see [README.md](README.md#geliştirme). Tests use Linux/macOS features; on Windows use WSL. Tests never connect to a real device or the cloud.
+## Disclaimer
 
-CI tests both the minimum supported Home Assistant `2026.12.0` and the current version pinned in `requirements_test_ha.txt`. Physical-device validation is tracked separately in the [validation record](docs/dogrulama.md).
+This project is not connected to or supported by Cosa or Nuvia. You are responsible for the changes you make to your heating system. The boiler's own safety devices are not switched off.
+
+- Cosa has stated in writing that it does not support local operation and does not share its protocol. This project is based on interoperability work with our own device, not on the manufacturer's documents.
+- "Cosa" and "Nuvia" are trademarks of their owners and are used only to name the device.
+- The repository contains no manufacturer software, firmware dump, certificate, key or logo, and none may be added.
+- It may affect the manufacturer's warranty. The software is provided "as is", without any warranty (see the license).
+
+## License
+
+[MIT](LICENSE)
