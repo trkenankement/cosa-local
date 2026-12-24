@@ -123,7 +123,7 @@ class FlowAdvisor:
             # The 'lower' wait survives a restart instead of starting over.
             self.advice_sign, self.advice_since = int(advice[0]), float(advice[1])
         self.evidence = deque()      # (time, heating, target - room), undisturbed only
-        self.evidence_target = None
+        self.evidence_target = self.evidence_water = None
         self.written_at = None
         last_sample = stored.get('advice_checked')
         self._last_advice_sample = last_sample if flow.stored_number(last_sample) else None
@@ -262,7 +262,10 @@ class FlowAdvisor:
         out = self._output() if automatic else None
         applied = None if automatic else getattr(runtime, 'boiler_set', None)
         heating = heat == 'on' if heat in ('on', 'off') else None
-        adequacy = self._adequacy(now, snap.target, room, heating, disturbed, learn)
+        # A value kept on purpose is judged on the time since it was set. In
+        # follow mode it moves with the weather, so there is no single value.
+        water = applied if not automatic else out[0] if fixed and out is not None else None
+        adequacy = self._adequacy(now, snap.target, room, heating, disturbed, learn, water)
         uses_bound = cfg['learn'] and applied is not None
         # Following: the boiler holds what was written, or (written or not, e.g.
         # after a hand change converged back) sits on the recommendation.
@@ -348,12 +351,16 @@ class FlowAdvisor:
             return None
         return 'lower'
 
-    def _adequacy(self, now, target, room, heating, disturbed, learn=True):
+    def _adequacy(self, now, target, room, heating, disturbed, learn=True, water=None):
         """'short' | 'ok' | 'ample' from the last 3 h, or None without enough data.
 
         Measured, not modelled: heat demanded nearly all the time while the
         room stays clearly under target means the water is not warm enough.
+        ``water``: the boiler setting, if known; a new one starts a new judgement.
         """
+        if water is not None and water != self.evidence_water:
+            self.evidence_water = water
+            self.evidence.clear()
         if disturbed or None in (target, room, heating) or target != self.evidence_target:
             self.evidence.clear()
             self.evidence_target = None if disturbed else target
