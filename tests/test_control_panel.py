@@ -218,7 +218,9 @@ class PidWindowTests(unittest.TestCase):
         from types import SimpleNamespace as NS
         from custom_components.cosa_local.control_panel import _pid_window
 
-        rt = lambda combi: NS(auto=NS(state=NS(endpoint={'combiSettings': combi})))
+        def rt(combi):
+            return NS(auto=NS(state=NS(endpoint={'combiSettings': combi})))
+
         self.assertEqual(
             _pid_window(rt({'pidWindowLow': 0.2, 'pidWindowHigh': 0.3})), {'pidWindowLow': 0.2, 'pidWindowHigh': 0.3}
         )

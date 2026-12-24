@@ -57,10 +57,12 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
     await hass.async_add_executor_job(src.write_bytes, bootstrap())
     import shutil
 
-    request_cleanup = lambda: (
-        src.unlink(missing_ok=True),
-        shutil.rmtree(hass.config.path('.storage'), ignore_errors=True),
-    )
+    def request_cleanup():
+        return (
+            src.unlink(missing_ok=True),
+            shutil.rmtree(hass.config.path('.storage'), ignore_errors=True),
+        )
+
     port = free_port()
     import custom_components.cosa_local.device_store as ds
 
@@ -212,7 +214,10 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
         if head >> 4 == 3:
             seen.append(json.loads(w.parse_publish(head, body)[1])['action'])
     assert seen == ['config', 'configRelaySchedule', 'subscription']
-    pub = lambda topic, obj: wr.write(w.publish_packet(topic, json.dumps(obj).encode()))
+
+    def pub(topic, obj):
+        return wr.write(w.publish_packet(topic, json.dumps(obj).encode()))
+
     pub('/node/' + E, {'action': 'nodeSetup', 'node': NODE_REQ})
     head, body = await asyncio.wait_for(w.read_packet(r), 3)
     assert json.loads(w.parse_publish(head, body)[1])['action'] == 'nodeSetup'

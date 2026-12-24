@@ -55,7 +55,10 @@ def bootstrap(**endpoint_changes):
         **endpoint_changes,
     }
     node = {**NODE_REQ, 'endpoint': E, 'id': N, 'details': None}
-    msg = lambda topic, payload: {'topic': topic, 'payload': payload, 'payload_b64': ''}
+
+    def msg(topic, payload):
+        return {'topic': topic, 'payload': payload, 'payload_b64': ''}
+
     return json.dumps(
         {
             'format': 'cosa-local-v11-bootstrap-v1',
@@ -590,7 +593,10 @@ class AutoTransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(json.loads((await self.recv(r))[1])['action'], 'configRelaySchedule')
         topic, raw = await self.recv(r)
         self.assertEqual((topic, json.loads(raw)['action']), ('/subscription/' + R, 'subscription'))
-        pub = lambda topic, obj: wr.write(w.publish_packet(topic, json.dumps(obj).encode()))
+
+        def pub(topic, obj):
+            return wr.write(w.publish_packet(topic, json.dumps(obj).encode()))
+
         pub('/node/' + E, {'action': 'nodeSetup', 'node': NODE_REQ})
         await wr.drain()
         topic, raw = await self.recv(r)

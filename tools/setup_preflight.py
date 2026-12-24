@@ -51,8 +51,11 @@ def inspect_backup(obj: dict) -> dict:
         msg = messages[action]
         raw[action] = base64.b64decode(msg['payload_b64'], validate=True)
         decoded[action] = wire.decode_json(raw[action])
+
         # Compare canonical JSON (not Python bool/int equality).
-        canonical = lambda value: json.dumps(value, sort_keys=True, separators=(',', ':'), allow_nan=False)
+        def canonical(value):
+            return json.dumps(value, sort_keys=True, separators=(',', ':'), allow_nan=False)
+
         if canonical(decoded[action]) != canonical(msg['payload']) or decoded[action].get('action') != action:
             raise ValueError('message mismatch')
     config, node = decoded['config'], decoded['nodeSetup']['node']

@@ -144,7 +144,10 @@ def fresh_template(time_zone: str, mac: str | None = None, *, token=secrets.toke
     """
     endpoint_id, receiver, node_id = token(12), token(12), token(12)
     topic = '/endpoint/' + endpoint_id
-    message = lambda payload: {'topic': topic, 'payload': payload, 'payload_b64': ''}
+
+    def message(payload):
+        return {'topic': topic, 'payload': payload, 'payload_b64': ''}
+
     mac = mac if isinstance(mac, str) and _MAC.fullmatch(mac) else '00:00:00:00:00:00'
     config = {
         'action': 'config',

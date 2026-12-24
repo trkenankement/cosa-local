@@ -134,7 +134,10 @@ class ClockJumpTests(unittest.TestCase):
 
         fake = SimpleNamespace(clock_jumps=[])
         session = SimpleNamespace(update_check_at=None)
-        check = lambda at: LocalMQTT._update_check(fake, session, at)
+
+        def check(at):
+            return LocalMQTT._update_check(fake, session, at)
+
         # Observed on 2026-12-08: 1799.99 s steady, then one 1973.66 s interval.
         self.assertIsNone(check(0.0))
         self.assertIsNone(check(1799.99))
