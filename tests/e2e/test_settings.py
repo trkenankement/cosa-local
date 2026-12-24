@@ -340,7 +340,7 @@ def test_only_the_imported_startup_file_is_offered_for_deletion(ha, tmp_path, sc
         assert bootstrap_notices(dialog) == []
 
         added = ha.config_flow({'next_step_id': 'device'}, {
-            'bootstrap': path.name, 'host': SECOND_HOST, 'dns': False, 'clock': False})['result']['entry_id']
+            'bootstrap': path.name, 'host': SECOND_HOST})['result']['entry_id']
         assert bootstrap_notices(dialog) == ['bootstrap_file_' + added]
         open_notice()
         dialog.screenshot('startup_file_offered')
@@ -353,7 +353,7 @@ def test_only_the_imported_startup_file_is_offered_for_deletion(ha, tmp_path, sc
 
         ha.api('DELETE', f'/api/config/config_entries/entry/{added}')
         added = ha.config_flow({'next_step_id': 'device'}, {
-            'bootstrap': path.name, 'host': SECOND_HOST, 'dns': False, 'clock': False})['result']['entry_id']
+            'bootstrap': path.name, 'host': SECOND_HOST})['result']['entry_id']
         open_notice()
         submit()
         dialog.screenshot('startup_file_deleted')

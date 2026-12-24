@@ -7,11 +7,20 @@ deleted from the config folder, which HA backups include.
 """
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 import stat
 
 from .protocol_core.bootstrap import MAX_TEMPLATE, TemplateError, import_bootstrap
+
+
+class StartupFileError(TemplateError):
+    """A startup file that cannot be used; ``reason`` is the form error for it."""
+
+    def __init__(self, reason: str, message: str) -> None:
+        super().__init__(message)
+        self.reason = reason
 
 
 def read_bootstrap(config_dir: str, name: str) -> dict:
@@ -25,7 +34,7 @@ def read_bootstrap(config_dir: str, name: str) -> dict:
     candidate = Path(name)
     path = candidate if candidate.is_absolute() else base / candidate
     if path.parent.resolve() != base or not path.name.endswith('.json'):
-        raise TemplateError('file must be directly in the HA config directory')
+        raise StartupFileError('bootstrap_location', 'file must be directly in the HA config directory')
     dfd = os.open(base, os.O_RDONLY | os.O_DIRECTORY)
     try:
         # Opened by its final name inside the config folder itself, so no
@@ -36,7 +45,7 @@ def read_bootstrap(config_dir: str, name: str) -> dict:
     try:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode):
-            raise TemplateError('regular file required')
+            raise StartupFileError('bootstrap_unreadable', 'regular file required')
         if info.st_size > MAX_TEMPLATE:
             raise TemplateError('bootstrap file size invalid')
     except BaseException:
@@ -44,7 +53,21 @@ def read_bootstrap(config_dir: str, name: str) -> dict:
         raise
     with os.fdopen(fd, 'rb') as file:
         raw = file.read(MAX_TEMPLATE + 1)
-    return import_bootstrap(raw)
+    try:
+        return import_bootstrap(raw)
+    except TemplateError:
+        if _other_mode(raw):
+            raise StartupFileError('bootstrap_unsupported', 'only heating devices are supported') from None
+        raise
+
+
+def _other_mode(raw: bytes) -> bool:
+    """A startup file of a device that is not in heating mode, not a broken file."""
+    try:
+        mode = json.loads(raw)['messages']['config']['payload']['endpoint']['operationMode']
+    except (ValueError, KeyError, TypeError):
+        return False
+    return isinstance(mode, str) and mode != 'heating'
 
 
 def imported_template(config_dir: str, storage: str) -> dict | None:
