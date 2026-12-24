@@ -75,7 +75,7 @@ Cihaz 80 portunu yalnız kurulum modunda açar.
 
 `GET http://time.nuvia.com.tr/` isteğine gövdede `YYYY-MM-DDTHH:MM:SS.sssZ` biçiminde UTC zamanı döner (24 bayt, `Content-Type: text/html; charset=utf-8`, `Date` başlığı ile).
 
-Sunucu (2026-12-08 yoklaması) Express'tir ve **her yola ve her `Host` başlığına** `GET`/`HEAD` için aynı yanıtı verir, `POST` için 404 döner. HTTPS (443) yanıt vermez. Cosa Local'in saat hizmeti bu davranışı birebir taklit eder. Cihazın gönderdiği ilk istek satırı HA günlüğüne `Cosa Local clock request from device` olarak yazılır.
+Sunucu (2026-12-08 yoklaması) Express'tir ve **her yola ve her `Host` başlığına** `GET`/`HEAD` için aynı yanıtı verir, `POST` için 404 döner. HTTPS (443) yanıt vermez. Cosa Local'in saat hizmeti bu davranışı birebir taklit eder. Cihazın gönderdiği ilk istek satırı HA günlüğüne `Cosa Local clock request: GET / (host clock)` biçiminde yazılır. İstek başka bir sunucu adına yapıldıysa `host other` görünür; sonraki farklı istekler yalnızca hata ayıklama günlüğüne yazılır.
 
 ### Saat sıçramaları (2026-12-07/08 gözlemi, `hasTime: boot`)
 
