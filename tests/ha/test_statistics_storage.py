@@ -245,3 +245,58 @@ async def test_storage_failure_blocks_until_explicit_selection(hass, monkeypatch
         await advisor.tick()
         assert len(writes) == 1
         await statistics_ha.close(runtime)
+
+
+async def test_unreadable_history_is_reported_and_loads_on_retry(hass, hass_ws_client, monkeypatch):
+    """A38: one failed read at start used to switch statistics off in silence."""
+    from homeassistant.helpers import issue_registry as ir
+    from homeassistant.setup import async_setup_component
+    from custom_components.cosa_local import panel
+    from custom_components.cosa_local.const import DOMAIN
+    assert await async_setup_component(hass, 'websocket_api', {})
+    panel.websocket_api.async_register_command(hass, panel.ws_statistics)
+    entry = SimpleNamespace(entry_id='review', options={})
+    runtime = SimpleNamespace(simulation=False, closed=False, snapshot=lambda: None)
+    hour = int(time.time() // 3600 * 3600)
+    saved = {'version': 2, 'through': time.time(), 'hours': {str(hour): [60.0] * 23}}
+    await Store(hass, 1, 'cosa_local_stats.review', private=True).async_save(saved)
+    load, broken = Store.async_load, True
+
+    async def flaky(store):
+        if broken:
+            raise OSError('synthetic disk error')
+        return await load(store)
+    monkeypatch.setattr(Store, 'async_load', flaky)
+    await statistics_ha.attach(hass, entry, runtime)
+    issue = 'statistics_storage_review'
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue) is not None
+
+    hass.data[DOMAIN] = {'entries': {'review': runtime}}
+    client = await hass_ws_client(hass)
+
+    async def read(number):
+        await client.send_json({'id': number, 'type': 'cosa_local/statistics', 'entry_id': 'review',
+                                'days': 7, 'tolerance': 0.5})
+        return (await client.receive_json())['result']
+    assert (await read(1))['available'] is False
+    assert (await read(2))['reason'] == 'storage'
+    broken = False
+    assert (await read(3))['hours_stored'] == 1
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue) is None
+    await statistics_ha.close(runtime)
+
+
+async def test_unreadable_history_is_not_loaded_into_a_closing_entry(hass, monkeypatch):
+    from homeassistant.helpers import issue_registry as ir
+    from custom_components.cosa_local.const import DOMAIN
+
+    async def broken(store):
+        raise OSError('synthetic disk error')
+    monkeypatch.setattr(Store, 'async_load', broken)
+    runtime = SimpleNamespace(simulation=False, closed=False, snapshot=lambda: None)
+    await statistics_ha.attach(hass, SimpleNamespace(entry_id='review', options={}), runtime)
+    await statistics_ha.close(runtime)
+    assert ir.async_get(hass).async_get_issue(DOMAIN, 'statistics_storage_review') is None
+    monkeypatch.undo()
+    await statistics_ha.load_again(runtime)
+    assert getattr(runtime, 'statistics', None) is None

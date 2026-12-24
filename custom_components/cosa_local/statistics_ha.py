@@ -14,6 +14,38 @@ _LOGGER = logging.getLogger(__name__)
 async def attach(hass, entry, runtime):
     if runtime.simulation:
         return
+    runtime.statistics_hass = hass
+    runtime.statistics_entry = entry
+    runtime.statistics_lock = asyncio.Lock()
+    await _load(runtime)
+
+
+async def load_again(runtime):
+    """The panel asks for statistics that could not be read earlier."""
+    lock = getattr(runtime, 'statistics_lock', None)
+    if lock is None:
+        return
+    async with lock:
+        if getattr(runtime, 'statistics', None) is None and not runtime.closed and not getattr(
+                runtime, 'statistics_closing', False):
+            await _load(runtime)
+
+
+def _storage_issue(runtime, failed):
+    from homeassistant.helpers import issue_registry as ir
+    hass = runtime.statistics_hass
+    issue_id = 'statistics_storage_' + runtime.statistics_entry.entry_id
+    runtime.statistics_failed = failed
+    if failed:
+        ir.async_create_issue(hass, DOMAIN, issue_id, is_fixable=False, severity=ir.IssueSeverity.WARNING,
+                              translation_key='statistics_storage')
+    else:
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+
+
+async def _load(runtime):
+    """Read the saved history. A failure is reported; control never depends on it."""
+    hass, entry = runtime.statistics_hass, runtime.statistics_entry
     try:
         store = Store(hass, 1, f'cosa_local_stats.{entry.entry_id}', private=True, atomic_writes=True)
         data = await store.async_load()
@@ -33,16 +65,17 @@ async def attach(hass, entry, runtime):
         runtime.statistics_jump = (now - elapsed, elapsed) if uncertain else None
         runtime.statistics = LocalStatistics(data, watermark if uncertain else now)
         runtime.statistics_store = store
-        runtime.statistics_entry = entry
-        runtime.statistics_lock = asyncio.Lock()
         runtime.statistics_saved_at = monotonic()
         runtime.history_outdoor = getattr(entry, "options", {}).get("history_outdoor", True)
         if uncertain:
             _hold(runtime, now, elapsed)
         else:
             runtime.statistics.prune(now, getattr(entry, 'options', {}).get('history_days', 367))
-    except Exception:
-        _LOGGER.warning('Cosa Local statistics storage unavailable; control continues')
+        _storage_issue(runtime, failed=False)
+    except Exception as error:
+        _LOGGER.warning('Cosa Local statistics storage unavailable (%s); control continues', type(error).__name__)
+        runtime.statistics = None
+        _storage_issue(runtime, failed=True)
 
 
 def _outdoor(runtime, now):
@@ -203,6 +236,8 @@ async def close(runtime):
     # Flush on the original Store so HA cancels its delayed write before removal.
     runtime.statistics_closing = True
     _release(runtime)
+    if getattr(runtime, 'statistics_failed', False):
+        _storage_issue(runtime, failed=False)
     control = getattr(runtime, 'local_control', None)
     if control is not None:
         await control.close()

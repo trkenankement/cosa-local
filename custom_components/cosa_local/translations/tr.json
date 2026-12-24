@@ -429,6 +429,10 @@
           "entry_missing": "Bu bildirimin ait olduğu Cosa Local kaydı artık yok."
         }
       }
+    },
+    "statistics_storage": {
+      "title": "Isıtma istatistikleri okunamadı",
+      "description": "Cosa Local'in kayıtlı ısıtma istatistikleri diskten okunamadı, bu yüzden şu anda yeni kayıt tutulmuyor. Isıtma bundan etkilenmez. Diskin boş alanını ve sağlığını kontrol edin, sonra Cosa Local panelinde İstatistik sekmesini açın; kayıtlar yeniden okunur. Okuma başarılı olunca bu bildirim kendiliğinden kalkar."
     }
   },
   "selector": {

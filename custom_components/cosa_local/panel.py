@@ -188,10 +188,16 @@ async def ws_resync(hass, connection, msg):
     vol.Required('tolerance'): vol.In([0.3, 0.5, 0.7, 1.0])})
 @websocket_api.async_response
 async def ws_statistics(hass, connection, msg):
+    from .statistics_ha import load_again
     runtime = _runtime(hass, msg['entry_id'])
+    if runtime and getattr(runtime, 'statistics_failed', False):
+        await load_again(runtime)
     stats = getattr(runtime, 'statistics', None) if runtime and not runtime.closed else None
     if stats is None:
-        connection.send_result(msg['id'], {'available': False, 'simulation': bool(runtime and runtime.simulation)})
+        result = {'available': False, 'simulation': bool(runtime and runtime.simulation)}
+        if runtime and getattr(runtime, 'statistics_failed', False):
+            result['reason'] = 'storage'
+        connection.send_result(msg['id'], result)
         return
     try:
         dates = {'start': msg.get('start'), 'end': msg.get('end')}

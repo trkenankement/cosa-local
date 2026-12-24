@@ -429,6 +429,10 @@
           "entry_missing": "The Cosa Local entry this notice belongs to no longer exists."
         }
       }
+    },
+    "statistics_storage": {
+      "title": "Heating statistics could not be read",
+      "description": "The saved heating statistics of Cosa Local could not be read from disk, so nothing is being recorded. The heating itself is not affected. Check the free space and the health of the disk, then open the Statistics tab of the Cosa Local panel: it tries to read them again. This notice disappears once that works."
     }
   },
   "selector": {
