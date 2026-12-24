@@ -1,0 +1,56 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "child_lock": {"default": "mdi:lock-open-variant-outline", "state": {"on": "mdi:lock"}},
+      "heating": {"default": "mdi:fire-off", "state": {"on": "mdi:fire"}},
+      "ventilation_active": {"default": "mdi:fan-off", "state": {"on": "mdi:fan"}},
+      "window_detected": {"default": "mdi:window-closed-variant", "state": {"on": "mdi:window-open-variant"}}
+    },
+    "button": {
+      "ventilation_start": {"default": "mdi:fan"},
+      "ventilation_stop": {"default": "mdi:fan-off"}
+    },
+    "climate": {
+      "thermostat": {
+        "default": "mdi:thermostat",
+        "state_attributes": {
+          "preset_mode": {
+            "default": "mdi:thermostat",
+            "state": {
+              "away": "mdi:home-export-outline",
+              "custom": "mdi:tune-variant",
+              "home": "mdi:home",
+              "schedule": "mdi:calendar-clock",
+              "sleep": "mdi:weather-night",
+              "ventilation": "mdi:fan"
+            }
+          }
+        }
+      }
+    },
+    "number": {
+      "boiler_flow_setpoint": {"default": "mdi:water-boiler"},
+      "profile_away": {"default": "mdi:home-export-outline"},
+      "profile_custom": {"default": "mdi:tune-variant"},
+      "profile_home": {"default": "mdi:home-thermometer"},
+      "profile_sleep": {"default": "mdi:weather-night"}
+    },
+    "select": {
+      "boiler_mode": {"default": "mdi:water-boiler-auto", "state": {"fixed": "mdi:water-boiler"}},
+      "duration": {"default": "mdi:timer-outline"}
+    },
+    "sensor": {
+      "clock_offset": {"default": "mdi:clock-alert-outline"},
+      "flow_temperature": {"default": "mdi:heating-coil"},
+      "mode": {
+        "default": "mdi:thermostat",
+        "state": {"manual": "mdi:hand-back-right-outline", "schedule": "mdi:calendar-clock", "ventilation": "mdi:fan"}
+      },
+      "power_source": {"default": "mdi:battery", "state": {"adapter": "mdi:power-plug", "mains": "mdi:power-plug", "plugged": "mdi:power-plug"}},
+      "time_source": {"default": "mdi:clock-outline"}
+    },
+    "switch": {
+      "window_detection": {"default": "mdi:window-open-variant", "state": {"off": "mdi:window-closed-variant"}}
+    }
+  }
+}

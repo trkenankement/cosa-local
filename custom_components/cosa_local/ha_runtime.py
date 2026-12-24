@@ -6,26 +6,26 @@ from datetime import datetime, timezone
 import logging
 import re
 from time import monotonic
+from zoneinfo import ZoneInfo
 
 from .const import DEMO, PHYSICAL, PAIRING_SECONDS
 from .demo import DemoPeer
+from .device_store import DeviceStore
 from .private import entry_directory, load_enrollment
 from .protocol_core.pending_file import FilePendingStore
+from .protocol_core.protocol import DeviceIdentity
 from .protocol_core.runtime import Unavailable
 from .protocol_core.transport import LocalMQTT
 from .protocol_core.bootstrap import AutoStartup, DeviceState
 from .protocol_core.local_services import CLOCK_HOST, LocalServices
 from .protocol_core import esptouch, native_config
-
+from .shared_state import SharedState
 
 _LOGGER = logging.getLogger(__name__)
 _VERSION = re.compile(r'[0-9A-Za-z][0-9A-Za-z._+-]{0,31}')
 
 
-class EntryRuntime:
-    pairing_ip = None  # device LAN IP from the options; pairing logins only from there
-    on_listener_failed = None  # set by the HA layer: Repairs notice and reload
-
+class EntryRuntime(SharedState):
     def __init__(self, backend, kind, plan=None, *, auto=None, services=None, store=None, executor=None):
         self.backend = backend
         self.kind = kind
@@ -38,14 +38,11 @@ class EntryRuntime:
         self._state_revision = 0
         self._state_lock = asyncio.Lock()
         self._pair_task = None
-        self.boiler_set = None  # hand-set boiler flow temperature (number entity)
-        self.boiler_mode = 'follow'  # 'follow' the recommendation or keep it 'fixed'
         self.provisioning = None
         self.controller = backend.controller
         self._listeners = set()
         self._last = None
-        self.closed = False
-        self.remove_tick = None
+        self._clock_source = None
 
     @property
     def simulation(self):
@@ -107,7 +104,6 @@ class EntryRuntime:
         then unknown rather than guessed against UTC.
         """
         try:
-            from zoneinfo import ZoneInfo
             zone = (self.auto.template.get('config', {}).get('endpoint', {}) or {}).get('timeZone')
             if not isinstance(zone, str) or not zone:
                 return None
@@ -141,10 +137,10 @@ class EntryRuntime:
     def state_changed(self):
         """Debounced private save of the device's own last settings."""
         source, _offset = self.device_clock()
-        if source != getattr(self, '_clock_source', None):
+        if source != self._clock_source:
             # Source name only (na/boot/nuvia/...), never the time value.
             _LOGGER.info('Cosa Local: device clock source %s -> %s',
-                         getattr(self, '_clock_source', None), source)
+                         self._clock_source, source)
             self._clock_source = source
         if self.device_store is None or self.closed:
             return
@@ -157,8 +153,8 @@ class EntryRuntime:
                 revision = self._state_revision
                 try:
                     await self._write_state()
-                except (OSError, ValueError):
-                    _LOGGER.error('Cosa Local could not save device state')
+                except (OSError, ValueError) as err:
+                    _LOGGER.error('Cosa Local could not save device state (%s)', type(err).__name__)
                 if revision == self._state_revision:
                     break
         self._save_task = self.create_task(save(), 'cosa_local_save_state')
@@ -208,8 +204,8 @@ class EntryRuntime:
                     profile['peer']['credential_salt'] = auth.credentials_salt.hex()
                 await self.executor(self.device_store.save, profile)
                 _LOGGER.info('Cosa Local: device paired')
-            except (OSError, ValueError):
-                _LOGGER.error('Cosa Local could not save device pairing')
+            except (OSError, ValueError) as err:
+                _LOGGER.error('Cosa Local could not save device pairing (%s)', type(err).__name__)
         # Keep a reference so the task is not garbage-collected mid-save.
         self._pair_task = self.create_task(save(), 'cosa_local_save_pairing')
 
@@ -222,9 +218,8 @@ class EntryRuntime:
 
     def _bind_known_device(self):
         """Only the device's configured LAN address may use an open pairing window."""
-        bind = getattr(self.backend, 'bind_pairing', None)
-        if bind is not None and self.pairing_ip:
-            bind(self.pairing_ip)
+        if self.pairing_ip:
+            self.backend.bind_pairing(self.pairing_ip)
 
     async def native_setup(self, ssid, password, bssid, host, timeout=90):
         """ESPTouch + local /configure, as the vendor app does, but to HA.
@@ -258,18 +253,15 @@ class EntryRuntime:
                 self.provisioning = 'esptouch_ip_mismatch'
                 return {'result': 'esptouch_ip_mismatch'}
             # Only the device that answered may use the open pairing window.
-            bind = getattr(self.backend, 'bind_pairing', None)
-            if bind is not None:
-                bind(found.ip)
-                bound = True
+            self.backend.bind_pairing(found.ip)
+            bound = True
             self.provisioning = 'configure'
             ok = await native_config.configure(found.ip, self.auto.identity.endpoint, host)
             self.provisioning = 'configured' if ok else 'configure_failed'
             return {'result': self.provisioning, 'device_ip': found.ip}
         finally:
-            close = getattr(self.backend, 'close_pairing', None)
-            if not bound and close is not None and not self.closed:
-                close()
+            if not bound and not self.closed:
+                self.backend.close_pairing()
             self.refresh()
 
     def listener_failed(self):
@@ -286,12 +278,10 @@ class EntryRuntime:
             return
         if self.simulation:
             self.backend.tick()
-        expire = getattr(self.backend, 'expire_pairing', None)
-        if expire is not None:
-            expire()
+        self.backend.expire_pairing()
         data = (self.snapshot(), tuple(sorted(self.controller.live.sensors.items())), tuple(self.diagnostics().items()),
                 self.controller.live.health.get('combiState'), self.device_clock(),
-                tuple((getattr(self, 'flow_report', None) or {}).items()))
+                tuple((self.flow_report or {}).items()))
         if data != self._last:
             self._last = data
             for callback in tuple(self._listeners):
@@ -354,13 +344,11 @@ class EntryRuntime:
         if self.remove_tick:
             self.remove_tick()
             self.remove_tick = None
-        remove_control = getattr(self, 'remove_control_tick', None)
-        if remove_control:
-            remove_control()
+        if self.remove_control_tick:
+            self.remove_control_tick()
             self.remove_control_tick = None
-        remove_flow = getattr(self, 'remove_flow_tick', None)
-        if remove_flow:
-            remove_flow()
+        if self.remove_flow_tick:
+            self.remove_flow_tick()
             self.remove_flow_tick = None
         try:
             try:
@@ -382,14 +370,13 @@ class EntryRuntime:
                             await asyncio.gather(self._save_task, return_exceptions=True)
                         try:
                             await self._write_state()
-                        except (OSError, ValueError):
-                            pass
+                        except (OSError, ValueError) as err:
+                            _LOGGER.error('Cosa Local could not save device state (%s)', type(err).__name__)
         finally:
             self._listeners.clear()
 
 
 def p_identity(template):
-    from .protocol_core.protocol import DeviceIdentity
     return DeviceIdentity(**template['identity'])
 
 
@@ -408,7 +395,6 @@ async def create_runtime(config_dir, data, executor):
             await runtime.close()
             raise
     elif data.get('format') == 3:
-        from .device_store import DeviceStore
         device_store = DeviceStore(path)
         profile = await executor(device_store.load)
         stored_state = await executor(device_store.load_state)

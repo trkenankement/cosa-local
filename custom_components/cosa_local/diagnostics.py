@@ -2,6 +2,8 @@
 from collections.abc import Mapping
 import re
 
+from .const import DOMAIN
+
 # Deliberately separate from the internal runtime diagnostics contract. Future
 # runtime additions must not silently extend the downloadable data.
 _EXPORT_FIELDS = ('initialized', 'connected', 'live_ready', 'pending_write',
@@ -49,8 +51,7 @@ async def _integration_version(hass):
     if hass is None:
         return None
     try:
-        from homeassistant.loader import async_get_integration
-        from .const import DOMAIN
+        from homeassistant.loader import async_get_integration  # the rest also runs without HA
         return str((await async_get_integration(hass, DOMAIN)).version)
     except Exception:  # loader unavailable: leave the version out
         return None

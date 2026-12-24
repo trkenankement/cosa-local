@@ -62,7 +62,7 @@ def panel_view(runtime):
 
 def _pid_window(runtime):
     """Thermostat on/off band as last reported by the device (read only)."""
-    auto = getattr(runtime, 'auto', None)
+    auto = runtime.auto
     combi = getattr(getattr(auto, 'state', None), 'endpoint', {}).get('combiSettings') if auto else None
     if not isinstance(combi, dict):
         return None

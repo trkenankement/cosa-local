@@ -1,10 +1,12 @@
 """Heating-only climate control. No off/cooling command is invented."""
 from homeassistant.components.climate import ClimateEntity, ClimateEntityFeature, HVACMode, HVACAction
 from homeassistant.const import UnitOfTemperature, ATTR_TEMPERATURE
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.temperature import display_temp
-from .entity import CosaEntity
+from .entity import CosaEntity, invalid
 from .protocol_core import protocol as p
+
+PARALLEL_UPDATES = 0  # the controller sends one command at a time
+
 
 async def async_setup_entry(hass, entry, async_add_entities):
     async_add_entities([CosaClimate(entry)])
@@ -17,7 +19,6 @@ class CosaClimate(CosaEntity, ClimateEntity):
     _attr_min_temp = p.MIN_TEMP
     _attr_max_temp = p.MAX_TEMP
     _attr_target_temperature_step = p.TEMP_STEP
-    _attr_preset_modes = list(p.PROFILES) + ['schedule']
 
     def __init__(self, entry):
         super().__init__(entry, 'climate', None)
@@ -64,22 +65,30 @@ class CosaClimate(CosaEntity, ClimateEntity):
     native_target_temperature = property(_target)
 
     @property
+    def preset_modes(self):
+        # Ventilation is shown while it runs; it is started with its own button.
+        running = ['ventilation'] if self.preset_mode == 'ventilation' else []
+        return [*p.PROFILES, 'schedule', *running]
+
+    @property
     def preset_mode(self):
         snap = self.snap
         if snap is None:
             return None
-        return snap.option if snap.mode == 'manual' else 'schedule' if snap.mode == 'schedule' else None
+        if snap.mode == 'manual':
+            return snap.option
+        return snap.mode if snap.mode in ('schedule', 'ventilation') else None
 
     async def async_set_hvac_mode(self, hvac_mode):
         if hvac_mode != HVACMode.HEAT or self.snap is None:
-            raise HomeAssistantError('Only confirmed heating operation is supported')
+            raise invalid('heating_only')
         # Already heating configuration; no actuator write.
 
     async def async_set_temperature(self, **kwargs):
         # HA may pass extra keys (e.g. hvac_mode); only heating is supported.
         mode = kwargs.get('hvac_mode')
         if ATTR_TEMPERATURE not in kwargs or self.snap is None or (mode is not None and mode != HVACMode.HEAT):
-            raise HomeAssistantError('A target temperature in heating mode is required')
+            raise invalid('target_needed')
         await self.command('manual_target', value=kwargs[ATTR_TEMPERATURE])
 
     async def async_set_preset_mode(self, preset_mode):
@@ -87,5 +96,7 @@ class CosaClimate(CosaEntity, ClimateEntity):
             await self.command('schedule')
         elif preset_mode in p.PROFILES:
             await self.command('manual', profile=preset_mode)
+        elif preset_mode == 'ventilation':
+            return  # offered only while it already runs
         else:
-            raise HomeAssistantError('Unsupported preset')
+            raise invalid('unknown_choice')

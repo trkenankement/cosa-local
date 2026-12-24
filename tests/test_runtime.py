@@ -197,7 +197,6 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         # Pending carried over a restart: the new session's live state is fresh.
         self.c.auto_reconcile=True
         self.c.pending=True
-        self.assertTrue(self.c.unconfirmed_write)
         self.assertFalse(self.c.review_required); self.assertTrue(self.c.writable)
         self.c.auto_reconcile=False
         self.assertTrue(self.c.review_required); self.assertFalse(self.c.writable)
@@ -401,11 +400,31 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.receiver(temperature=12.0,humidity=20.0)
         self.assertEqual(self.c.live.sensors['temperature'],23.8)
         self.receive({'endpoint':ID.endpoint,'node':ID.node,'temperature':True})
-        self.assertIsNone(self.c.snapshot())
         self.assertNotIn('temperature',self.c.live.sensors)
         self.receive({'endpoint':ID.endpoint,'node':'d'*24,'temperature':21.1})
-        self.assertIsNone(self.c.snapshot())
+        self.assertIsNone(self.c.reading('temperature'))
         self.receive({'endpoint':ID.endpoint,'node':ID.node,'temperature':21.1})
+        self.assertEqual(self.c.reading('temperature'),21.1)
+
+    async def test_one_impossible_reading_does_not_take_the_controls_away(self):
+        for key, value in (('humidity', 101), ('temperature', 85.0), ('temperature', None)):
+            with self.subTest(key, value=value):
+                self.receive({'endpoint':ID.endpoint,'node':ID.node,'temperature':21.1,'humidity':50,key:value})
+                self.assertIsNone(self.c.reading(key))       # not shown
+                self.assertIsNotNone(self.c.snapshot())      # but the heating stays under control
+        self.transport.callback=lambda _: self.receiver(openWindowDuration=30)
+        self.assertEqual((await self.c.execute('window_duration',minutes=30)).result,'confirmed')
+
+    async def test_a_thermostat_with_one_broken_sensor_can_still_be_controlled(self):
+        self.c.disconnected(self.session)
+        self.session=self.c.connected()
+        self.control()
+        self.receiver(pairState='connected',failState='false',combiState='off',openWindowState=False,rollback={},
+                      rollbackAt='',openWindowEnable=True,openWindowDuration=15,schedule=PROGRAM,schedulePresetType=4)
+        self.receive({'targetTemperatures':PROFILES},action='deviceSetTemp')
+        self.receive({'endpoint':ID.endpoint,'node':ID.node,'temperature':85,'humidity':101})
+        self.assertIsNone(self.c.snapshot())                 # nothing usable from the thermostat yet
+        self.receive({'endpoint':ID.endpoint,'node':ID.node,'temperature':21.1,'humidity':101})
         self.assertIsNotNone(self.c.snapshot())
 
     async def test_new_session_needs_control_echo(self):

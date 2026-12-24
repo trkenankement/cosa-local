@@ -1,0 +1,90 @@
+# Our own assessment against Home Assistant's quality scale. A custom
+# integration is not graded; "todo" is what we know is missing.
+rules:
+  # Bronze
+  action-setup:
+    status: exempt
+    comment: No service actions of its own; entities and the panel do everything.
+  appropriate-polling:
+    status: exempt
+    comment: The thermostat reports by itself over a local connection.
+  brands: done
+  common-modules: done
+  config-flow: done
+  config-flow-test-coverage: todo
+  dependency-transparency:
+    status: exempt
+    comment: No Python packages beyond those of Home Assistant.
+  docs-actions:
+    status: exempt
+    comment: No service actions of its own.
+  docs-conditions:
+    status: exempt
+    comment: No conditions of its own.
+  docs-high-level-description: done
+  docs-installation-instructions: done
+  docs-removal-instructions: done
+  docs-triggers:
+    status: exempt
+    comment: No triggers of its own.
+  entity-event-setup: done
+  entity-unique-id: done
+  has-entity-name: done
+  runtime-data: done
+  test-before-configure: done
+  test-before-setup: done
+  unique-config-entry: done
+
+  # Silver
+  action-exceptions: done
+  config-entry-unloading: done
+  docs-configuration-parameters: done
+  docs-installation-parameters: done
+  entity-unavailable: done
+  integration-owner: done
+  log-when-unavailable: done
+  parallel-updates: done
+  reauthentication-flow:
+    status: exempt
+    comment: No account or password; a replaced device is paired from the options.
+  test-coverage: todo
+
+  # Gold
+  devices: done
+  diagnostics: done
+  discovery:
+    status: todo
+    comment: The device does not announce itself; finding it would need a network scan.
+  discovery-update-info:
+    status: exempt
+    comment: The device connects to Home Assistant, so its own address is not needed.
+  docs-data-update: done
+  docs-examples: todo
+  docs-known-limitations: done
+  docs-supported-devices: done
+  docs-supported-functions: done
+  docs-troubleshooting: done
+  docs-use-cases: todo
+  dynamic-devices:
+    status: exempt
+    comment: One entry is one device.
+  entity-category: done
+  entity-device-class: done
+  entity-disabled-by-default: todo
+  entity-translations: done
+  exception-translations: done
+  icon-translations: done
+  reconfiguration-flow: done
+  repair-issues: done
+  stale-devices:
+    status: exempt
+    comment: One entry is one device.
+
+  # Platinum
+  async-dependency:
+    status: exempt
+    comment: No Python packages beyond those of Home Assistant.
+  inject-websession:
+    status: exempt
+    comment: No outgoing web requests through a client session.
+  strict-typing: todo

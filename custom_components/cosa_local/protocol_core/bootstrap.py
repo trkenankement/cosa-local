@@ -44,15 +44,17 @@ def _no_secrets(value: Any) -> None:
         raise TemplateError('credential-like field in startup template')
 
 
-def _payload(messages: Mapping[str, Any], name: str, required: bool = True) -> tuple[str, dict] | None:
+def _payload(messages: Mapping[str, Any], name: str) -> tuple[str, dict]:
     msg = messages.get(name)
-    if msg is None and not required:
-        return None
     if not isinstance(msg, dict) or not isinstance(msg.get('topic'), str) or not isinstance(msg.get('payload'), dict):
         raise TemplateError('startup message missing')
     if msg['payload'].get('action') != name:
         raise TemplateError('startup message action mismatch')
     return msg['topic'], msg['payload']
+
+
+def _optional_payload(messages: Mapping[str, Any], name: str) -> tuple[str, dict] | None:
+    return None if messages.get(name) is None else _payload(messages, name)
 
 
 def import_bootstrap(raw: bytes) -> dict[str, Any]:
@@ -68,13 +70,13 @@ def import_bootstrap(raw: bytes) -> dict[str, Any]:
     messages = data['messages']
     config_topic, config = _payload(messages, 'config')
     node_topic, node_setup = _payload(messages, 'nodeSetup')
-    relay = _payload(messages, 'configRelaySchedule', required=False)
-    subscription = _payload(messages, 'subscription', required=False)
+    relay = _optional_payload(messages, 'configRelaySchedule')
+    subscription = _optional_payload(messages, 'subscription')
     node = node_setup.get('node')
     device, endpoint = config.get('device'), config.get('endpoint')
     if not isinstance(node, dict) or not isinstance(device, dict) or not isinstance(endpoint, dict):
         raise TemplateError('startup identity missing')
-    identity = {'endpoint': node.get('endpoint'), 'receiver': node.get('device'), 'node': node.get('id')}
+    identity: dict[str, Any] = {'endpoint': node.get('endpoint'), 'receiver': node.get('device'), 'node': node.get('id')}
     if not all(isinstance(v, str) and _ID.fullmatch(v) for v in identity.values()):
         raise TemplateError('invalid device identity')
     ident = p.DeviceIdentity(**identity)
@@ -335,11 +337,11 @@ class AutoStartup:
         for key in ('device', 'macAddress', 'serialNo'):
             if not isinstance(request.get(key), str) or str(request[key]).lower() != str(node.get(key)).lower():
                 return None
-        version = request.get('version')
-        if (self.template.get('learn_node') is True and isinstance(version, str) and _VERSION.fullmatch(version)
-                and self.state.node.get('version') != version):
+        version, thermostat = request.get('version'), self.state.node
+        if (self.template.get('learn_node') is True and thermostat is not None and isinstance(version, str) and _VERSION.fullmatch(version)
+                and thermostat.get('version') != version):
             # The thermostat's own firmware version (shown in HA and diagnostics), kept with its identity.
-            self.state.node['version'] = version
+            thermostat['version'] = version
             self.learned = True
         for key in ('version', 'name'):
             if isinstance(request.get(key), str) and 0 < len(request[key]) <= 64:

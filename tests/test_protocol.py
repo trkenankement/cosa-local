@@ -40,7 +40,6 @@ class TestProtocol(unittest.TestCase):
 
     def test_topics(self):
         self.assertEqual(ID.control_topic, "/endpoint/"+"a"*24)
-        self.assertEqual(p.STARTUP_ACTIONS, ("config", "nodeSetup"))
         with self.assertRaises(ValueError): p.DeviceIdentity("bad", "b"*24, "c"*24)
 
     def test_week_roundtrip(self):

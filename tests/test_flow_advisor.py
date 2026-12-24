@@ -14,7 +14,8 @@ def _stub_homeassistant():
         pass
     mods = {name: types.ModuleType(name) for name in (
         'homeassistant', 'homeassistant.const', 'homeassistant.helpers',
-        'homeassistant.helpers.storage', 'homeassistant.util', 'homeassistant.util.unit_conversion')}
+        'homeassistant.helpers.storage', 'homeassistant.helpers.entity_registry',
+        'homeassistant.helpers.issue_registry', 'homeassistant.util', 'homeassistant.util.unit_conversion')}
     mods['homeassistant.const'].UnitOfTemperature = SimpleNamespace(CELSIUS='°C')
     mods['homeassistant.helpers.storage'].Store = object
     mods['homeassistant.util.unit_conversion'].TemperatureConverter = SimpleNamespace(VALID_UNITS={'°C'})
@@ -23,6 +24,7 @@ def _stub_homeassistant():
 
 _stub_homeassistant()
 from custom_components.cosa_local import flow_ha  # noqa: E402
+from tests.fakes import FakeRuntime  # noqa: E402
 
 
 class State(SimpleNamespace):
@@ -54,8 +56,8 @@ def advisor(options, boiler=None, trim=6.0):
         states['number.boiler'] = State(state=str(boiler[0]), attributes={
             'unit_of_measurement': '°C', 'min': boiler[1], 'max': boiler[2]})
     hass = Hass(states)
-    snap = SimpleNamespace(operation_mode='heating', open_window_state=False, mode='manual', target=21.0)
-    runtime = SimpleNamespace(closed=False, snapshot=lambda: snap, sensor=lambda k: 20.0,
+    snap = SimpleNamespace(operation_mode='heating', rollback=None, rollback_at=None, open_window_state=False, mode='manual', target=21.0)
+    runtime = FakeRuntime(closed=False, snapshot=lambda: snap, sensor=lambda k: 20.0,
                               controller=SimpleNamespace(live=SimpleNamespace(health={'combiState': 'on'})))
     entry = SimpleNamespace(options=options)
     store = SimpleNamespace(async_delay_save=lambda *a: None)
@@ -311,6 +313,31 @@ class FlowAdvisorTests(unittest.TestCase):
         rep = runtime.flow_report
         self.assertEqual(rep['adequacy'], 'short')
         self.assertLessEqual(rep.get('raise_to', 0), 80)
+
+    def test_a_changed_boiler_value_is_judged_on_its_own_evidence(self):
+        """Each press of "I set the boiler to X" used to ask for 3 K more at once."""
+        adv, _, runtime = advisor({}, trim=0.0)
+        runtime.boiler_mode, runtime.boiler_set = 'fixed', 45.0
+        for t in range(0, 3 * 3600 + 61, 60):
+            self.tick(adv, float(t))
+        asked = runtime.flow_report['raise_to']
+        runtime.boiler_set = float(asked)
+        asyncio.run(adv.tick(t + 1.0, write=False))     # what the number entity does
+        self.assertIsNone(runtime.flow_report['adequacy'])
+        self.assertNotIn('raise_to', runtime.flow_report)
+        for later in range(t + 60, t + 3 * 3600 + 121, 60):
+            self.tick(adv, float(later))
+        self.assertGreater(runtime.flow_report['raise_to'], asked)   # still too cold after 3 h
+
+    def test_a_changed_boiler_entity_is_judged_on_its_own_evidence(self):
+        adv, hass, runtime = advisor({'flow_output_entity': 'number.boiler'}, boiler=(45, 30, 80), trim=0.0)
+        runtime.boiler_mode = 'fixed'
+        for t in range(0, 3 * 3600 + 61, 60):
+            self.tick(adv, float(t))
+        self.assertIn('raise_to', runtime.flow_report)
+        hass._states['number.boiler'].state = '48'
+        self.tick(adv, t + 60.0)
+        self.assertNotIn('raise_to', runtime.flow_report)
 
     def test_underfloor_never_suggests_above_45(self):
         cfg = flow_ha.flow.settings({'flow_emitter': 'underfloor'})

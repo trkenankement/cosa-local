@@ -8,11 +8,12 @@ import pytest
 pytest.importorskip("homeassistant")
 from homeassistant.helpers.storage import Store  # noqa: E402
 from custom_components.cosa_local import async_remove_entry, statistics_ha, flow_ha  # noqa: E402
+from tests.fakes import FakeRuntime  # noqa: E402
 
 
 async def test_remove_does_not_resurrect_data(hass):
     entry = SimpleNamespace(entry_id='review', data={}, options={})
-    runtime = SimpleNamespace(simulation=False, closed=False)
+    runtime = FakeRuntime(simulation=False, closed=False)
     await statistics_ha.attach(hass, entry, runtime)
     runtime.flow_advisor = await flow_ha.attach(hass, entry, runtime)
     runtime.flow_advisor._save()
@@ -34,7 +35,7 @@ async def test_remove_does_not_resurrect_data(hass):
 
 async def test_clear_preserves_control_and_removes_history(hass):
     entry = SimpleNamespace(entry_id='review', options={'history_outdoor': False})
-    runtime = SimpleNamespace(simulation=False, closed=False)
+    runtime = FakeRuntime(simulation=False, closed=False)
     await statistics_ha.attach(hass, entry, runtime)
     advisor = await flow_ha.attach(hass, entry, runtime)
     advisor.cold.append((3600, 10, 20))
@@ -48,7 +49,7 @@ async def test_clear_preserves_control_and_removes_history(hass):
 async def test_storage_options_apply_while_running(hass, monkeypatch):
     entry = SimpleNamespace(entry_id='history', options={'history_minutes': 60, 'history_days': 30})
     snap = SimpleNamespace(target=22, mode='manual', option='home', open_window_state=False)
-    runtime = SimpleNamespace(simulation=False, closed=False, snapshot=lambda: snap, sensor=lambda _: 21)
+    runtime = FakeRuntime(simulation=False, closed=False, snapshot=lambda: snap, sensor=lambda _: 21)
     runtime.controller = SimpleNamespace(live=SimpleNamespace(health={'combiState': 'on'}))
     await statistics_ha.attach(hass, entry, runtime)
     runtime.flow_advisor = await flow_ha.attach(hass, entry, runtime)
@@ -70,9 +71,9 @@ async def test_storage_options_apply_while_running(hass, monkeypatch):
 
 async def test_outdoor_toggle_keeps_disabled_samples_out_of_both_stores(hass, monkeypatch):
     entry = SimpleNamespace(entry_id='toggle', options={'history_outdoor': False})
-    snap = SimpleNamespace(operation_mode='heating', open_window_state=False, mode='manual',
+    snap = SimpleNamespace(operation_mode='heating', rollback=None, rollback_at=None, open_window_state=False, mode='manual',
                            option='home', target=21.)
-    runtime = SimpleNamespace(simulation=False, closed=False, snapshot=lambda: snap, sensor=lambda _: 20.,
+    runtime = FakeRuntime(simulation=False, closed=False, snapshot=lambda: snap, sensor=lambda _: 20.,
                               controller=SimpleNamespace(live=SimpleNamespace(health={'combiState': 'on'})))
     await statistics_ha.attach(hass, entry, runtime)
     advisor = runtime.flow_advisor = await flow_ha.attach(hass, entry, runtime)
@@ -104,7 +105,7 @@ async def test_expired_history_removed_even_without_samples(hass, monkeypatch):
         stats.observe(stamp, (21., 22., True, 'manual', 'home', False), 7)
     key = 'cosa_local_stats.exp'
     await Store(hass, 1, key, private=True).async_save(stats.data())
-    runtime = SimpleNamespace(simulation=False, closed=False, snapshot=lambda: None,
+    runtime = FakeRuntime(simulation=False, closed=False, snapshot=lambda: None,
                               controller=SimpleNamespace(live=SimpleNamespace(health={})))
     entry = SimpleNamespace(entry_id='exp', options={'history_enabled': False, 'history_days': 7})
     await statistics_ha.attach(hass, entry, runtime)
@@ -122,8 +123,8 @@ async def test_expired_history_removed_even_without_samples(hass, monkeypatch):
 async def test_fixed_mode_saved_without_weather(hass, monkeypatch):
     from custom_components.cosa_local.select import BoilerModeSelect
     entry = SimpleNamespace(entry_id='outage', options={'history_outdoor': False})
-    snap = SimpleNamespace(operation_mode='heating', open_window_state=False, mode='manual', target=21.)
-    runtime = SimpleNamespace(simulation=False, closed=False, snapshot=lambda: snap, sensor=lambda _: 20.,
+    snap = SimpleNamespace(operation_mode='heating', rollback=None, rollback_at=None, open_window_state=False, mode='manual', target=21.)
+    runtime = FakeRuntime(simulation=False, closed=False, snapshot=lambda: snap, sensor=lambda _: 20.,
                               controller=SimpleNamespace(live=SimpleNamespace(health={'combiState': 'on'})),
                               refresh=lambda: None)
     key = 'cosa_local_flow.outage'
@@ -143,7 +144,7 @@ async def test_fixed_mode_saved_without_weather(hass, monkeypatch):
 async def test_forward_jump_cannot_prune_or_freeze(hass, monkeypatch):
     entry = SimpleNamespace(entry_id='jumps', options={})
     snap = SimpleNamespace(target=22, mode='manual', option='home', open_window_state=False)
-    runtime = SimpleNamespace(simulation=False, closed=False, snapshot=lambda: snap, sensor=lambda _: 21,
+    runtime = FakeRuntime(simulation=False, closed=False, snapshot=lambda: snap, sensor=lambda _: 21,
                               controller=SimpleNamespace(live=SimpleNamespace(health={'combiState': 'on'})))
     await statistics_ha.attach(hass, entry, runtime)
     base = int(time.time())
@@ -160,13 +161,13 @@ async def test_own_number_cannot_be_an_actuator(hass):
     entity = er.async_get(hass).async_get_or_create('number', 'cosa_local', 'self_boiler')
     hass.states.async_set(entity.entity_id, '35', {'unit_of_measurement': '°C', 'min': 30, 'max': 80})
     entry = SimpleNamespace(entry_id='self', options={'flow_output_entity': entity.entity_id})
-    advisor = await flow_ha.attach(hass, entry, SimpleNamespace(simulation=False))
+    advisor = await flow_ha.attach(hass, entry, FakeRuntime(simulation=False))
     assert advisor._output() is None
 
 
 def review_runtime():
-    snap = SimpleNamespace(operation_mode='heating', open_window_state=False, mode='manual', option='home', target=21.)
-    return SimpleNamespace(simulation=False, closed=False, snapshot=lambda: snap, sensor=lambda _: 20.,
+    snap = SimpleNamespace(operation_mode='heating', rollback=None, rollback_at=None, open_window_state=False, mode='manual', option='home', target=21.)
+    return FakeRuntime(simulation=False, closed=False, snapshot=lambda: snap, sensor=lambda _: 20.,
                            controller=SimpleNamespace(live=SimpleNamespace(health={'combiState': 'on'})),
                            boiler_mode='follow', refresh=lambda: None)
 
@@ -245,3 +246,58 @@ async def test_storage_failure_blocks_until_explicit_selection(hass, monkeypatch
         await advisor.tick()
         assert len(writes) == 1
         await statistics_ha.close(runtime)
+
+
+async def test_unreadable_history_is_reported_and_loads_on_retry(hass, hass_ws_client, monkeypatch):
+    """A38: one failed read at start used to switch statistics off in silence."""
+    from homeassistant.helpers import issue_registry as ir
+    from homeassistant.setup import async_setup_component
+    from custom_components.cosa_local import panel
+    from custom_components.cosa_local.const import DOMAIN
+    assert await async_setup_component(hass, 'websocket_api', {})
+    panel.websocket_api.async_register_command(hass, panel.ws_statistics)
+    entry = SimpleNamespace(entry_id='review', options={})
+    runtime = FakeRuntime(simulation=False, closed=False, snapshot=lambda: None)
+    hour = int(time.time() // 3600 * 3600)
+    saved = {'version': 2, 'through': time.time(), 'hours': {str(hour): [60.0] * 23}}
+    await Store(hass, 1, 'cosa_local_stats.review', private=True).async_save(saved)
+    load, broken = Store.async_load, True
+
+    async def flaky(store):
+        if broken:
+            raise OSError('synthetic disk error')
+        return await load(store)
+    monkeypatch.setattr(Store, 'async_load', flaky)
+    await statistics_ha.attach(hass, entry, runtime)
+    issue = 'statistics_storage_review'
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue) is not None
+
+    hass.data[DOMAIN] = {'entries': {'review': runtime}}
+    client = await hass_ws_client(hass)
+
+    async def read(number):
+        await client.send_json({'id': number, 'type': 'cosa_local/statistics', 'entry_id': 'review',
+                                'days': 7, 'tolerance': 0.5})
+        return (await client.receive_json())['result']
+    assert (await read(1))['available'] is False
+    assert (await read(2))['reason'] == 'storage'
+    broken = False
+    assert (await read(3))['hours_stored'] == 1
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue) is None
+    await statistics_ha.close(runtime)
+
+
+async def test_unreadable_history_is_not_loaded_into_a_closing_entry(hass, monkeypatch):
+    from homeassistant.helpers import issue_registry as ir
+    from custom_components.cosa_local.const import DOMAIN
+
+    async def broken(store):
+        raise OSError('synthetic disk error')
+    monkeypatch.setattr(Store, 'async_load', broken)
+    runtime = FakeRuntime(simulation=False, closed=False, snapshot=lambda: None)
+    await statistics_ha.attach(hass, SimpleNamespace(entry_id='review', options={}), runtime)
+    await statistics_ha.close(runtime)
+    assert ir.async_get(hass).async_get_issue(DOMAIN, 'statistics_storage_review') is None
+    monkeypatch.undo()
+    await statistics_ha.load_again(runtime)
+    assert getattr(runtime, 'statistics', None) is None

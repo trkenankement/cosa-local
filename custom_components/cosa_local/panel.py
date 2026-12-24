@@ -6,6 +6,7 @@ attributes, logs, dashboard configuration or unauthenticated endpoints.
 """
 import asyncio
 import json
+import logging
 from pathlib import Path
 import probatio as vol
 from homeassistant.components import frontend, panel_custom, websocket_api
@@ -13,12 +14,14 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 
+from . import efficiency, statistics_ha
 from .const import DOMAIN
 from .program_editor import apply_draft
 from .control_panel import panel_view, control, ACTIONS
-from .protocol_core.runtime import StaleState, UncertainWrite, Unavailable
+from .protocol_core.runtime import StaleState, UncertainWrite, Unavailable, describe
 from .protocol_core.protocol import PROFILES
 
+_LOGGER = logging.getLogger(__name__)
 PANEL_PATH = 'cosa-local'
 # Read once at import (HA imports integrations in an executor). The versioned
 # route makes browsers and the Companion app fetch the new panel after an update.
@@ -32,6 +35,7 @@ def _runtime(hass, entry_id):
 
 def _write_error(err):
     """(code, message) of a refused or unconfirmed write; never the exception text."""
+    _LOGGER.debug('Cosa Local panel request not done (%s)', describe(err))
     if isinstance(err, StaleState):
         return 'stale', 'The state changed meanwhile; nothing was sent'
     if isinstance(err, UncertainWrite):
@@ -97,12 +101,12 @@ def ws_program(hass, connection, msg):
         return
     view = panel_view(runtime)
     view['version'] = VERSION
-    action = getattr(getattr(runtime, 'local_control', None), 'last_action', None)
+    action = runtime.local_control.last_action if runtime.local_control is not None else None
     if action:
         view['last_action'] = action
     if not runtime.simulation:
         view['health'] = {**runtime.controller.health_summary(), **runtime.diagnostic_details()}
-    if getattr(runtime, 'flow_report', None) is not None:
+    if runtime.flow_report is not None:
         view['flow'] = runtime.flow_report
         registry = er.async_get(hass)
 
@@ -169,7 +173,8 @@ async def ws_resync(hass, connection, msg):
         return
     try:
         started = await runtime.resync()
-    except (Unavailable, OSError):
+    except (Unavailable, OSError) as err:
+        _LOGGER.debug('Cosa Local reconnect not done (%s)', describe(err))
         connection.send_error(msg['id'], 'cosa_unavailable', 'The device session cannot be renewed')
         return
     if not started:
@@ -188,17 +193,24 @@ async def ws_resync(hass, connection, msg):
 @websocket_api.async_response
 async def ws_statistics(hass, connection, msg):
     runtime = _runtime(hass, msg['entry_id'])
-    stats = getattr(runtime, 'statistics', None) if runtime and not runtime.closed else None
+    if runtime and runtime.statistics_failed:
+        await statistics_ha.load_again(runtime)
+    stats = runtime.statistics if runtime and not runtime.closed else None
     if stats is None:
-        connection.send_result(msg['id'], {'available': False, 'simulation': bool(runtime and runtime.simulation)})
+        result = {'available': False, 'simulation': bool(runtime and runtime.simulation)}
+        if runtime and runtime.statistics_failed:
+            result['reason'] = 'storage'
+        connection.send_result(msg['id'], result)
         return
     try:
         dates = {'start': msg.get('start'), 'end': msg.get('end')}
         result = stats.summary(msg['days'], msg['tolerance'], hass.config.time_zone, **dates)
         result['recording'] = runtime.statistics_entry.options.get('history_enabled', True)
         result['hours_stored'] = len(stats.hours)
-        result['size_bytes'] = await hass.async_add_executor_job(_file_size, runtime.statistics_store.path)
-        if runtime.closed or runtime.statistics is not stats or getattr(runtime, 'clearing', False):
+        result['simulation'] = runtime.simulation
+        result['size_bytes'] = 0 if runtime.simulation else await hass.async_add_executor_job(
+            _file_size, runtime.statistics_store.path)
+        if runtime.closed or runtime.statistics is not stats or runtime.clearing:
             connection.send_error(msg['id'], 'history_changed', 'History changed during read')
             return
         if msg['days'] in (1, 'month'):
@@ -211,7 +223,8 @@ async def ws_statistics(hass, connection, msg):
     entry = hass.config_entries.async_get_entry(msg['entry_id'])
     try:
         result['efficiency'] = _efficiency(runtime, entry, stats, msg['days'], hass.config.time_zone, result, dates)
-    except (ValueError, TypeError, ZeroDivisionError, OverflowError, KeyError):
+    except (ValueError, TypeError, ZeroDivisionError, OverflowError, KeyError) as err:
+        _LOGGER.warning('Cosa Local savings estimate failed (%s)', type(err).__name__)
         result['efficiency'] = {'available': False, 'reason': 'error'}
     connection.send_result(msg['id'], result)
 
@@ -225,19 +238,12 @@ def _file_size(path):
 
 def _efficiency(runtime, entry, stats, days, zone, summary, dates):
     """Estimated savings for the statistics range (docs/verim-ve-tasarruf.md)."""
-    from . import efficiency, flow
     if entry is None:
         return {'available': False, 'reason': 'entry'}
-    cfg = flow.settings(entry.options)
-    report = getattr(runtime, 'flow_report', None) or {}
-    offset = report.get('trim', 0.0) if isinstance(report.get('trim'), (int, float)) else 0.0
     snap = runtime.snapshot()
-    comfort = snap.profiles['home'] if snap is not None else None
-    # The hand value is the boiler's own flow only without an output entity.
-    current = None if entry.options.get('flow_output_entity') else getattr(runtime, 'boiler_set', None)
-    return efficiency.estimate(
-        stats.hourly(days, zone, **dates), cfg, lambda room, out: flow.calculate(cfg, room, out, None, offset)['flow'],
-        comfort, current, summary.get('cycle'))
+    return efficiency.for_boiler(
+        stats.hourly(days, zone, **dates), entry.options, runtime.flow_report,
+        runtime.boiler_set, snap.profiles['home'] if snap is not None else None, summary.get('cycle'))
 
 
 @websocket_api.require_admin
@@ -246,14 +252,14 @@ def _efficiency(runtime, entry, stats, days, zone, summary, dates):
     vol.Required('confirm'): vol.All(bool, True)})
 @websocket_api.async_response
 async def ws_clear_statistics(hass, connection, msg):
-    from .statistics_ha import clear
     runtime = _runtime(hass, msg['entry_id'])
-    if not runtime or runtime.closed or getattr(runtime, 'statistics', None) is None:
+    if not runtime or runtime.closed or runtime.statistics is None:
         connection.send_error(msg['id'], 'not_found', 'Statistics unavailable')
         return
     try:
-        await clear(runtime)
-    except (OSError, RuntimeError):
+        await statistics_ha.clear(runtime)
+    except (OSError, RuntimeError) as err:
+        _LOGGER.warning('Cosa Local statistics could not be cleared (%s)', type(err).__name__)
         connection.send_error(msg['id'], 'clear_failed', 'Statistics could not be cleared')
         return
     connection.send_result(msg['id'], {'cleared': True})

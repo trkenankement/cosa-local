@@ -189,7 +189,7 @@ class WaitingServiceCallTests(ControllerCase):
 
     async def asyncSetUp(self):
         await super().asyncSetUp()
-        self.runtime = EntryRuntime(SimpleNamespace(controller=self.c, connection_status=lambda: {}), 'device')
+        self.runtime = EntryRuntime(SimpleNamespace(controller=self.c, connection_status=lambda: {}, expire_pairing=lambda: None), 'device')
         self.device.control(mode='schedule')
         self.sent, self.after_program = [], lambda: None
         loop = asyncio.get_running_loop()

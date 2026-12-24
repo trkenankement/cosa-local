@@ -4,6 +4,9 @@ from homeassistant.const import UnitOfTemperature, PERCENTAGE, SIGNAL_STRENGTH_D
 from .entity import CosaEntity
 from .protocol_core import protocol as p
 
+PARALLEL_UPDATES = 0  # nothing is polled
+
+
 async def async_setup_entry(hass, entry, async_add_entities):
     async_add_entities([CosaSensor(entry, *x) for x in (
         ('temperature','Room temperature', SensorDeviceClass.TEMPERATURE, UnitOfTemperature.CELSIUS, SensorStateClass.MEASUREMENT),
@@ -12,8 +15,8 @@ async def async_setup_entry(hass, entry, async_add_entities):
         ('powerSource','Power source', None, None, None),
         ('mode','Operating mode', None, None, None),
     )] + ([DeviceClockSensor(entry, 'time_source'), DeviceClockSensor(entry, 'clock_offset')]
-          if getattr(entry.runtime_data, 'auto', None) is not None else [])
-        + ([] if entry.runtime_data.simulation else [FlowSensor(entry)]))
+          if entry.runtime_data.auto is not None else [])
+        + [FlowSensor(entry)])
 
 ENUMS = {
     'mode': p.READ_MODES,
@@ -84,7 +87,7 @@ class FlowSensor(CosaEntity, SensorEntity):
 
     @property
     def _report(self):
-        return getattr(self.runtime, 'flow_report', None)
+        return self.runtime.flow_report
 
     @property
     def native_value(self):

@@ -6,9 +6,11 @@ from homeassistant.core import callback
 from .entity import CosaEntity
 from .protocol_core import protocol as p
 
+PARALLEL_UPDATES = 0  # the controller sends one command at a time
+
+
 async def async_setup_entry(hass, entry, async_add_entities):
-    async_add_entities([ProfileNumber(entry, profile) for profile in p.PROFILES]
-                       + ([] if entry.runtime_data.simulation else [BoilerSetNumber(entry)]))
+    async_add_entities([ProfileNumber(entry, profile) for profile in p.PROFILES] + [BoilerSetNumber(entry)])
 
 class ProfileNumber(CosaEntity, NumberEntity):
     _attr_native_min_value = p.MIN_TEMP
@@ -66,12 +68,12 @@ class BoilerSetNumber(CosaEntity, RestoreNumber):
 
     @property
     def native_value(self):
-        return getattr(self.runtime, 'boiler_set', None)
+        return self.runtime.boiler_set
 
     async def async_set_native_value(self, value):
         self.runtime.boiler_set = float(value)
         self.async_write_ha_state()
-        advisor = getattr(self.runtime, 'flow_advisor', None)
+        advisor = self.runtime.flow_advisor
         if advisor is not None:
             await advisor.tick(write=False)   # the panel sees the new advice at once
         self.runtime.refresh()

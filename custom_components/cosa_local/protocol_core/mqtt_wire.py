@@ -141,7 +141,7 @@ def parse_subscribe(head: int, body: bytes) -> tuple[int, list[tuple[str,int]]]:
         raise WireError('unsupported SUBSCRIBE flags')
     f = Fields(body)
     pid = f.word()
-    result = []
+    result: list[tuple[str, int]] = []
     if not pid:
         raise WireError('packet identifier')
     while not f.done():

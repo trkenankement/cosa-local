@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 from custom_components.cosa_local.local_control import LocalControl, MIN_INTERVAL
 from custom_components.cosa_local.protocol_core import protocol as p
+from tests.fakes import FakeRuntime
 
 
 def program(home_everywhere_but_sleep_from_slot=None):
@@ -28,7 +29,7 @@ def fake(options, snapshot, clock):
     async def execute(op, **kw):
         calls.append((op, kw))
         return SimpleNamespace(result='confirmed')
-    runtime = SimpleNamespace(snapshot=lambda: snapshot[0], execute=execute, auto=object())
+    runtime = FakeRuntime(snapshot=lambda: snapshot[0], execute=execute, auto=object())
     entry = SimpleNamespace(options=options)
     lc = LocalControl(runtime, entry, monotonic=lambda: clock[0])
     return lc, calls
@@ -70,6 +71,51 @@ class RestartTests(unittest.TestCase):
         self.assertEqual(lc.desired(s[0], AT_SLEEP), 'sleep')
 
 
+class SwitchOnTests(unittest.TestCase):
+    """Turning the option on applies the running slot, not only the next one."""
+
+    def test_current_slot_is_applied_when_switched_on(self):
+        s, clock = [snap('manual', 'sleep', prog=program(80))], [0.0]
+        lc, calls = fake({}, s, clock)
+        asyncio.run(lc.tick(AT_HOME))
+        lc.entry.options = {'ha_schedule': True}
+        asyncio.run(lc.tick(AT_HOME))
+        self.assertEqual(calls, [('manual', {'profile': 'home'})])
+        # Once only: a manual choice made afterwards is held as before.
+        s[0] = snap('manual', 'away', prog=program(80))
+        clock[0] += MIN_INTERVAL + 1
+        asyncio.run(lc.tick(AT_HOME))
+        self.assertEqual(len(calls), 1)
+
+    def test_waits_for_a_device_that_is_unavailable(self):
+        s = [None]
+        lc, calls = fake({'manual_guard': True}, s, [0.0])
+        lc.entry.options = {'ha_schedule': True}
+        asyncio.run(lc.tick(AT_HOME))
+        s[0] = snap('manual', 'sleep')
+        asyncio.run(lc.tick(AT_HOME))
+        self.assertEqual(calls, [('manual', {'profile': 'home'})])
+
+    def test_switched_off_again_before_it_was_applied(self):
+        s = [None]
+        lc, calls = fake({}, s, [0.0])
+        for options in ({'ha_schedule': True}, {}):
+            lc.entry.options = options
+            asyncio.run(lc.tick(AT_HOME))
+        s[0] = snap('manual', 'sleep')
+        asyncio.run(lc.tick(AT_HOME))
+        self.assertEqual(calls, [])
+
+    def test_already_on_the_scheduled_profile(self):
+        s = [snap('manual', 'home')]
+        lc, calls = fake({}, s, [0.0])
+        lc.entry.options = {'ha_schedule': True}
+        asyncio.run(lc.tick(AT_HOME))
+        s[0] = snap('manual', 'sleep')
+        asyncio.run(lc.tick(AT_HOME))
+        self.assertEqual(calls, [])
+
+
 class RetryTests(unittest.TestCase):
     def test_failed_transition_is_retried_until_confirmed(self):
         s = [snap('manual', 'home', prog=program(92))]
@@ -81,7 +127,7 @@ class RetryTests(unittest.TestCase):
                 failures.pop()
                 raise RuntimeError('stale')
 
-        runtime = SimpleNamespace(snapshot=lambda: s[0], execute=execute, auto=object())
+        runtime = FakeRuntime(snapshot=lambda: s[0], execute=execute, auto=object())
         lc = LocalControl(runtime, SimpleNamespace(options={'ha_schedule': True}), monotonic=lambda: clock[0])
 
         async def run():

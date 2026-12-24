@@ -65,7 +65,7 @@ class PeerAuth:
             raise ValueError('invalid enrollment salt')
 
     @staticmethod
-    def digest_credentials(username: str, password: bytes, salt: bytes | None = None) -> bytes:
+    def digest_credentials(username: str | None, password: bytes | None, salt: bytes | None = None) -> bytes:
         # Use a high-entropy locally enrolled password. Never print or persist it.
         if not username or not isinstance(password,bytes) or not password:
             raise ValueError('credentials required')
@@ -174,6 +174,15 @@ class _PacketBudget:
 
 
 @dataclass(repr=False)
+class _Probe:
+    """Disposable state of one observed login; never a Controller session."""
+    observed: LiveState
+    plan: Any
+    subscriptions: set[str] = field(default_factory=set)
+    sequence: int = 0
+
+
+@dataclass(repr=False)
 class _Session:
     writer: asyncio.StreamWriter
     sid: str
@@ -251,7 +260,7 @@ class LocalMQTT:
         self._pairing_until=pairing_until
         self._pairing_peer: str | None = None  # optional source IP the pairing is bound to
         self._trusted_peer: str | None = None  # device's LAN IP: never evicted by other hosts
-        self._previous_auth=None  # kept while a re-pair window is open
+        self._previous_auth: PeerAuth | None=None  # kept while a re-pair window is open
         self._evicted: dict = {}  # cancelled pre-auth connections still shutting down
         self._on_paired=on_paired
         self._on_state=on_state
@@ -320,11 +329,13 @@ class LocalMQTT:
         Unlike _login_ok this never pairs, restores a previous pairing or
         upgrades a digest: during a pairing window no takeover happens.
         """
-        return self._takeover_candidate(peer) and self.auth.accepts(connect,cert)
+        return self.auth is not None and self._takeover_candidate(peer) and self.auth.accepts(connect,cert)
 
     async def _take_over(self) -> bool:
         """Close the live session, then let the caller start a fresh one."""
         old,s=self._task,self._session
+        if old is None or s is None:
+            return False
         # Claim the slot first: a second newcomer is refused while this runs.
         self._task=asyncio.current_task()
         _LOGGER.info('Cosa Local: device reconnected; closing its previous session')
@@ -492,78 +503,79 @@ class LocalMQTT:
         self._probe_receiver=False
         self._probe_thermostat=False
         self._probe_snapshot=False
-        if self._probe_last<self._probe_retry_after:
-            writer.write(w.packet(0x20,b'\x00\x05'))
-            await asyncio.wait_for(writer.drain(),2)
+        if self._probe_last < self._probe_retry_after:
+            await self._refuse(writer)
             return
-        self._probe_retry_after=self._probe_last+30
-        self._probe_writer=writer
-        deadline=monotonic()+16
-        subscriptions=set()
-        # Disposable state for this authenticated probe only; never a Controller session.
-        observed=LiveState(self.identity)
-        sequence=0
-        budget=self._budget()
+        self._probe_retry_after = self._probe_last + 30
+        self._probe_writer = writer
+        deadline = monotonic() + 16
+        probe = _Probe(LiveState(self.identity), plan)
+        budget = self._budget()
         try:
-            writer.write(w.packet(0x20,b'\x00\x00'))
-            await asyncio.wait_for(writer.drain(),2)
+            writer.write(w.packet(0x20, b'\x00\x00'))
+            await asyncio.wait_for(writer.drain(), 2)
             for _ in range(32):
-                remaining=deadline-monotonic()
-                if remaining<=0 or self._closing or self._approval:
+                remaining = deadline - monotonic()
+                if remaining <= 0 or self._closing or self._approval:
                     return
-                head,body=await asyncio.wait_for(w.read_packet(reader),remaining)
+                head, body = await asyncio.wait_for(w.read_packet(reader), remaining)
                 budget.consume(len(body))
-                if head==0x82:
-                    pid,items=w.parse_subscribe(head,body)
-                    codes=[]
-                    for topic,qos in items:
-                        if topic in self._subscriptions and qos==0:
-                            subscriptions.add(topic);codes.append(0)
-                        else:
-                            codes.append(0x80)
-                    self._probe_routes=self._subscriptions<=subscriptions
-                    writer.write(w.packet(0x90,struct.pack('!H',pid)+bytes(codes)))
-                elif head>>4==3:
-                    topic,raw=w.parse_publish(head,body)
-                    if topic not in (self._node_topic,self.identity.telemetry_topic,self._event_topic,self._update_topic):
-                        raise w.WireError('unexpected discovery topic')
-                    if topic==self._node_topic:
-                        obj=w.decode_json(raw)
-                        node=obj.get('node')
-                        if (obj.get('action')!='nodeSetup' or not isinstance(node,dict)
-                                or node.get('device')!=self.identity.receiver):
-                            raise w.WireError('node identity mismatch')
-                        _node_fields(node)
-                        if plan is not None:
-                            if not plan.matches_request(node):
-                                raise w.WireError('node identity mismatch')
-                            self._probe_node=True
-                    elif topic==self.identity.telemetry_topic:
-                        obj=w.decode_json(raw)
-                        action=obj.get('action')
-                        data=obj.get('telemetries') if action=='telemetries' else obj
-                        if action in ('telemetries','deviceSetTemp') and isinstance(data,dict):
-                            sequence+=1
-                            if observed.ingest(p.Telemetry('probe',sequence,topic,action,data)):
-                                if action=='telemetries':
-                                    if self.identity.receiver_echo(data) and p.CONTROL_FIELDS <= data.keys():
-                                        self._probe_receiver=True
-                                    if (data.get('node')==self.identity.node and
-                                            p.number(data.get('temperature'),-30,60) and p.number(data.get('humidity'),0,100)):
-                                        self._probe_thermostat=True
-                                self._probe_snapshot=observed.snapshot() is not None
-                    # Event/update payloads are ignored; no application reply.
-                    continue
-                elif head==0xC0 and not body:
-                    writer.write(w.packet(0xD0))
-                elif head==0xE0 and not body:
+                if head == 0xE0 and not body:
                     return
-                else:
-                    raise w.WireError('unsupported discovery packet')
-                await asyncio.wait_for(writer.drain(),min(2,max(.01,deadline-monotonic())))
+                reply = self._probe_packet(probe, head, body)
+                if reply is not None:
+                    writer.write(reply)
+                    await asyncio.wait_for(writer.drain(), min(2, max(.01, deadline - monotonic())))
         finally:
             if self._probe_writer is writer:
-                self._probe_writer=None
+                self._probe_writer = None
+
+    def _probe_packet(self, probe: _Probe, head: int, body: bytes) -> bytes | None:
+        """Look at one packet of a probed device; the MQTT answer to send, if any."""
+        if head == 0x82:
+            reply = self._subscribed(probe.subscriptions, body)
+            self._probe_routes = self._subscriptions <= probe.subscriptions
+            return reply
+        if head >> 4 == 3:
+            topic, raw = w.parse_publish(head, body)
+            if topic not in (self._node_topic, self.identity.telemetry_topic, self._event_topic, self._update_topic):
+                raise w.WireError('unexpected discovery topic')
+            if topic == self._node_topic:
+                self._probe_node_request(probe, w.decode_json(raw))
+            elif topic == self.identity.telemetry_topic:
+                self._probe_telemetry(probe, topic, w.decode_json(raw))
+            # Event/update payloads are ignored; no application reply.
+            return None
+        if head == 0xC0 and not body:
+            return w.packet(0xD0)
+        raise w.WireError('unsupported discovery packet')
+
+    def _probe_node_request(self, probe: _Probe, request) -> None:
+        node = request.get('node')
+        if (request.get('action') != 'nodeSetup' or not isinstance(node, dict)
+                or node.get('device') != self.identity.receiver):
+            raise w.WireError('node identity mismatch')
+        _node_fields(node)
+        if probe.plan is not None:
+            if not probe.plan.matches_request(node):
+                raise w.WireError('node identity mismatch')
+            self._probe_node = True
+
+    def _probe_telemetry(self, probe: _Probe, topic: str, message) -> None:
+        action = message.get('action')
+        data = message.get('telemetries') if action == 'telemetries' else message
+        if action not in ('telemetries', 'deviceSetTemp') or not isinstance(data, dict):
+            return
+        probe.sequence += 1
+        if not probe.observed.ingest(p.Telemetry('probe', probe.sequence, topic, action, data)):
+            return
+        if action == 'telemetries':
+            if self.identity.receiver_echo(data) and p.CONTROL_FIELDS <= data.keys():
+                self._probe_receiver = True
+            if (data.get('node') == self.identity.node and p.number(data.get('temperature'), -30, 60)
+                    and p.number(data.get('humidity'), 0, 100)):
+                self._probe_thermostat = True
+        self._probe_snapshot = probe.observed.snapshot() is not None
 
     def approve_startup(self, plan: StartupPlan, *, ttl: float=120) -> None:
         """Explicitly authorize one config send (may change device settings)."""
@@ -675,6 +687,7 @@ class LocalMQTT:
                 ssl_handshake_timeout=self.connect_timeout, ssl_shutdown_timeout=1)
             writer = asyncio.StreamWriter(transport, protocol, reader, loop)
             task = asyncio.current_task()
+            assert task is not None  # a coroutine always runs in a task
             self._handlers[task] = writer
             if self._closing or self._session_busy(self._peers.get(task)):
                 return
@@ -730,115 +743,36 @@ class LocalMQTT:
             await asyncio.wait_for(s.writer.drain(),5)
 
     async def _handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        session=None
-        budget=self._budget()
+        session = None
+        budget = self._budget()
         try:
-            head,body=await asyncio.wait_for(w.read_packet(reader),self.connect_timeout)
+            head, body = await asyncio.wait_for(w.read_packet(reader), self.connect_timeout)
             budget.consume(len(body))
-            connect=w.parse_connect(head,body)
-            tls=writer.get_extra_info('ssl_object')
-            cert=tls.getpeercert(binary_form=True) if tls else None
-            peer=(writer.get_extra_info('peername') or (None,))[0]
-            # A live session is never displaced by an unauthenticated or
-            # differently authenticated login, nor by a pairing login.
-            live=bool(self._task and not self._task.done())
-            if not tls or not (self._takeover_ok(connect,cert,peer) if live else self._login_ok(connect,cert,peer)):
-                # Any LAN host can repeat this; warn at most once a minute.
-                now=monotonic()
-                quiet=self._refused_logged_at is not None and now-self._refused_logged_at<self.REFUSED_LOG_INTERVAL
-                if not quiet:
-                    self._refused_logged_at=now
-                (_LOGGER.debug if quiet else _LOGGER.warning)('Cosa Local: device login refused (%s)',
-                    'a device session is already active' if live
-                    else 'not paired and pairing window closed' if self.auth is None else 'credentials differ from paired device')
-                if not live:
-                    # While a session is alive the newcomer is only closed, as before.
-                    writer.write(w.packet(0x20,b'\x00\x05'))
-                    await asyncio.wait_for(writer.drain(),2)
+            connect = w.parse_connect(head, body)
+            peer = (writer.get_extra_info('peername') or (None,))[0]
+            if not await self._admit(connect, writer, peer):
                 return
-            if live:
-                # The paired device logged in again from the same address:
-                # its previous connection is dead or about to be.
-                if not await self._take_over():
-                    return
             # No await between claiming the sole authenticated slot and
             # consuming the one-shot approval. Concurrent peers cannot replace it.
-            if self._closing or self._stopped or (self._task and not self._task.done() and self._task is not asyncio.current_task()):
+            if not self._claim_slot():
                 return
-            self._task=asyncio.current_task()
-            if self._auto is not None:
-                # Every authenticated connection gets the startup sequence.
-                approval=(self._auto,monotonic()+self.startup_timeout)
-            else:
-                approval=self._approval
-            if not approval or monotonic()>approval[1]:
-                self._approval=None
+            approval = self._take_approval()
+            if approval is None:
+                del connect, body
                 if self._discovery_enabled:
-                    del connect,body,cert,approval
-                    await self._observe(reader,writer,self._discovery_plan)
+                    await self._observe(reader, writer, self._discovery_plan)
                 else:
-                    writer.write(w.packet(0x20,b'\x00\x05'))
-                    await asyncio.wait_for(writer.drain(),2)
+                    await self._refuse(writer)
                 return
-            # Never consume approval for invalid credentials; once authenticated
-            # it cannot be reused even if the connection ends before bootstrap.
-            self._approval=None
-            session=_Session(writer,self.controller.connected(),approval[0],min(approval[1],monotonic()+self.startup_timeout),
-                             peer=peer,task=self._task)
-            self._session=session
-            await self._send(session,w.packet(0x20,b'\x00\x00'))
-            _LOGGER.info('Cosa Local: device connected (keepalive %ss)',connect.keepalive)
-            timeout=min(self.packet_timeout,max(2,1.5*connect.keepalive)) if connect.keepalive else self.packet_timeout
-            del connect,body,cert,approval
-            while not self._closing:
-                remaining=session.approved_until-monotonic()
-                if not session.boot_complete and remaining<=0:
-                    if self._auto is None:
-                        raise w.WireError('startup approval expired')
-                    # Automatic mode keeps the device session; entities stay
-                    # unavailable until a coherent fresh state is reported.
-                    session.boot_complete=True
-                    continue
-                # Automatic mode never ends a session because a slow node (e.g.
-                # a battery thermostat after power-on) reports late.
-                wait=timeout if (session.boot_complete or self._auto is not None) else min(timeout,remaining)
-                head,body=await self._next_packet(session,reader,wait)
-                budget.consume(len(body))
-                if not session.boot_complete and monotonic()>=session.approved_until:
-                    if self._auto is None:
-                        raise w.WireError('startup approval expired')
-                    # A late packet (e.g. the thermostat's nodeSetup) must not be sent as startup.
-                    session.boot_complete=True
-                if head==0x82:
-                    pid,items=w.parse_subscribe(head,body)
-                    codes=[]
-                    for topic,qos in items:
-                        if topic in self._subscriptions and qos==0:
-                            session.subscriptions.add(topic);codes.append(0)
-                        else:
-                            codes.append(0x80)
-                    await self._send(session,w.packet(0x90,struct.pack('!H',pid)+bytes(codes)))
-                    if self.identity.control_topic in session.subscriptions and not session.config_sent:
-                        if self._auto is None:
-                            await self.controller.mark_startup_pending(session.sid)
-                            await self._send(session,w.publish_packet(self.identity.control_topic,session.plan.config),startup=True)
-                            session.config_sent=True
-                        else:
-                            await self._begin_startup(session)
-                    await self._send_subscription(session)
-                elif head>>4==3:
-                    topic,raw=w.parse_publish(head,body)
-                    await self._receive(session,topic,raw)
-                elif head==0xC0 and not body:
-                    self.controller.touch(session.sid)
-                    await self._send(session,w.packet(0xD0))
-                elif head==0xE0 and not body:
-                    _LOGGER.info('Cosa Local: device disconnected')
-                    return
-                else:
-                    raise w.WireError('unsupported packet')
-                if not session.boot_complete and self.controller.snapshot() is not None:
-                    session.boot_complete=True
+            plan, until = approval
+            session = _Session(writer, self.controller.connected(), plan,
+                               min(until, monotonic() + self.startup_timeout), peer=peer, task=self._task)
+            self._session = session
+            await self._send(session, w.packet(0x20, b'\x00\x00'))
+            keepalive = connect.keepalive
+            _LOGGER.info('Cosa Local: device connected (keepalive %ss)', keepalive)
+            del connect, body, approval
+            await self._serve(session, reader, budget, keepalive)
         except (OSError,ValueError,ConnectionError,Unavailable,asyncio.IncompleteReadError,TimeoutError) as exc:
             # Only the exception class and our own fixed WireError texts are
             # logged; never packet contents, identities or addresses.
@@ -850,6 +784,120 @@ class LocalMQTT:
                 self.controller.disconnected(session.sid)
                 if self._session is session:
                     self._session=None
+
+    async def _admit(self, connect: w.Connect, writer: asyncio.StreamWriter, peer: str | None) -> bool:
+        """Check the login; a refused one is answered and logged here."""
+        tls = writer.get_extra_info('ssl_object')
+        cert = tls.getpeercert(binary_form=True) if tls else None
+        # A live session is never displaced by an unauthenticated or
+        # differently authenticated login, nor by a pairing login.
+        live = bool(self._task and not self._task.done())
+        if tls and (self._takeover_ok(connect, cert, peer) if live else self._login_ok(connect, cert, peer)):
+            # Live: the paired device logged in again from the same address;
+            # its previous connection is dead or about to be.
+            return await self._take_over() if live else True
+        self._log_refused(live)
+        if not live:
+            # While a session is alive the newcomer is only closed, as before.
+            await self._refuse(writer)
+        return False
+
+    def _log_refused(self, live: bool) -> None:
+        """Any LAN host can repeat this; warn at most once a minute."""
+        now = monotonic()
+        quiet = self._refused_logged_at is not None and now - self._refused_logged_at < self.REFUSED_LOG_INTERVAL
+        if not quiet:
+            self._refused_logged_at = now
+        reason = ('a device session is already active' if live
+                  else 'not paired and pairing window closed' if self.auth is None
+                  else 'credentials differ from paired device')
+        (_LOGGER.debug if quiet else _LOGGER.warning)('Cosa Local: device login refused (%s)', reason)
+
+    @staticmethod
+    async def _refuse(writer: asyncio.StreamWriter) -> None:
+        writer.write(w.packet(0x20, b'\x00\x05'))
+        await asyncio.wait_for(writer.drain(), 2)
+
+    def _claim_slot(self) -> bool:
+        current = asyncio.current_task()
+        taken = self._task and not self._task.done() and self._task is not current
+        if self._closing or self._stopped or taken:
+            return False
+        self._task = current
+        return True
+
+    def _take_approval(self) -> tuple[Any, float] | None:
+        """(startup plan, valid until). A one-shot approval cannot be used again,
+        even if the connection ends before the startup settings are sent."""
+        # Automatic mode: every authenticated connection gets the startup sequence.
+        approval = self._approval if self._auto is None else (self._auto, monotonic() + self.startup_timeout)
+        self._approval = None
+        return approval if approval and monotonic() <= approval[1] else None
+
+    async def _serve(self, session: _Session, reader: asyncio.StreamReader, budget: _PacketBudget,
+                     keepalive: int) -> None:
+        """Answer the device's packets until it logs out."""
+        timeout = min(self.packet_timeout, max(2, 1.5 * keepalive)) if keepalive else self.packet_timeout
+        while not self._closing:
+            remaining = session.approved_until - monotonic()
+            if not session.boot_complete and remaining <= 0:
+                self._startup_expired(session)
+                continue
+            # Automatic mode never ends a session because a slow node (e.g.
+            # a battery thermostat after power-on) reports late.
+            wait = timeout if session.boot_complete or self._auto is not None else min(timeout, remaining)
+            head, body = await self._next_packet(session, reader, wait)
+            budget.consume(len(body))
+            if not session.boot_complete and monotonic() >= session.approved_until:
+                # A late packet (e.g. the thermostat's nodeSetup) must not be sent as startup.
+                self._startup_expired(session)
+            if head == 0xE0 and not body:
+                _LOGGER.info('Cosa Local: device disconnected')
+                return
+            await self._packet(session, head, body)
+            if not session.boot_complete and self.controller.snapshot() is not None:
+                session.boot_complete = True
+
+    def _startup_expired(self, session: _Session) -> None:
+        if self._auto is None:
+            raise w.WireError('startup approval expired')
+        # Automatic mode keeps the device session; entities stay
+        # unavailable until a coherent fresh state is reported.
+        session.boot_complete = True
+
+    async def _packet(self, session: _Session, head: int, body: bytes) -> None:
+        if head == 0x82:
+            await self._send(session, self._subscribed(session.subscriptions, body))
+            if self.identity.control_topic in session.subscriptions and not session.config_sent:
+                await self._send_config(session)
+            await self._send_subscription(session)
+        elif head >> 4 == 3:
+            topic, raw = w.parse_publish(head, body)
+            await self._receive(session, topic, raw)
+        elif head == 0xC0 and not body:
+            self.controller.touch(session.sid)
+            await self._send(session, w.packet(0xD0))
+        else:
+            raise w.WireError('unsupported packet')
+
+    def _subscribed(self, subscriptions: set[str], body: bytes) -> bytes:
+        """Add the known topics of a SUBSCRIBE; the SUBACK that refuses the others."""
+        pid, items = w.parse_subscribe(0x82, body)
+        codes = []
+        for topic, qos in items:
+            known = topic in self._subscriptions and qos == 0
+            if known:
+                subscriptions.add(topic)
+            codes.append(0 if known else 0x80)
+        return w.packet(0x90, struct.pack('!H', pid) + bytes(codes))
+
+    async def _send_config(self, session: _Session) -> None:
+        if self._auto is not None:
+            await self._begin_startup(session)
+            return
+        await self.controller.mark_startup_pending(session.sid)
+        await self._send(session, w.publish_packet(self.identity.control_topic, session.plan.config), startup=True)
+        session.config_sent = True
 
     async def _next_packet(self, s: _Session, reader: asyncio.StreamReader, wait: float):
         """The next packet; startup settings that fall due before it are sent first."""
@@ -1020,7 +1068,7 @@ class LocalMQTT:
                 s.node_sent=True
             return
         if topic==self._event_topic and action=='WeatherInfoRequest' and self._auto is not None:
-            value=None
+            value: Any=None
             if callable(self.outdoor_temperature):
                 try:
                     value=self.outdoor_temperature()

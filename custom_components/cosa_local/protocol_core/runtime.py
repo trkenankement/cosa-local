@@ -59,6 +59,12 @@ class UncertainWrite(RuntimeError):
     """Sent, but the device did not confirm it."""
 
 
+def describe(err: BaseException) -> str:
+    """Reason for the log. Other exceptions may carry device data: type only."""
+    name = type(err).__name__
+    return f'{name}: {err}' if isinstance(err, (Unavailable, UncertainWrite)) else name
+
+
 @dataclass(frozen=True)
 class Result:
     result: str
@@ -68,7 +74,7 @@ class Result:
 @dataclass(frozen=True, repr=False)
 class _Request:
     """The state a queued service call was made in."""
-    session: str
+    session: str | None
     snapshot: p.Snapshot
     band: tuple[Any, Any]
     saves: int
@@ -77,7 +83,7 @@ class _Request:
 @dataclass(frozen=True, repr=False)
 class _ProgramSave:
     """Our own program save; ``conflict``: another program was reported meanwhile."""
-    session: str
+    session: str | None
     before: p.WeeklyProgram
     after: p.WeeklyProgram
     conflict: bool = False
@@ -160,7 +166,7 @@ class LiveState:
         if 'childLock' in d and type(d['childLock']) is not bool:
             self.sensors.pop('childLock', None)
         if is_node:
-            if p.number(d.get('temperature'), -30, 60) and p.number(d.get('humidity'), 0, 100):
+            if p.number(d.get('temperature'), -30, 60) or p.number(d.get('humidity'), 0, 100):
                 self.node_confirmed = True
             return True
         if p.CONTROL_FIELDS <= d.keys():
@@ -277,15 +283,17 @@ class Controller:
         self.auto_reconcile = auto_reconcile
         self.combi_fallback = None  # () -> startup combiSettings (HA layer)
         self.session: str | None = None
-        self.connected_at = self.connected_clock = None
-        self.last_confirmed_at = self.last_latency_ms = None
-        self.last_problem = self.problem_at = None
-        self.disconnects = deque(maxlen=86400)
+        self.connected_at: int | None = None
+        self.connected_clock = 0.0  # only meaningful while a session is open
+        self.last_confirmed_at: int | None = None
+        self.last_latency_ms: int | None = None
+        self.last_problem: str | None = None
+        self.problem_at: int | None = None
+        self.disconnects: deque[float] = deque(maxlen=86400)
         self.live = LiveState(identity)
         self.sequence = 0
         self.last_seen: float | None = None
         self.last_control_seen: float | None = None
-        self.last_receiver_seen: float | None = None
         self.last_temperature_seen: float | None = None
         self.last_humidity_seen: float | None = None
         self.loaded = False
@@ -294,7 +302,7 @@ class Controller:
         self._changed = asyncio.Event()
         self._confirmation: p.Confirmation | None = None
         self._wire_sent = False
-        self._permit = None
+        self._permit: Callable[[], Any] | None = None
         self._wire_base: p.Snapshot | None = None
         self._writing = False  # pending only because a command is being confirmed now
         # Settings the pending write may have changed and the device has not
@@ -330,7 +338,7 @@ class Controller:
         self.live = LiveState(self.identity)
         self.sequence = 0
         self.last_seen = self.clock()
-        self.last_control_seen = self.last_receiver_seen = self.last_temperature_seen = self.last_humidity_seen = None
+        self.last_control_seen = self.last_temperature_seen = self.last_humidity_seen = None
         self._changed.set()
         return self.session
 
@@ -340,7 +348,7 @@ class Controller:
             self.last_problem, self.problem_at = 'disconnected', int(time())
             self.session = None
             self.last_seen = None
-            self.last_control_seen = self.last_receiver_seen = self.last_temperature_seen = self.last_humidity_seen = None
+            self.last_control_seen = self.last_temperature_seen = self.last_humidity_seen = None
             self.live = LiveState(self.identity)
             self._changed.set()
 
@@ -368,11 +376,8 @@ class Controller:
             return False
         self.touch(session)
         if action == 'telemetries':
-            if self.identity.receiver_echo(data):
-                if data.keys() - {'endpoint', 'device'}:
-                    self.last_receiver_seen = self.clock()
-                if p.CONTROL_FIELDS <= data.keys():
-                    self.last_control_seen = self.clock()
+            if self.identity.receiver_echo(data) and p.CONTROL_FIELDS <= data.keys():
+                self.last_control_seen = self.clock()
             if data.get('node') == self.identity.node:
                 for key, lo, hi in (('temperature', -30, 60), ('humidity', 0, 100)):
                     if key in data:
@@ -441,10 +446,9 @@ class Controller:
         therefore stays valid while the authenticated session is alive, as
         proven by MQTT keepalive pings. A full control echo and one room
         reading must have been seen in this session. A disconnect or silent
-        session clears everything.
+        session clears everything; an impossible room reading only hides itself.
         """
-        if (not self.session_alive() or self.last_control_seen is None
-                or self.last_temperature_seen is None or self.last_humidity_seen is None):
+        if not self.session_alive() or self.last_control_seen is None:
             return None
         return self.live.snapshot()
 
@@ -543,11 +547,6 @@ class Controller:
         from what the device reported since. A command still waiting for its
         confirmation is not unconfirmed yet."""
         return self.pending and not self._writing and not self._can_auto_clear()
-
-    @property
-    def unconfirmed_write(self) -> bool:
-        """The journal still records a write without device confirmation."""
-        return self.pending
 
     @property
     def writable(self) -> bool:
@@ -733,10 +732,12 @@ class Controller:
             return False
         return now.snapshot == asked.snapshot or self._only_program_saved(asked, now)
 
-    def _same_target(self, asked: _Request) -> bool:
+    def _same_target(self, asked: _Request | None) -> bool:
         """A saved program can turn "Custom and manual" into a permanent change of
         a profile, or point to another profile. That is not what was asked for."""
-        return p.target_profile(self.snapshot()) == p.target_profile(asked.snapshot)
+        now = self.snapshot()
+        return (now is not None and asked is not None
+                and p.target_profile(now) == p.target_profile(asked.snapshot))
 
     def _only_program_saved(self, asked: _Request, now: _Request) -> bool:
         save = self._last_save
@@ -860,7 +861,7 @@ class Controller:
         if self.session != session:
             raise UncertainWrite('connection changed; no retry')
         current = self.snapshot()
-        if not self._confirmation.complete or current is None:
+        if self._confirmation is None or not self._confirmation.complete or current is None:
             return False
         # The device confirmed our program and then somebody edited it there:
         # the save is done, the conflict is reported with its result.

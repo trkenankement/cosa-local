@@ -116,3 +116,64 @@ async def test_repair_checks_current_clock(hass, monkeypatch, changed):
     assert result["type"] == ("abort" if changed else "create_entry")
     assert (r.statistics_shadow is not None) == changed
     await s.close(r)
+
+
+def clock_issue(hass):
+    from homeassistant.helpers import issue_registry as ir
+    return ir.async_get(hass).async_get_issue("cosa_local", "statistics_clock_clock")
+
+
+def steady(tick, gap, minutes, start=0):
+    for minute in range(start, minutes + 1):
+        tick(minute * 60, gap + minute * 60)
+
+
+async def test_two_days_off_need_no_question(hass, monkeypatch):
+    """A52: the clock was right, yet nothing was saved until somebody confirmed it."""
+    r, tick = await setup(hass, monkeypatch, 2 * DAY)
+    steady(tick, 2 * DAY, 14)
+    assert clock_issue(hass) is None and r.statistics_shadow is not None
+    assert (await Store(hass, 1, "cosa_local_stats.clock", private=True).async_load())["through"] == T + 60
+    steady(tick, 2 * DAY, 20, start=15)
+    assert clock_issue(hass) is None and r.statistics_shadow is None
+    saved = await read(hass, r)
+    assert {str(T), str(T + 2 * DAY)} <= set(saved["hours"])
+    assert saved["hours"][str(T + 2 * DAY)][1] >= 19 * 60    # the first minutes count as well
+
+
+async def test_thermostat_clock_settles_a_long_gap_at_once(hass, monkeypatch):
+    r, tick = await setup(hass, monkeypatch, 100 * DAY)
+    assert clock_issue(hass) is not None                     # too long to assume anything
+    r.device_clock = lambda: ("boot", 40)
+    steady(tick, 100 * DAY, 1)
+    assert clock_issue(hass) is None and r.statistics_shadow is None
+    await s.close(r)
+
+
+@pytest.mark.parametrize("clock", [("boot", -2 * DAY), ("nuvia", 0), ("na", None)])
+async def test_only_a_disagreeing_thermostat_makes_it_a_question(hass, monkeypatch, clock):
+    # "nuvia" may be this Home Assistant itself answering the time request.
+    r, tick = await setup(hass, monkeypatch, 2 * DAY)
+    r.device_clock = lambda: clock
+    steady(tick, 2 * DAY, 14)
+    assert r.statistics_shadow is not None
+    assert (clock_issue(hass) is not None) == (clock[0] == "boot")
+    steady(tick, 2 * DAY, 60, start=15)
+    assert (r.statistics_shadow is not None) == (clock[0] == "boot")
+    await s.close(r)
+
+
+async def test_a_clock_that_moves_after_the_start_is_a_question(hass, monkeypatch):
+    r, tick = await setup(hass, monkeypatch, 2 * DAY)
+    steady(tick, 2 * DAY, 5)
+    steady(tick, 4 * DAY, 60, start=6)
+    assert clock_issue(hass) is not None and r.statistics_shadow is not None
+    assert str(T) in (await read(hass, r))["hours"]
+
+
+async def test_a_gap_longer_than_the_kept_history_is_a_question(hass, monkeypatch):
+    # Accepting a wrong date here would delete everything that is stored.
+    r, tick = await setup(hass, monkeypatch, 8 * DAY)
+    steady(tick, 8 * DAY, 60)
+    assert clock_issue(hass) is not None and r.statistics_shadow is not None
+    await s.close(r)

@@ -13,7 +13,7 @@
 1. **Ayarlar → Cihazlar ve hizmetler → Entegrasyon ekle → Cosa Local** yolunu açın.
 2. **Önce simülasyonla dene (cihaz gerekmez)** seçeneğini seçin.
 
-"Cosa Local (Simülasyon)" adlı bir kayıt oluşur ve panelin başında **Simülasyon** etiketi görünür. Değişiklikleriniz kombiye gitmez, istatistikler gerçek değildir. İşiniz bitince kaydı **⋮ → Sil** ile silin.
+"Cosa Local (Simülasyon)" adlı bir kayıt oluşur ve panelin başında **Simülasyon** etiketi görünür. Sahte ev ısınır, soğur ve programı izler. Değişiklikleriniz kombiye gitmez; istatistikler örnek olarak uydurulmuştur. İşiniz bitince kaydı **⋮ → Sil** ile silin.
 
 ## Cosa'yı kurmak
 

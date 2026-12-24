@@ -112,7 +112,7 @@ async def _own_services(hass, host: str) -> set[str]:
         if profile['host'] != host or entry.state is not ConfigEntryState.LOADED:
             continue
         held.add('mqtt')
-        services = getattr(getattr(entry, 'runtime_data', None), 'services', None)
+        services = entry.runtime_data.services
         if services is not None:
             held |= {'dns_udp', 'dns_tcp'} if services.status['dns_running'] else set()
             held |= {'clock'} if services.status['clock_running'] else set()
@@ -402,7 +402,7 @@ class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Go on with connecting the device: a new entry alone does nothing yet."""
         entry = result['result']
         runtime = getattr(entry, 'runtime_data', None)
-        if entry.state is ConfigEntryState.LOADED and getattr(runtime, 'auto', None) is not None:
+        if entry.state is ConfigEntryState.LOADED and runtime is not None and runtime.auto is not None:
             options = await self.hass.config_entries.options.async_init(entry.entry_id, context=FROM_SETUP)
             result['next_flow'] = (FlowType.OPTIONS_FLOW, options['flow_id'])
         return result
@@ -501,7 +501,7 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
         runtime = self._loaded_runtime()
         if runtime is None:
             return self.async_abort(reason='entry_unavailable')
-        if getattr(runtime, 'auto', None) is None:
+        if runtime.auto is None:
             return await self.async_step_legacy(user_input)
         follows_setup, status = self._follows_setup(), runtime.diagnostics()
         if follows_setup and not status.get('connected'):
@@ -553,7 +553,7 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
             return self.async_abort(reason='entry_unavailable')
         # Without a device IP the window trusts the first device that logs in:
         # the same step, shown with that warning.
-        step_id = 'pair' if getattr(runtime, 'pairing_ip', None) else 'pair_unbound'
+        step_id = 'pair' if runtime.pairing_ip else 'pair_unbound'
         errors = {}
         if user_input is not None:
             if user_input.get('confirm') is True:

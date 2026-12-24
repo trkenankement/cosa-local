@@ -3,12 +3,15 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.restore_state import RestoreEntity
-from .entity import CosaEntity
+from .const import DOMAIN
+from .entity import CosaEntity, invalid
 from .protocol_core import protocol as p
 
+PARALLEL_UPDATES = 0  # the controller sends one command at a time
+
+
 async def async_setup_entry(hass, entry, async_add_entities):
-    async_add_entities([DurationSelect(entry)]
-                       + ([] if entry.runtime_data.simulation else [BoilerModeSelect(entry)]))
+    async_add_entities([DurationSelect(entry), BoilerModeSelect(entry)])
 
 class DurationSelect(CosaEntity, SelectEntity):
     _attr_options = [str(x) for x in p.DURATIONS]
@@ -22,7 +25,7 @@ class DurationSelect(CosaEntity, SelectEntity):
 
     async def async_select_option(self, option):
         if option not in self.options:
-            raise HomeAssistantError('Invalid ventilation duration')
+            raise invalid('unknown_choice')
         await self.command('window_duration', minutes=int(option))
 
 
@@ -45,8 +48,8 @@ class BoilerModeSelect(CosaEntity, SelectEntity, RestoreEntity):
     async def async_added_to_hass(self):
         await super().async_added_to_hass()
         last = await self.async_get_last_state()
-        advisor = getattr(self.runtime, 'flow_advisor', None)
-        if getattr(advisor, 'has_stored_mode', False):
+        advisor = self.runtime.flow_advisor
+        if advisor is not None and advisor.has_stored_mode:
             return
         if last is not None and last.state in BOILER_MODES:
             self.runtime.boiler_mode = last.state
@@ -62,22 +65,22 @@ class BoilerModeSelect(CosaEntity, SelectEntity, RestoreEntity):
 
     @property
     def current_option(self):
-        return getattr(self.runtime, 'boiler_mode', 'follow')
+        return self.runtime.boiler_mode
 
     async def async_select_option(self, option):
         if option not in BOILER_MODES:
-            raise HomeAssistantError('Invalid boiler water setting')
-        advisor = getattr(self.runtime, 'flow_advisor', None)
+            raise invalid('unknown_choice')
+        advisor = self.runtime.flow_advisor
         if advisor is not None:
             try:
                 await advisor.confirm_mode(option)
             except Exception as err:
                 self.async_write_ha_state()
                 self.runtime.refresh()
-                raise HomeAssistantError('Boiler mode could not be saved') from err
+                raise HomeAssistantError(translation_domain=DOMAIN, translation_key='choice_not_saved') from err
         self.runtime.boiler_mode = option
         self.async_write_ha_state()
-        advisor = getattr(self.runtime, 'flow_advisor', None)
+        advisor = self.runtime.flow_advisor
         if advisor is not None:
             await advisor.tick(write=False)   # the panel sees the new advice at once
         self.runtime.refresh()

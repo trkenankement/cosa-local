@@ -93,12 +93,3 @@ async def configure(device_ip: str, endpoint: str, ha_host: str, *, port: int = 
         if attempt + 1 < attempts:
             await asyncio.sleep(delay)
     return False
-
-
-async def port_open(device_ip: str, port: int = 80, timeout: float = 1.5) -> bool:
-    try:
-        _r, w = await asyncio.wait_for(asyncio.open_connection(_private(device_ip), port), timeout)
-    except (OSError, asyncio.TimeoutError):
-        return False
-    w.close()
-    return True

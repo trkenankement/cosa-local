@@ -13,7 +13,7 @@ class ControlRaces(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         t = self.device = fixture.RuntimeTests()
         await t.asyncSetUp()
-        self.runtime = EntryRuntime(SimpleNamespace(controller=t.c, connection_status=lambda: {}), 'device')
+        self.runtime = EntryRuntime(SimpleNamespace(controller=t.c, connection_status=lambda: {}, expire_pairing=lambda: None), 'device')
         self.runtime.refresh = lambda: None
         self.entry = SimpleNamespace(options={'ha_schedule': True})
         self.control = LocalControl(self.runtime, self.entry)

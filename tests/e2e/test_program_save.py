@@ -5,7 +5,9 @@ panel data show what the thermostat really runs? The panel itself is not
 clicked; the commands go through its WebSocket connection.
 """
 from contextlib import suppress
+from datetime import datetime, timedelta
 import threading
+import time
 
 import pytest
 
@@ -161,6 +163,44 @@ def test_whole_program_in_one_command(ha, browser, mode, slots, delay):
     assert len(ha.device.commands) - sent == 1
     assert ha.device.thermostat.mode == mode
     wait_in_sync(ha, browser)
+
+
+@pytest.mark.parametrize('new_day', ['3', '5'])  # Monday starts with the profile of Sunday night, or another one
+@pytest.mark.parametrize('answer_delay', [0.1, 2])
+def test_midnight_during_the_save(ha, browser, monkeypatch, answer_delay, new_day):
+    """The thermostat changes to Monday's program row between the command and its answer."""
+    device, thermostat = ha.device, ha.device.thermostat
+    original = list(thermostat.program)
+    clock = {'midnight': time.monotonic() + 3600}
+    sunday = datetime(2026, 12, 20, 23, 59, 59, 999000)
+
+    def now():
+        left = clock['midnight'] - time.monotonic()
+        return sunday if left > 0 else sunday + timedelta(seconds=1 - left)
+    monkeypatch.setattr(thermostat, 'now', now)
+    try:
+        device.set_program(['2' * 96] * 6 + ['3' * 96])
+        wait_in_sync(ha, browser)
+        assert view(ha, browser)['control']['option'] == 'sleep'
+        device.reply_delay = answer_delay
+        rows, revision = start_draft(ha, browser)
+        wanted, sent = [new_day * 96, *rows[1:6], '3' * 95 + '4'], len(device.commands)
+
+        def strike(updates):
+            clock['midnight'] = time.monotonic() + (0 if answer_delay < 1 else 0.7)
+        device.on_command = strike
+        answer = save(ha, browser, wanted, revision)
+        assert (answer['result'], answer['pending'], answer['conflict']) == ('confirmed', False, False)
+        assert thermostat.program == wanted and len(device.commands) - sent == 1
+        wait_in_sync(ha, browser)
+        assert view(ha, browser)['control']['option'] == {'3': 'sleep', '5': 'custom'}[new_day]
+        # The next request is not refused because of the day that has passed.
+        ha.call_service('climate', 'set_preset_mode', entity_id=ha.climate_entity(), preset_mode='home')
+        assert (thermostat.mode, thermostat.option) == ('manual', 'home')
+    finally:
+        monkeypatch.undo()
+        device.on_command = None
+        device.set_program(original)
 
 
 def test_unchanged_program_is_not_sent(ha, browser):

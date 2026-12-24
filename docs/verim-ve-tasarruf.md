@@ -104,7 +104,7 @@ gaz     = Σ ısı_saat / η(T_dönüş)
 tasarruf = 1 − gaz_öneri / gaz_kombideki_değer
 ```
 
-Her kayıtlı saat için hem önerilen petek suyuyla hem kombide elle ayarlı değerle hesaplanır, ısı ihtiyacıyla ağırlıklanır. Kombiye bir varlık üzerinden yazılıyorsa (elle ayar yoksa) karşılaştırma yapılmaz, yalnız öneriyle beklenen mevsim verimi gösterilir.
+Her kayıtlı saat için hem Cihaz sekmesinde önerilen petek suyuyla hem kombide elle ayarlı değerle hesaplanır, ısı ihtiyacıyla ağırlıklanır. Kombiye bir varlık üzerinden yazılıyorsa (elle ayar yoksa) karşılaştırma yapılmaz, yalnız öneriyle beklenen mevsim verimi gösterilir.
 
 ## 5. Aç/kapa (çevrim) kaybı
 

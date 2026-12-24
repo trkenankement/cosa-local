@@ -481,7 +481,8 @@
               "sleep": "Uyku",
               "away": "Dışarıda",
               "custom": "Özel",
-              "schedule": "Haftalık program"
+              "schedule": "Haftalık program",
+              "ventilation": "Havalandırma"
             }
           }
         }
@@ -496,10 +497,6 @@
     "device_clock_missing": {
       "title": "Cosa cihaz saati yok",
       "description": "Cosa kontrol ünitesi 10 dakikadan uzun süredir geçerli saat bildirmiyor. İnternet olmadan saati muhtemelen eşli termostattan alır. Termostatın pilini ve eşleşmesini kontrol edin; saat gelene kadar haftalık program yanlış saatte çalışabilir."
-    },
-    "device_clock_drift": {
-      "title": "Cosa cihaz saati {offset} sn kaymış",
-      "description": "Cosa saati Home Assistant saatinden 5 dakikadan fazla ({offset} sn) farklı. Haftalık program geçişleri yanlış saatte olur. Termostat saatini düzeltin veya termostatı ve kontrol ünitesini yeniden başlatın; bildirim düzelince kendiliğinden kalkar."
     },
     "service_port_busy": {
       "title": "Cosa'nın yerel hizmeti çalışmıyor (port {ports})",
@@ -565,6 +562,18 @@
           "entry_missing": "Bu bildirimin ait olduğu Cosa Local kaydı artık yok."
         }
       }
+    },
+    "statistics_storage": {
+      "title": "Isıtma istatistikleri okunamadı",
+      "description": "Cosa Local'in kayıtlı ısıtma istatistikleri diskten okunamadı, bu yüzden şu anda yeni kayıt tutulmuyor. Isıtma bundan etkilenmez. Diskin boş alanını ve sağlığını kontrol edin, sonra Cosa Local panelinde İstatistik sekmesini açın; kayıtlar yeniden okunur. Okuma başarılı olunca bu bildirim kendiliğinden kalkar."
+    },
+    "device_clock_fast": {
+      "title": "Cosa cihazının saati {hours} sa {minutes} dk ileri",
+      "description": "Cosa cihazının saati Home Assistant saatinden {hours} sa {minutes} dk ileri. Bu yüzden haftalık program yanlış saatte geçiş yapar. Termostatın saatini düzeltin ya da termostatı ve kontrol ünitesini yeniden başlatın. Saatler uyuşunca bu bildirim kendiliğinden kalkar."
+    },
+    "device_clock_slow": {
+      "title": "Cosa cihazının saati {hours} sa {minutes} dk geri",
+      "description": "Cosa cihazının saati Home Assistant saatinden {hours} sa {minutes} dk geri. Bu yüzden haftalık program yanlış saatte geçiş yapar. Termostatın saatini düzeltin ya da termostatı ve kontrol ünitesini yeniden başlatın. Saatler uyuşunca bu bildirim kendiliğinden kalkar."
     }
   },
   "selector": {
@@ -627,6 +636,27 @@
     },
     "store_permissions": {
       "message": "Cosa Local'in dosya izinleri değişmiş. Ayarlar → Onarımlar sayfasındaki bildirimi açıp düzeltin."
+    },
+    "state_changed": {
+      "message": "Cosa Local: bu sırada termostatın durumu değişti, bu yüzden hiçbir şey gönderilmedi. Güncel duruma bakıp yeniden deneyin."
+    },
+    "device_unavailable": {
+      "message": "Cosa Local: termostat şu anda kumanda edilemiyor, bu yüzden hiçbir şey gönderilmedi. Bağlı olduğunu kontrol edip yeniden deneyin."
+    },
+    "write_unconfirmed": {
+      "message": "Cosa Local: ayar gönderildi ama termostat onaylamadı. Kendiliğinden yeniden gönderilmez; önce termostatın durumunu kontrol edin."
+    },
+    "heating_only": {
+      "message": "Cosa Local: yalnız ısıtma desteklenir. Daha az ısıtmak için sıcaklığı düşürün ya da Dışarıda ön ayarını seçin."
+    },
+    "target_needed": {
+      "message": "Cosa Local: ısıtma için bir hedef sıcaklık gerekli."
+    },
+    "unknown_choice": {
+      "message": "Cosa Local: böyle bir seçenek yok."
+    },
+    "choice_not_saved": {
+      "message": "Cosa Local: seçim kaydedilemedi, bu yüzden otomatik yazma kapalı kalıyor. Diskin boş alanını kontrol edip yeniden seçin."
     }
   }
 }

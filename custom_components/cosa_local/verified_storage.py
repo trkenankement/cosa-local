@@ -1,10 +1,13 @@
 """Read back critical choices. HA Store may log a write error and return."""
+import logging
 from secrets import token_hex
 
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN
+
+_LOGGER = logging.getLogger(__name__)
 
 
 def blocked(store, kind):
@@ -28,7 +31,8 @@ async def save_checked(store, kind, data):
         reader = Store(store.hass, store.version, store.key, private=True)
         if await reader.async_load() != record:
             raise OSError("Stored choice could not be verified")
-    except Exception:
+    except Exception as err:
+        _LOGGER.warning('Cosa Local %s not saved (%s)', kind, type(err).__name__)
         report(store, kind, True)
         raise
     report(store, kind, False)

@@ -14,11 +14,6 @@ SOURCES = sorted(COMPONENT.glob('*.py'))
 ERROR_CLASSES = ('HomeAssistantError', 'ServiceValidationError', 'ConfigEntryError', 'ConfigEntryNotReady',
                  'ConfigEntryAuthFailed')
 # English texts still written in the code (E12). Do not add any.
-KNOWN_ENGLISH = {
-    'Only confirmed heating operation is supported', 'A target temperature in heating mode is required',
-    'Unsupported preset', 'Invalid ventilation duration', 'Invalid boiler water setting',
-    'Boiler mode could not be saved',
-}
 # Words that mean nothing to someone who only wants to heat their home.
 TECHNICAL = {
     'tr': r'\b(HA|TLS|MQTT|DHCP|bootstrap|router|endpoint|token|broker|servis\w*|provizyon\w*|pencere açık|entity|entegrasyon girdisi)\b',
@@ -77,13 +72,13 @@ class TranslationTests(unittest.TestCase):
                 if isinstance(node, ast.keyword) and node.arg == 'translation_key' and isinstance(node.value, ast.Constant):
                     self.assertIn(node.value.value, known | entities, path.name)
 
-    def test_no_new_english_errors_in_the_code(self):
+    def test_no_english_errors_in_the_code(self):
         found = set()
         for path in SOURCES:
             for node in ast.walk(ast.parse(path.read_text('utf-8'))):
                 if isinstance(node, ast.Call) and getattr(node.func, 'id', getattr(node.func, 'attr', '')) in ERROR_CLASSES:
                     found |= {arg.value if isinstance(arg, ast.Constant) else ast.unparse(arg) for arg in node.args}
-        self.assertLessEqual(found, KNOWN_ENGLISH)
+        self.assertEqual(found, set())
 
     def test_number_fields_name_their_range(self):
         """H10: the range is in the help text, and it is the one that is checked."""

@@ -99,7 +99,7 @@ async def _attach_helpers(hass, entry, runtime):
     """Statistics, notices, flow advice and program control, with their timers."""
     from . import clock_health, flow_ha, statistics_ha
     await statistics_ha.attach(hass, entry, runtime)
-    if getattr(runtime, 'auto', None) is not None and hasattr(runtime.backend, 'outdoor_temperature'):
+    if runtime.auto is not None and hasattr(runtime.backend, 'outdoor_temperature'):
         runtime.backend.outdoor_temperature = lambda: outdoor_temperature(hass, entry)
     clock_tick, runtime.clock_issue_remove = clock_health.attach(hass, entry, runtime)
     runtime.service_issue_remove = service_issue(hass, entry, runtime)
@@ -111,7 +111,7 @@ async def _attach_helpers(hass, entry, runtime):
 
 async def _program_control(hass, entry, runtime):
     """Manual hold and program run by HA; only for entries that start by themselves."""
-    if getattr(runtime, 'auto', None) is None:
+    if runtime.auto is None:
         return None
     from homeassistant.helpers.storage import Store
     from .local_control import LocalControl
@@ -173,7 +173,7 @@ def _close_at_shutdown(hass, entry, runtime):
 
 def _remove_issues(runtime):
     for name in ('clock_issue_remove', 'service_issue_remove', 'bootstrap_issue_remove'):
-        remove = getattr(runtime, name, None)
+        remove = getattr(runtime, name)
         if remove is not None:
             remove()
 
@@ -239,7 +239,7 @@ def service_issue(hass, entry, runtime):
     MQTT keeps running; without the helper the device cannot resolve or get
     its clock from HA. Returns the remover (None when no helper is enabled).
     """
-    services = getattr(runtime, 'services', None)
+    services = runtime.services
     if services is None:
         return None
     from homeassistant.helpers import issue_registry as ir
@@ -268,7 +268,7 @@ async def bootstrap_issue(hass, entry, runtime):
     be its owner's only copy, so its content must match the private copy.
     Returns the remover (None for entries that were not set up from a file).
     """
-    if getattr(runtime, 'auto', None) is None:
+    if runtime.auto is None:
         return None
     from homeassistant.helpers import issue_registry as ir
     from homeassistant.helpers.event import async_track_time_interval

@@ -1,10 +1,31 @@
 """Shared HA entity plumbing; only native HA entity controls."""
-from homeassistant.exceptions import HomeAssistantError
+import logging
+
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import Entity
 from homeassistant.core import callback
 
 from .const import DOMAIN
+from .protocol_core.runtime import StaleState, UncertainWrite, Unavailable, describe
+
+_LOGGER = logging.getLogger(__name__)
+
+
+def _message_key(err):
+    """Translation key that tells the user what happened to their request."""
+    if isinstance(err, StaleState):
+        return 'state_changed'
+    if isinstance(err, UncertainWrite):
+        return 'write_unconfirmed'
+    if isinstance(err, Unavailable):
+        return 'device_unavailable'
+    return 'not_confirmed'
+
+
+def invalid(key):
+    """A request that cannot be meant: shown to the user, not logged as a fault."""
+    return ServiceValidationError(translation_domain=DOMAIN, translation_key=key)
 
 
 class CosaEntity(Entity):
@@ -18,12 +39,13 @@ class CosaEntity(Entity):
             self._attr_name = None
         else:
             self._attr_translation_key = "power_source" if key == "powerSource" else key
-        versions = getattr(self.runtime, 'device_versions', None)
-        firmware, _thermostat, hardware = versions() if versions is not None else (None, None, None)
+        firmware, _thermostat, hardware = self.runtime.device_versions()
         self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry.entry_id)},
-            name='Cosa Local (Simulation)' if self.runtime.simulation else 'Cosa Local',
-            manufacturer='Simulation' if self.runtime.simulation else 'Cosa',
-            model='Synthetic V5' if self.runtime.simulation else 'V5 Heating (local)',
+            # Numbered when there are several; a simulation's is in Home Assistant's language.
+            name=entry.title,
+            # Shown in every language, so no words to translate.
+            manufacturer='Cosa Local' if self.runtime.simulation else 'Cosa',
+            model='V5 (demo)' if self.runtime.simulation else 'V5',
             sw_version=firmware, hw_version=hardware)
 
     @property
@@ -51,11 +73,11 @@ class CosaEntity(Entity):
         self.async_write_ha_state()
 
     async def command(self, action, **parameters):
-        controller = getattr(self.runtime, 'controller', None)
-        if controller is not None and not controller.writable:
+        if not self.runtime.controller.writable:
             # Same reason the panel shows: the last write is not confirmed yet.
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key='review_required')
         try:
             return await self.runtime.execute(action, **parameters)
-        except (OSError, ValueError, RuntimeError, TypeError):
-            raise HomeAssistantError(translation_domain=DOMAIN, translation_key='not_confirmed') from None
+        except (OSError, ValueError, RuntimeError, TypeError) as err:
+            _LOGGER.debug('Cosa Local %s not done (%s)', action, describe(err))
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key=_message_key(err)) from None

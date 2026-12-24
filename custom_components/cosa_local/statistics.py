@@ -26,6 +26,24 @@ def _zone(zone):
         return timezone.utc
 
 
+def _valid(sample):
+    return (isinstance(sample, tuple) and len(sample) == 6
+            and numeric(sample[0], -30, 60) and numeric(sample[1], 5, 32) and type(sample[2]) is bool
+            and sample[3] in ('manual', 'schedule', 'ventilation', 'station', 'auto')
+            and sample[4] in ('home', 'sleep', 'away', 'custom') and type(sample[5]) is bool)
+
+
+def _add_comfort(row, error, seconds):
+    """Time within, below and above each tolerance around the target."""
+    row[2] += seconds
+    row[3] += abs(error) * seconds
+    for i, tolerance in enumerate(TOLERANCES):
+        offset = BASE + i * 3
+        row[offset] += seconds if abs(error) <= tolerance + 1e-9 else 0
+        row[offset+1] += max(0, -error - tolerance) * seconds
+        row[offset+2] += max(0, error - tolerance) * seconds
+
+
 class LocalStatistics:
     """UTC hourly aggregates. Intervals with missing data are never zero-filled."""
 
@@ -101,83 +119,86 @@ class LocalStatistics:
         ``outdoor`` (C, smoothed) is recorded alongside when known; it never
         invalidates the indoor sample.
         """
-        # Never count an already accounted interval twice after an NTP correction.
-        if self.through is not None and now < self.through:
-            self.last = self.cycle_start = None
-            # After a bad future sample, recover only on a stable timeline
-            # with recent evidence. A cold boot behind all history must wait.
-            hour = int(now // 3600) * 3600
-            if (self.through - now <= 3600 or hour + 3600 in self.hours
-                    or not any(hour - i * 3600 in self.hours for i in (0, 1))):
-                self._rewind_start = None
-                return
-            if self._rewind_start is None or now < self._rewind_start:
-                self._rewind_start = now
-            if now - self._rewind_start < 300:
-                return
-            future = [k for k in self.hours if k > now]
-            if len(future) != 1:
-                # A series of later observations may be genuine history from
-                # before an unsynchronised reboot. Never delete that series.
-                return
-            del self.hours[future[0]]
-            self.through = None
-            self.dirty = True
+        if self.through is not None and now < self.through and not self._rewind(now):
+            return
         self._rewind_start = None
         outdoor = outdoor if numeric(outdoor, -50, 45) else None
-        if (not isinstance(sample, tuple) or len(sample) != 6
-                or not numeric(sample[0], -30, 60) or not numeric(sample[1], 5, 32)
-                or type(sample[2]) is not bool or sample[3] not in ('manual', 'schedule', 'ventilation', 'station', 'auto')
-                or sample[4] not in ('home', 'sleep', 'away', 'custom') or type(sample[5]) is not bool):
+        if not _valid(sample):
             self.last = self.cycle_start = None
             return
-        previous = self.last
-        if previous is None:
+        if self.last is None:
             self.last = (now, sample, outdoor)
             return
-        start, old, old_outdoor = previous
+        start, old, old_outdoor = self.last
         dt = now - start
         if dt <= 0 or dt > MAX_GAP:
             self.last, self.cycle_start = (now, sample, outdoor), None
             return
         if old == sample and old_outdoor == outdoor and dt < SAMPLE_SECONDS:
             return
-        room, target, heat, mode, profile, window = old
+        self._add(start, now, old, old_outdoor)
+        if old[2] != sample[2]:
+            self._switched(now, sample[2])
+        self.through = now
+        self.last = (now, sample, outdoor)
+        self.dirty = True
+
+    def _rewind(self, now):
+        """The clock went back: never count an accounted interval twice.
+
+        After a bad future sample, recover only on a stable timeline with
+        recent evidence. A cold boot behind all history must wait. True when
+        recording may go on now.
+        """
+        self.last = self.cycle_start = None
+        hour = int(now // 3600) * 3600
+        if (self.through - now <= 3600 or hour + 3600 in self.hours
+                or not any(hour - i * 3600 in self.hours for i in (0, 1))):
+            self._rewind_start = None
+            return False
+        if self._rewind_start is None or now < self._rewind_start:
+            self._rewind_start = now
+        if now - self._rewind_start < 300:
+            return False
+        future = [k for k in self.hours if k > now]
+        if len(future) != 1:
+            # A series of later observations may be genuine history from
+            # before an unsynchronised reboot. Never delete that series.
+            return False
+        del self.hours[future[0]]
+        self.through = None
+        self.dirty = True
+        return True
+
+    def _add(self, start, end, sample, outdoor):
+        """Spread one steady interval over the hours it covers."""
+        room, target, heat, mode, profile, window = sample
         eligible = mode in ('manual', 'schedule') and profile != 'away' and not window
-        error = room - target
-        cursor = start
-        while cursor < now:
-            end = min(now, (int(cursor // 3600) + 1) * 3600)
-            seconds = end - cursor
-            row = self._hour(cursor)
+        while start < end:
+            until = min(end, (int(start // 3600) + 1) * 3600)
+            seconds = until - start
+            row = self._hour(start)
             row[0] += seconds
             row[1] += seconds if heat else 0
             row[4] += room * seconds
             row[5] += target * seconds
-            if old_outdoor is not None:
-                row[OUTDOOR] += old_outdoor * seconds
+            if outdoor is not None:
+                row[OUTDOOR] += outdoor * seconds
                 row[OUTDOOR+1] += seconds
             if eligible:
-                row[2] += seconds
-                row[3] += abs(error) * seconds
-                for i, tolerance in enumerate(TOLERANCES):
-                    offset = BASE + i * 3
-                    row[offset] += seconds if abs(error) <= tolerance + 1e-9 else 0
-                    row[offset+1] += max(0, -error - tolerance) * seconds
-                    row[offset+2] += max(0, error - tolerance) * seconds
-            cursor = end
-        if old[2] != sample[2]:
-            row = self._hour(now)
-            if sample[2]:
-                row[6] += 1
-                self.cycle_start = now
-            elif self.cycle_start is not None:
-                row[7] += 1
-                row[8] += now - self.cycle_start
-                self.cycle_start = None
-        self.through = now
-        self.last = (now, sample, outdoor)
-        self.dirty = True
+                _add_comfort(row, room - target, seconds)
+            start = until
+
+    def _switched(self, now, heating):
+        """Count burner starts and complete heating cycles."""
+        row = self._hour(now)
+        if heating:
+            row[6] += 1
+            self.cycle_start = now
+        elif self.cycle_start is not None:
+            row[7] += 1
+            row[8] += now - self.cycle_start
+            self.cycle_start = None
 
     @staticmethod
     def bounds(days, zone, now, start=None, end=None):
