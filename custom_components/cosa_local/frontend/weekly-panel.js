@@ -576,6 +576,7 @@ class CosaLocalPanel extends HTMLElement {
     if(!here&&(f.tone!=='error'||(f.code==='unconfirmed'&&this.isPending(this._view))))return;
     const control=here&&f.slot?panel.querySelector(`[data-msg-slot="${f.slot}"]`):null,box=this.feedbackBox(make,!!control);
     if(control)control.after(box);else panel.before(box);
+    if(box.querySelector('#resync-here'))panel.parentNode.querySelector('#resync')?.remove();  // one button, where the user acted
     if(f.tone==='busy'&&f.button)panel.querySelector('#'+f.button)?.setAttribute('aria-busy','true');
   }
   revealError(){
@@ -600,7 +601,10 @@ class CosaLocalPanel extends HTMLElement {
     }
     if(this._resync!==run)return;
     this._resync=null;
-    if(this.valid(epoch)){this.settle();this.render();}
+    if(this.valid(epoch)){
+      this.settle();this.render();
+      if(this._resyncFailed)this.shadowRoot.getElementById('pendingNotice')?.scrollIntoView({block:'nearest'});
+    }
   }
   // false: this backend cannot ask the thermostat, reading again is all there is.
   async askResync(){
@@ -915,8 +919,8 @@ class CosaLocalPanel extends HTMLElement {
     const refresh=make('button',null,'refresh');refresh.id='refresh';refresh.setAttribute('aria-label',t.refresh);refresh.title=t.refresh;refresh.append(glyph('refresh'));refresh.disabled=this._busy||Boolean(this._resync);refresh.addEventListener('click',()=>void this.reload());right.append(refresh);
     if(this._entries.length>1){const label=make('label',t.choose,'entrySelector');const select=make('select',null);select.id='device-select';const names=entryLabels(this._entries,t);this._entries.forEach((e,i)=>{const o=make('option',names[i]);o.value=e.entry_id;select.append(o);});select.value=this._entry;select.disabled=this._busy||Boolean(this._tempPending||this._tempSent);select.addEventListener('change',()=>this.chooseDevice(select));label.append(select);main.append(label);}
     const tabs=make('div',null,'tabs');tabs.setAttribute('role','tablist');for(const [key,label] of [['general',d.general],['program',d.program],['statistics',this.tr?'İstatistik':'Statistics'],['device',d.deviceTab]]){const b=make('button',label);b.setAttribute('role','tab');b.id='tab-'+key;b.setAttribute('aria-controls','tabpanel');b.setAttribute('aria-selected',String(this._tab===key));b.tabIndex=this._tab===key?0:-1;b.addEventListener('click',()=>this.go(key));b.addEventListener('keydown',event=>{const order=TABS;let next;if(event.key==='ArrowRight')next=order[(order.indexOf(key)+1)%4];else if(event.key==='ArrowLeft')next=order[(order.indexOf(key)+3)%4];else if(event.key==='Home')next=order[0];else if(event.key==='End')next=order[3];if(next){event.preventDefault();this.go(next,true);}});tabs.append(b);}main.append(tabs);
-    // The device tab banner already explains offline and loading states.
-    const waiting=['general','device'].includes(this._tab)&&(!v?.available||!v?.control),message=waiting&&this._message===t.unavailable?'':this._message;
+    // The device tab banner and the notice about an unconfirmed setting already explain offline and loading states.
+    const waiting=this.isPending(v)||['general','device'].includes(this._tab)&&(!v?.available||!v?.control),message=waiting&&this._message===t.unavailable?'':this._message;
     const shown=message||(!v&&this._busy&&!waiting?t.loading:''),state=make('div',shown,'status'+(this.isFailure(shown)?' error':''));
     state.id='panelMessage';state.setAttribute('aria-hidden','true');main.append(state);
     const pending=this.pendingNotice(make,v);if(pending)main.append(pending);
@@ -1234,7 +1238,7 @@ class CosaLocalPanel extends HTMLElement {
     const save=make('div',null,'draftActions saveBar');save.dataset.msgSlot='program';save.append(make('span',t.pendingChanges+': '+this.draftCount(),'small'));const discard=make('button',tr?'Vazgeç':'Discard');discard.id='draft-discard';discard.disabled=this._busy||!this.draftDirty();discard.addEventListener('click',()=>{if(window.confirm(tr?'Taslak silinsin mi?':'Discard draft?')){this.resetDraft();this.syncDraft();this.rememberDraft();this.render();}});save.append(discard);
     const commit=make('button',this.saving()?this.m.saving:tr?'Kaydet':'Save','primary');commit.id='draft-save';if(this.saving())commit.setAttribute('aria-busy','true');commit.disabled=!editable||!this.canSave();commit.addEventListener('click',()=>void this.saveDraft());save.append(commit);section.append(save);
     if(this.programChanged(v)){section.append(make('p',this.m.programChanged,'notice'));const b=make('button',tr?'Güncel programla karşılaştır':'Review against current program');b.disabled=!editable;b.addEventListener('click',()=>this.reviewDraft());section.append(b);}
-    if(!(valid&&v.editable===true))section.append(make('p',this.lockText(v),'notice'));
+    if(!(valid&&v.editable===true)&&!this.isPending(v))section.append(make('p',this.lockText(v),'notice'));
     section.append(make('p',tr?'Her kare 15 dakika. Değişiklikler Kaydet’e basınca cihaza gider.':'Each cell is 15 minutes. Changes reach the device when you press Save.','programFoot'));main.append(make('p',t.last+': '+this.formatReadTime()+' · '+t.mode+': '+this.mode(v),'programMeta'));this.updateDraftSelection(main);
     const writable=valid&&v.editable===true;  // busy only disables, it does not change the layout
     if(!writable){for(const b of paint.querySelectorAll('button'))b.disabled=true;this.renderTemplates(main,make,false);return;}

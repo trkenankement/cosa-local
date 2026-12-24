@@ -353,9 +353,9 @@ def quick_resync():
 def test_resync_releases_the_lock(open_panel, quick_resync):
     page = open_panel(setup=quick_resync + "offlineReads=4;afterResync=()=>{option='sleep';};")
     lose_reply(page)
-    page.locator('#pendingNotice button').click()
+    page.locator('#resync-here').click()
     expect(page.locator('#pendingNotice')).to_contain_text('yeniden bağlanıyor')
-    expect(page.locator('#pendingNotice button')).to_be_disabled()
+    expect(page.locator('#resync-here')).to_be_disabled()
     expect(page.locator('.localStatus')).to_have_text('Onay bekleniyor')
     expect(page.locator('.profileButtons')).to_have_count(1)
     expect(page.locator('#pendingNotice')).to_have_count(0)
@@ -370,7 +370,7 @@ def test_resync_releases_the_lock(open_panel, quick_resync):
 def test_resync_tells_that_the_command_was_lost(open_panel, quick_resync):
     page = open_panel(setup=quick_resync)
     lose_reply(page)
-    page.locator('#pendingNotice button').click()
+    page.locator('#resync-here').click()
     expect(page.locator('#pendingNotice')).to_have_count(0)
     expect(status(page)).to_contain_text('Profil değişikliği uygulanmadı')
     expect(page.locator('#profile-home')).to_have_attribute('aria-pressed', 'true')
@@ -379,20 +379,37 @@ def test_resync_tells_that_the_command_was_lost(open_panel, quick_resync):
 def test_resync_gives_up_with_a_next_step(open_panel, quick_resync):
     page = open_panel(setup=quick_resync + 'resyncAnswers=false;')
     lose_reply(page)
-    page.locator('#pendingNotice button').click()
+    page.locator('#resync-here').click()
     expect(page.locator('#pendingNotice')).to_contain_text('Kontrol ünitesinin elektriğini ve Wi-Fi bağlantısını')
-    expect(page.locator('#pendingNotice button')).to_be_enabled()
+    expect(page.locator('#resync-here')).to_be_enabled()
     expect(page.get_by_role('alert')).to_contain_text('Termostat yanıt vermedi')
 
 
 def test_older_backend_only_reads_again(open_panel, quick_resync):
     page = open_panel(setup=quick_resync + 'resyncKnown=false;')
     lose_reply(page)
-    page.locator('#pendingNotice button').click()
+    page.locator('#resync-here').click()
     expect(page.locator('#pendingNotice')).to_contain_text('Termostat yanıt vermedi')
     page.evaluate("pending=false;option='sleep'")
-    page.locator('#pendingNotice button').click()
+    page.locator('#resync-here').click()
     expect(page.locator('#pendingNotice')).to_have_count(0)
+
+
+@pytest.mark.parametrize('connected', [True, False])
+def test_unconfirmed_program_is_explained_once(open_panel, connected):
+    page = open_panel()
+    paint(page)
+    page.evaluate('losesReply=true')
+    save(page)
+    expect(status(page)).to_contain_text('termostat onaylamadı')
+    if not connected:
+        page.evaluate('online=false')
+        poll(page)
+        expect(page.locator('#pendingNotice')).to_contain_text('Termostat bağlı değil')
+    expect(page.locator('#pendingNotice')).to_have_count(1)
+    expect(page.locator('#panelMessage')).to_have_text('')
+    expect(page.get_by_text('Son ayar doğrulanana kadar')).to_have_count(0)
+    expect(page.get_by_role('button', name='Termostattan doğrula')).to_have_count(1 if connected else 0)
 
 
 # ---- A06, A26: the draft and the place survive -----------------------------

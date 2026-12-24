@@ -158,7 +158,10 @@ def test_lock_is_explained_on_all_tabs(ha, browser):
     for tab in PANEL_TABS:
         browser.open_tab(tab)
         assert 'Son ayar doğrulanmadı' in shown(browser, '#pendingNotice')
-        assert is_enabled(browser, '#resync')
+        # One button: next to the control used, on the other tabs in the notice.
+        here, other = ('#resync-here', '#resync') if tab == 'general' else ('#resync', '#resync-here')
+        assert is_enabled(browser, here)
+        assert browser.page.locator(other).count() == 0
         assert pill(browser) == 'Onay bekleniyor'
 
 
@@ -167,7 +170,7 @@ def test_lock_is_explained_on_all_tabs(ha, browser):
 def test_button_releases_the_lock(ha, browser, how, result, profile):
     lose_confirmation(ha, browser, how)
     sent = len(ha.device.commands)
-    browser.page.click('#resync')
+    browser.page.click('#resync-here')
     browser.wait_until(lambda: shown(browser, '#pendingNotice') is None, timeout=30)
     assert (message(browser) or '').startswith(result)
     assert pill(browser) == 'Yerel'
