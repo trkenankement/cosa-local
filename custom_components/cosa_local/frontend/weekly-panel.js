@@ -676,7 +676,9 @@ class CosaLocalPanel extends HTMLElement {
     finally{if(this._tempSent===p)this._tempSent=null;if(this.isConnected)this.render();}}
   get tr(){return this._hass?.language?.toLowerCase().startsWith('tr')===true;}
   temp(value,digits=1){return typeof value==='number'&&Number.isFinite(value)?`${value.toLocaleString(this._hass?.language||'en',{minimumFractionDigits:digits,maximumFractionDigits:digits})}°`:'—';}
-  compact(make,label,key){const details=make('details',null,'compactDetails');details.open=this[key]===true;details.append(make('summary',label));details.addEventListener('toggle',()=>{this[key]=details.open;});return details;}
+  compact(make,label,key){const details=make('details',null,'compactDetails'),summary=make('summary',label);details.open=this[key]===true;details.append(summary);
+    // The toggle event comes later: a redraw in between would close the section again.
+    summary.addEventListener('click',()=>{this[key]=!details.open;});details.addEventListener('toggle',()=>{this[key]=details.open;});return details;}
   row(make,icon,label,value){const row=make('div',null,'deviceRow');const left=make('div',null,'deviceLabel');left.append(glyph(icon),document.createTextNode(label));const right=make('div',null,'deviceValue');if(typeof value==='string')right.textContent=value;else if(value)right.append(value);row.append(left,right);return row;}
   connectionText(v){const tr=this.tr,s=v?.status||{};if(!v)return '—';return s.connected===true?(s.live_ready===true?(tr?'Bağlı':'Connected'):(tr?'Bağlı · veri bekleniyor':'Connected · awaiting data')):(tr?'Bağlı değil':'Disconnected');}
   // Rows of the folded "Advanced" section on the device tab.

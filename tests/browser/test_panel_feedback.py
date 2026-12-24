@@ -585,6 +585,14 @@ def test_polling_keeps_a_half_typed_date(page):
     assert page.locator('#stats-start').input_value().startswith('2026-')
 
 
+def test_section_stays_open_when_the_page_is_redrawn_at_once(page):
+    tab(page, 'statistics')
+    page.evaluate('''()=>{const el=ui();[...el.shadowRoot.querySelectorAll('summary')]
+      .find(s=>s.textContent==='Özel tarih aralığı').click();el.render();}''')
+    page.wait_for_timeout(100)
+    expect(page.locator('#stats-start')).to_be_visible()
+
+
 def test_field_in_use_follows_the_device(page):
     tab(page, 'device')
     mark(page, '#window-duration')
