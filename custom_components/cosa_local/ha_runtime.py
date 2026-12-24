@@ -1,4 +1,5 @@
 """HA entry-owned runtime. Pure Python adapter; no separate service."""
+
 from __future__ import annotations
 
 import asyncio
@@ -67,8 +68,13 @@ class EntryRuntime(SharedState):
             services['clock_name_resolved'] = CLOCK_HOST in self.services.last_names
             # Only a client that resolved the vendor name (the device) sends this Host.
             services['clock_served'] = self.services.status['clock_host_requests'] > 0
-        return {**self.controller.diagnostics(), **connection, **services,
-                'simulation': self.simulation, 'closed': self.closed}
+        return {
+            **self.controller.diagnostics(),
+            **connection,
+            **services,
+            'simulation': self.simulation,
+            'closed': self.closed,
+        }
 
     def device_versions(self):
         """(receiver firmware, thermostat firmware, hardware); each a short
@@ -79,8 +85,10 @@ class EntryRuntime(SharedState):
         hardware, so those are None rather than the placeholders sent in
         ``config``; the thermostat version is the one it reported itself.
         """
+
         def clean(value):
             return value if isinstance(value, str) and _VERSION.fullmatch(value) else None
+
         if self.auto is None:
             return None, None, None
         if self.auto.template.get('learn_node') is True:
@@ -124,8 +132,11 @@ class EntryRuntime(SharedState):
         offset = None
         if type(value) in (int, float):
             received = extra.get('time_received')
-            now = (datetime.fromtimestamp(received, timezone.utc) if type(received) is float
-                   else datetime.now(timezone.utc))
+            now = (
+                datetime.fromtimestamp(received, timezone.utc)
+                if type(received) is float
+                else datetime.now(timezone.utc)
+            )
             epoch = value / 1000 if value > 1e11 else value
             zone_offset = self._tz_offset(now)
             if 1.6e9 < epoch < 4.1e9 and zone_offset is not None:
@@ -139,14 +150,14 @@ class EntryRuntime(SharedState):
         source, _offset = self.device_clock()
         if source != self._clock_source:
             # Source name only (na/boot/nuvia/...), never the time value.
-            _LOGGER.info('Cosa Local: device clock source %s -> %s',
-                         self._clock_source, source)
+            _LOGGER.info('Cosa Local: device clock source %s -> %s', self._clock_source, source)
             self._clock_source = source
         if self.device_store is None or self.closed:
             return
         self._state_revision += 1
         if self._save_task and not self._save_task.done():
             return
+
         async def save():
             await asyncio.sleep(2)
             while not self.closed:
@@ -157,6 +168,7 @@ class EntryRuntime(SharedState):
                     _LOGGER.error('Cosa Local could not save device state (%s)', type(err).__name__)
                 if revision == self._state_revision:
                     break
+
         self._save_task = self.create_task(save(), 'cosa_local_save_state')
 
     async def _write_state(self):
@@ -195,17 +207,21 @@ class EntryRuntime(SharedState):
     def paired(self, auth):
         if self.device_store is None:
             return
+
         async def save():
             try:
                 profile = await self.executor(self.device_store.load)
-                profile['peer'] = {'client_id': auth.client_id,
-                                   'credential_digest_sha256': auth.credentials_sha256.hex()}
+                profile['peer'] = {
+                    'client_id': auth.client_id,
+                    'credential_digest_sha256': auth.credentials_sha256.hex(),
+                }
                 if auth.credentials_salt is not None:
                     profile['peer']['credential_salt'] = auth.credentials_salt.hex()
                 await self.executor(self.device_store.save, profile)
                 _LOGGER.info('Cosa Local: device paired')
             except (OSError, ValueError) as err:
                 _LOGGER.error('Cosa Local could not save device pairing (%s)', type(err).__name__)
+
         # Keep a reference so the task is not garbage-collected mid-save.
         self._pair_task = self.create_task(save(), 'cosa_local_save_pairing')
 
@@ -279,9 +295,14 @@ class EntryRuntime(SharedState):
         if self.simulation:
             self.backend.tick()
         self.backend.expire_pairing()
-        data = (self.snapshot(), tuple(sorted(self.controller.live.sensors.items())), tuple(self.diagnostics().items()),
-                self.controller.live.health.get('combiState'), self.device_clock(),
-                tuple((self.flow_report or {}).items()))
+        data = (
+            self.snapshot(),
+            tuple(sorted(self.controller.live.sensors.items())),
+            tuple(self.diagnostics().items()),
+            self.controller.live.health.get('combiState'),
+            self.device_clock(),
+            tuple((self.flow_report or {}).items()),
+        )
         if data != self._last:
             self._last = data
             for callback in tuple(self._listeners):
@@ -289,8 +310,11 @@ class EntryRuntime(SharedState):
                     callback()
                 except Exception as err:
                     # Class names only (no message, which could carry device values), but enough to find the entity.
-                    _LOGGER.error("Cosa Local entity update failed (%s in %s)", type(err).__name__,
-                                  getattr(callback, '__qualname__', '?'))
+                    _LOGGER.error(
+                        'Cosa Local entity update failed (%s in %s)',
+                        type(err).__name__,
+                        getattr(callback, '__qualname__', '?'),
+                    )
 
     async def guarded_manual(self, profile, permit):
         """The guard's own correction. Its profile was chosen from the state (and
@@ -300,7 +324,8 @@ class EntryRuntime(SharedState):
         revision = self.controller.control_revision()
         try:
             return await self.controller.execute_if_revision(
-                revision, 'manual', profile=profile, _permit=lambda: not self.closed and permit())
+                revision, 'manual', profile=profile, _permit=lambda: not self.closed and permit()
+            )
         finally:
             self.refresh()
 
@@ -403,19 +428,29 @@ async def create_runtime(config_dir, data, executor):
         auto = AutoStartup(template, DeviceState(p_identity(template), stored_state))
         auth = DeviceStore.peer_auth(profile)
         holder = {}
-        backend = LocalMQTT(auto.identity, auth, context, store, auto=auto,
-                            # Unpaired with no device IP: pairing opens only from the admin step.
-                            pairing_until=None if auth or not profile['services']['clients'] else monotonic() + PAIRING_SECONDS,
-                            on_paired=lambda a: holder['runtime'].paired(a),
-                            on_state=lambda: holder['runtime'].state_changed(),
-                            on_fatal=lambda: holder['runtime'].listener_failed(),
-                            auto_reconcile=True)
+        backend = LocalMQTT(
+            auto.identity,
+            auth,
+            context,
+            store,
+            auto=auto,
+            # Unpaired with no device IP: pairing opens only from the admin step.
+            pairing_until=None if auth or not profile['services']['clients'] else monotonic() + PAIRING_SECONDS,
+            on_paired=lambda a: holder['runtime'].paired(a),
+            on_state=lambda: holder['runtime'].state_changed(),
+            on_fatal=lambda: holder['runtime'].listener_failed(),
+            auto_reconcile=True,
+        )
         backend.controller.combi_fallback = auto.combi_settings
         svc = profile['services']
-        services = (LocalServices(profile['host'], dns=svc['dns'], clock=svc['clock'], clients=svc['clients'])
-                    if svc['dns'] or svc['clock'] else None)
-        runtime = EntryRuntime(backend, PHYSICAL, None, auto=auto, services=services,
-                               store=device_store, executor=executor)
+        services = (
+            LocalServices(profile['host'], dns=svc['dns'], clock=svc['clock'], clients=svc['clients'])
+            if svc['dns'] or svc['clock']
+            else None
+        )
+        runtime = EntryRuntime(
+            backend, PHYSICAL, None, auto=auto, services=services, store=device_store, executor=executor
+        )
         runtime.pairing_ip = svc['clients'][0] if svc['clients'] else None
         if auth is None:
             runtime._bind_known_device()
@@ -432,8 +467,13 @@ async def create_runtime(config_dir, data, executor):
     else:
         enrollment = await executor(load_enrollment, config_dir, data['profile'])
         holder = {}
-        backend = LocalMQTT(enrollment.identity, enrollment.auth, enrollment.context, store,
-                            on_fatal=lambda: holder['runtime'].listener_failed())
+        backend = LocalMQTT(
+            enrollment.identity,
+            enrollment.auth,
+            enrollment.context,
+            store,
+            on_fatal=lambda: holder['runtime'].listener_failed(),
+        )
         runtime = EntryRuntime(backend, PHYSICAL, enrollment.plan)
         holder['runtime'] = runtime
         backend.enable_discovery(enrollment.plan)

@@ -1,4 +1,5 @@
 """Stand-in for EntryRuntime with the same shared fields and nothing else."""
+
 from custom_components.cosa_local.shared_state import SharedState
 
 

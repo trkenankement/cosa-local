@@ -1,4 +1,5 @@
 """What releases an unconfirmed write, and how the thermostat is asked again."""
+
 import asyncio
 from datetime import datetime
 import json
@@ -67,13 +68,13 @@ class ReleaseTests(ControllerCase):
         self.assertTrue(self.c.review_required)
         self.device.receiver(openWindowDuration=30)
         self.assertFalse(self.c.review_required)
-        band = {'heating': True, 'cooling': False, 'pidWindowLow': .2, 'pidWindowHigh': .2}
+        band = {'heating': True, 'cooling': False, 'pidWindowLow': 0.2, 'pidWindowHigh': 0.2}
         self.device.receiver(combiSettings=band)
-        await self.unconfirmed('pid_window', low=.3, high=.2)
+        await self.unconfirmed('pid_window', low=0.3, high=0.2)
         self.device.control()
         self.device.receiver(combiSettings={'heating': True})
         self.assertTrue(self.c.review_required)
-        self.device.receiver(combiSettings={**band, 'pidWindowLow': .3})
+        self.device.receiver(combiSettings={**band, 'pidWindowLow': 0.3})
         self.assertFalse(self.c.review_required)
 
     async def test_temperature_needs_a_report_of_that_profile(self):
@@ -113,6 +114,7 @@ class ReleaseTests(ControllerCase):
         def answer(_):
             seen.append((self.c.pending, self.c.review_required, self.c.needs_new_session))
             self.device.receiver(openWindowDuration=30)
+
         self.device.transport.callback = answer
         await self.c.execute('window_duration', minutes=30)
         self.assertEqual(seen, [(True, False, False)])
@@ -148,6 +150,7 @@ class ReleaseTests(ControllerCase):
         def answer(_):
             self.device.store.fail = True
             self.device.receiver(openWindowDuration=30)
+
         self.device.transport.callback = answer
         with self.assertRaises(UncertainWrite):
             await self.c.execute('window_duration', minutes=30)
@@ -168,7 +171,9 @@ class ReleaseTests(ControllerCase):
         self.assertEqual(self.c.startup_unknown('manual'), frozenset())
 
     async def test_active_profile_is_unknown_after_a_program_in_weekly_mode(self):
-        self.assertEqual((await self.c.apply_program_draft(self.c.program_revision(), SLEEP_WEEK))['result'], 'interrupted')
+        self.assertEqual(
+            (await self.c.apply_program_draft(self.c.program_revision(), SLEEP_WEEK))['result'], 'interrupted'
+        )
         self.assertEqual(self.c.startup_unknown('manual'), {'schedule'})
         self.assertEqual(self.c.startup_unknown('schedule'), {'schedule', 'option', 'targetTemperature'})
 
@@ -189,11 +194,13 @@ class WaitingServiceCallTests(ControllerCase):
 
     async def asyncSetUp(self):
         await super().asyncSetUp()
-        self.runtime = EntryRuntime(SimpleNamespace(controller=self.c, connection_status=lambda: {}, expire_pairing=lambda: None), 'device')
+        self.runtime = EntryRuntime(
+            SimpleNamespace(controller=self.c, connection_status=lambda: {}, expire_pairing=lambda: None), 'device'
+        )
         self.device.control(mode='schedule')
         self.sent, self.after_program = [], lambda: None
         loop = asyncio.get_running_loop()
-        self.device.transport.callback = lambda session: loop.call_later(.005, self.answer, session)
+        self.device.transport.callback = lambda session: loop.call_later(0.005, self.answer, session)
 
     def answer(self, _):
         updates = self.device.transport.sent[-1][2]['updates']
@@ -227,13 +234,19 @@ class WaitingServiceCallTests(ControllerCase):
             self.device.seed()
             self.device.control(mode='schedule')
             self.device.receiver(schedule=','.join(SLEEP_WEEK), schedulePresetType=4)
+
         changes = {
             'mode': lambda: self.device.control(option='sleep', targetTemperature=19),
-            'profile not in the program': lambda: self.device.control(mode='schedule', option='away', targetTemperature=17),
-            'temperature': lambda: self.device.receive({'targetTemperatures': {**PROFILES, 'away': 16}}, action='deviceSetTemp'),
+            'profile not in the program': lambda: self.device.control(
+                mode='schedule', option='away', targetTemperature=17
+            ),
+            'temperature': lambda: self.device.receive(
+                {'targetTemperatures': {**PROFILES, 'away': 16}}, action='deviceSetTemp'
+            ),
             'duration': lambda: self.device.receiver(openWindowDuration=45),
             'program': lambda: self.device.receiver(schedule=','.join(['4' * 96] * 7), schedulePresetType=4),
-            'reconnection': reconnect}
+            'reconnection': reconnect,
+        }
         for name, change in changes.items():
             with self.subTest(name):
                 await self.asyncSetUp()
@@ -243,6 +256,7 @@ class WaitingServiceCallTests(ControllerCase):
                     if not value:
                         store.hook = None
                         change()
+
                 store.hook = once_confirmed
                 with self.assertRaises(StaleState):
                     await self.save_and_call()
@@ -276,6 +290,7 @@ class TargetTests(ControllerCase):
         def answer(_):
             self.device.receive({'targetTemperatures': {**PROFILES, 'home': 21.5}}, action='deviceSetTemp')
             self.device.control(mode='schedule', targetTemperature=21.5)
+
         self.device.transport.callback = answer
         self.assertEqual((await self.c.execute('manual_target', value=21.5)).result, 'confirmed')
         self.assertEqual(len(self.device.transport.sent), 1)
@@ -287,6 +302,7 @@ class TargetTests(ControllerCase):
             self.device.receive({'targetTemperatures': {**PROFILES, 'custom': 21.5}}, action='deviceSetTemp')
             self.device.control()
             self.device.store.hook = lambda value: self.device.receiver(openWindowDuration=45) if value else None
+
         self.device.transport.callback = answer
         with self.assertRaises(UncertainWrite):
             await self.c.execute('manual_target', value=21.5)
@@ -295,6 +311,7 @@ class TargetTests(ControllerCase):
 
 class Thermostat:
     """Device side of the real TLS connection; it obeys the startup settings."""
+
     TOPICS = (ID.control_topic, '/remote/' + ID.endpoint, '/device/' + ID.receiver, '/subscription/' + ID.receiver)
 
     def __init__(self, case, *, reports_first=True):
@@ -318,14 +335,28 @@ class Thermostat:
         self.publish(ID.telemetry_topic, {'action': 'telemetries', 'telemetries': {'endpoint': ID.endpoint, **fields}})
 
     def control(self):
-        self.telemetry(mode=self.mode, option=self.option, operationMode='heating',
-                       targetTemperature=PROFILES[self.option], rollback={}, rollbackAt='', openWindowState=False)
+        self.telemetry(
+            mode=self.mode,
+            option=self.option,
+            operationMode='heating',
+            targetTemperature=PROFILES[self.option],
+            rollback={},
+            rollbackAt='',
+            openWindowState=False,
+        )
 
     def report(self):
         self.control()
-        self.telemetry(openWindowEnable=True, openWindowDuration=15, combiState='off', pairState='connected',
-                       failState='false', combiSettings={'heating': True, 'pidWindowLow': .2, 'pidWindowHigh': .2},
-                       schedule=PROGRAM, schedulePresetType=4)
+        self.telemetry(
+            openWindowEnable=True,
+            openWindowDuration=15,
+            combiState='off',
+            pairState='connected',
+            failState='false',
+            combiSettings={'heating': True, 'pidWindowLow': 0.2, 'pidWindowHigh': 0.2},
+            schedule=PROGRAM,
+            schedulePresetType=4,
+        )
         self.publish(ID.telemetry_topic, {'action': 'deviceSetTemp', 'targetTemperatures': PROFILES})
         self.publish('/node/' + ID.endpoint, {'action': 'nodeSetup', 'node': auto.NODE_REQ})
         self.telemetry(node=ID.node, temperature=21.4, humidity=50.0)
@@ -359,7 +390,7 @@ class ResyncTests(unittest.IsolatedAsyncioTestCase):
         await self.case.asyncSetUp()
         self.addCleanup(self.case.doCleanups)
         self.t, self.c = self.case.t, self.case.t.controller
-        self.t.REPORT_FIRST_SECONDS = .4
+        self.t.REPORT_FIRST_SECONDS = 0.4
         self.runtime = EntryRuntime(self.t, 'device', auto=self.case.auto)
 
     async def asyncTearDown(self):
@@ -373,7 +404,7 @@ class ResyncTests(unittest.IsolatedAsyncioTestCase):
     async def wait(self, condition):
         async with asyncio.timeout(4):
             while not condition():
-                await asyncio.sleep(.01)
+                await asyncio.sleep(0.01)
 
     async def start(self, **options):
         self.device = Thermostat(self.case, **options)
@@ -471,13 +502,21 @@ class ResyncTests(unittest.IsolatedAsyncioTestCase):
         self.device.publish('/node/' + ID.endpoint, {'action': 'nodeSetup', 'node': auto.NODE_REQ})
         self.device.telemetry(node=ID.node, temperature=21.4, humidity=50.0)  # not sent again
         self.device.control()
-        self.device.telemetry(openWindowEnable=True, openWindowDuration=15, combiState='off', pairState='connected',
-                              failState='false', schedule=PROGRAM, schedulePresetType=4)
+        self.device.telemetry(
+            openWindowEnable=True,
+            openWindowDuration=15,
+            combiState='off',
+            pairState='connected',
+            failState='false',
+            schedule=PROGRAM,
+            schedulePresetType=4,
+        )
         self.device.publish(ID.telemetry_topic, {'action': 'deviceSetTemp', 'targetTemperatures': PROFILES})
         await self.ready()
         await self.wait(lambda: len(self.device.actions) >= 5)
-        self.assertEqual(self.device.actions, ['config', 'configRelaySchedule', 'subscription',
-                                               'WeatherInfoResponse', 'nodeSetup'])
+        self.assertEqual(
+            self.device.actions, ['config', 'configRelaySchedule', 'subscription', 'WeatherInfoResponse', 'nodeSetup']
+        )
 
     async def test_waiting_messages_are_limited(self):
         for count, ends in ((self.t.MAX_WAITING, False), (self.t.MAX_WAITING + 1, True)):
@@ -487,7 +526,7 @@ class ResyncTests(unittest.IsolatedAsyncioTestCase):
                 for _ in range(count):
                     self.device.telemetry(node=ID.node, temperature=21.4, humidity=50.0)
                 self.device.writer.write(w.packet(0xC0))
-                await asyncio.sleep(.2)
+                await asyncio.sleep(0.2)
                 self.assertEqual(self.c.session != session, ends)
                 self.device.task.cancel()
                 self.device.writer.close()
@@ -497,8 +536,15 @@ class ResyncTests(unittest.IsolatedAsyncioTestCase):
     async def test_packet_that_arrives_in_two_halves_around_the_deadline(self):
         report = await self.reconnect_silently()
         session = self.c.session
-        packet = w.publish_packet(ID.telemetry_topic, json.dumps({'action': 'telemetries', 'telemetries': {
-            'endpoint': ID.endpoint, 'openWindowEnable': True, 'openWindowDuration': 45}}).encode())
+        packet = w.publish_packet(
+            ID.telemetry_topic,
+            json.dumps(
+                {
+                    'action': 'telemetries',
+                    'telemetries': {'endpoint': ID.endpoint, 'openWindowEnable': True, 'openWindowDuration': 45},
+                }
+            ).encode(),
+        )
         self.device.writer.write(packet[:20])
         await self.wait(lambda: 'config' in self.device.actions)
         self.device.writer.write(packet[20:])
@@ -538,6 +584,7 @@ class ResyncTests(unittest.IsolatedAsyncioTestCase):
         async def tick():
             self.now += 100
             await guard.tick(noon)
+
         await tick()
         await self.lose_answer('schedule')
         await tick()  # still shows manual home; the lock keeps the guard quiet

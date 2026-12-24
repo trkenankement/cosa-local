@@ -1,4 +1,5 @@
 """Pointing the device at Home Assistant: answers that are odd, late or missing."""
+
 import asyncio
 import unittest
 
@@ -40,11 +41,13 @@ class ConfigureTests(unittest.IsolatedAsyncioTestCase):
             calls.append(1)
             writer.write(answer)
             writer.close()
+
         server = await asyncio.start_server(handler, '127.0.0.1', 0)
         port = server.sockets[0].getsockname()[1]
         try:
-            done = await native_config.configure('127.0.0.1', ENDPOINT, '192.168.0.10',
-                                                 port=port, attempts=attempts, delay=0)
+            done = await native_config.configure(
+                '127.0.0.1', ENDPOINT, '192.168.0.10', port=port, attempts=attempts, delay=0
+            )
         finally:
             server.close()
         return done, len(calls), port
@@ -57,8 +60,9 @@ class ConfigureTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_nobody_answers(self):
         _, _, port = await self.configure(OK)  # closed again by now
-        self.assertFalse(await native_config.configure('127.0.0.1', ENDPOINT, '192.168.0.10',
-                                                       port=port, attempts=2, delay=0))
+        self.assertFalse(
+            await native_config.configure('127.0.0.1', ENDPOINT, '192.168.0.10', port=port, attempts=2, delay=0)
+        )
 
 
 if __name__ == '__main__':

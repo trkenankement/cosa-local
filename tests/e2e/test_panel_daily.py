@@ -2,6 +2,7 @@
 
 Every step is a click in the real frontend against the synthetic device.
 """
+
 import pytest
 
 from .device import DEFAULT_PROGRAM, Thermostat
@@ -12,6 +13,7 @@ RESTORED = 'Kaydedilmemiş taslağınız geri yüklendi.'
 
 
 # ---- fixtures and helpers -------------------------------------------------
+
 
 @pytest.fixture(scope='module')
 def ha():
@@ -86,10 +88,13 @@ def leave_panel(browser):
 
 
 def navigate(browser, path):
-    browser.page.evaluate("""path => {
+    browser.page.evaluate(
+        """path => {
       history.pushState(null, '', path);
       window.dispatchEvent(new CustomEvent('location-changed', {detail: {replace: false}}));
-    }""", path)
+    }""",
+        path,
+    )
 
 
 def return_to_panel(browser):
@@ -119,6 +124,7 @@ def on_screen(browser, selector):
 
 # ---- A01: messages --------------------------------------------------------
 
+
 def test_success_stays_at_its_control_and_leaves(ha, browser):
     for tab in PANEL_TABS[1:]:
         browser.open_tab('general')
@@ -134,6 +140,7 @@ def test_success_stays_at_its_control_and_leaves(ha, browser):
 
 
 # ---- A05, A09, A21-A24: no confirmation -----------------------------------
+
 
 def test_lost_command_keeps_the_screen_and_explains_itself(ha, phone):
     phone.page.locator('#profile-sleep').scroll_into_view_if_needed()
@@ -166,8 +173,13 @@ def test_lock_is_explained_on_all_tabs(ha, browser):
         assert pill(browser) == 'Onay bekleniyor'
 
 
-@pytest.mark.parametrize(('how', 'result', 'profile'), [
-    ('drop_replies', 'Cihaz değişikliği doğruladı.', 'sleep'), ('drop_commands', 'Profil değişikliği uygulanmadı', 'home')])
+@pytest.mark.parametrize(
+    ('how', 'result', 'profile'),
+    [
+        ('drop_replies', 'Cihaz değişikliği doğruladı.', 'sleep'),
+        ('drop_commands', 'Profil değişikliği uygulanmadı', 'home'),
+    ],
+)
 def test_button_releases_the_lock(ha, browser, how, result, profile):
     lose_confirmation(ha, browser, how)
     sent = len(ha.device.commands)
@@ -214,7 +226,8 @@ def test_click_after_a_change_at_the_thermostat(ha, browser):
     calls = browser.click('#profile-sleep')
     assert calls[0].answer['error']['code'] == 'stale'
     assert shown(browser, '#panelStatus .statusText') == (
-        'Durum bu sırada değişti, komut gönderilmedi. Yeni durumu görüp tekrar deneyin.')
+        'Durum bu sırada değişti, komut gönderilmedi. Yeni durumu görüp tekrar deneyin.'
+    )
     assert is_pressed(browser, 'away')
     assert len(ha.device.commands) == sent
     browser.click('#profile-sleep')
@@ -222,6 +235,7 @@ def test_click_after_a_change_at_the_thermostat(ha, browser):
 
 
 # ---- A06, A26: the draft stays --------------------------------------------
+
 
 def test_draft_survives_another_page_and_a_reload(ha, browser):
     paint(browser)
@@ -251,13 +265,14 @@ def test_draft_survives_a_restart_of_home_assistant(ha, browser):
 
 # ---- A19, A20: state changes while the user works -------------------------
 
+
 def test_page_follows_the_device_after_choosing_it(ha, browser):
     browser.page.focus('#device-select')
     browser.select_entry(ha.simulation_entry_id)
     browser.select_entry(ha.entry_id)
     ha.device.set_profile('away')
     browser.wait_until(lambda: is_pressed(browser, 'away'), timeout=8)
-    assert browser.panel.evaluate("panel => panel.shadowRoot.activeElement?.id") == 'device-select'
+    assert browser.panel.evaluate('panel => panel.shadowRoot.activeElement?.id') == 'device-select'
 
 
 def test_draft_is_not_locked_by_a_profile_change(ha, browser):
@@ -272,6 +287,7 @@ def test_draft_is_not_locked_by_a_profile_change(ha, browser):
 
 
 # ---- A25, A42: waiting temperatures ---------------------------------------
+
 
 def test_target_is_sent_when_leaving_at_once(ha, browser):
     browser.page.click('#target-inc')
@@ -290,6 +306,7 @@ def test_temperature_and_program_are_both_saved(ha, browser):
 
 
 # ---- A40: finger on the program -------------------------------------------
+
 
 @pytest.mark.parametrize('size', [(390, 844), (844, 390)], ids=['portrait', 'landscape'])
 def test_finger_on_the_program_scrolls_the_page(phone, size):
@@ -311,6 +328,7 @@ def test_finger_on_the_program_scrolls_the_page(phone, size):
 
 
 # ---- A02, A03, A04, A41: program and Custom profile ------------------------
+
 
 def test_large_program_is_saved_in_one_step(ha, browser):
     ha.device.set_mode('schedule')  # the running slot changes as well

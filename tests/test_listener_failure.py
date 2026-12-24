@@ -1,4 +1,5 @@
 """A listener that stops for good is reported, a normal close is not."""
+
 import asyncio
 import errno
 import ssl

@@ -1,4 +1,5 @@
 """Bounded local heating-demand observations; no synthetic history or network."""
+
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
@@ -7,14 +8,14 @@ from zoneinfo import ZoneInfo
 TOLERANCES = (0.3, 0.5, 0.7, 1.0)
 BASE = 9
 SIZE_V1 = BASE + 3 * len(TOLERANCES)
-OUTDOOR = SIZE_V1          # outdoor C*s and its covered seconds (version 2)
+OUTDOOR = SIZE_V1  # outdoor C*s and its covered seconds (version 2)
 SIZE = SIZE_V1 + 2
-SIGNED = (4, 5, OUTDOOR)   # room, target and outdoor sums may be negative
+SIGNED = (4, 5, OUTDOOR)  # room, target and outdoor sums may be negative
 RETENTION = 367 * 86400
 MAX_GAP = 90
 SAMPLE_SECONDS = 60
 PREVIOUS = {1: 'yesterday', 'month': 'previous'}  # running period -> the complete one before it
-ENOUGH = 3600              # s of records, and half of the time, before a part is compared
+ENOUGH = 3600  # s of records, and half of the time, before a part is compared
 
 
 def numeric(value, low, high):
@@ -29,10 +30,16 @@ def _zone(zone):
 
 
 def _valid(sample):
-    return (isinstance(sample, tuple) and len(sample) == 6
-            and numeric(sample[0], -30, 60) and numeric(sample[1], 5, 32) and type(sample[2]) is bool
-            and sample[3] in ('manual', 'schedule', 'ventilation', 'station', 'auto')
-            and sample[4] in ('home', 'sleep', 'away', 'custom') and type(sample[5]) is bool)
+    return (
+        isinstance(sample, tuple)
+        and len(sample) == 6
+        and numeric(sample[0], -30, 60)
+        and numeric(sample[1], 5, 32)
+        and type(sample[2]) is bool
+        and sample[3] in ('manual', 'schedule', 'ventilation', 'station', 'auto')
+        and sample[4] in ('home', 'sleep', 'away', 'custom')
+        and type(sample[5]) is bool
+    )
 
 
 def _add_comfort(row, error, seconds):
@@ -42,8 +49,8 @@ def _add_comfort(row, error, seconds):
     for i, tolerance in enumerate(TOLERANCES):
         offset = BASE + i * 3
         row[offset] += seconds if abs(error) <= tolerance + 1e-9 else 0
-        row[offset+1] += max(0, -error - tolerance) * seconds
-        row[offset+2] += max(0, error - tolerance) * seconds
+        row[offset + 1] += max(0, -error - tolerance) * seconds
+        row[offset + 2] += max(0, error - tolerance) * seconds
 
 
 class LocalStatistics:
@@ -75,20 +82,24 @@ class LocalStatistics:
             upper = max(now, self.through or now)
             for key, row in stored['hours'].items():
                 if version == 1 and isinstance(row, list) and len(row) == SIZE_V1:
-                    row = row + [0.0, 0.0]   # no outdoor record before version 2
+                    row = row + [0.0, 0.0]  # no outdoor record before version 2
                 if not isinstance(key, str) or len(key) > 12 or not key.isascii() or not key.isdecimal():
                     continue
                 hour = int(key)
                 if hour < now - RETENTION:
                     self.dirty = True
                     continue
-                if (hour % 3600 or not now - RETENTION <= hour <= upper
-                        or not isinstance(row, list) or len(row) != SIZE
-                        or not all(numeric(x, -1e9, 1e9) for x in row)
-                        or not 0 <= row[1] <= row[0] <= 3600.01
-                        or not 0 <= row[2] <= row[0]
-                        or not row[OUTDOOR+1] <= row[0]
-                        or any(x < 0 for i, x in enumerate(row) if i not in SIGNED)):
+                if (
+                    hour % 3600
+                    or not now - RETENTION <= hour <= upper
+                    or not isinstance(row, list)
+                    or len(row) != SIZE
+                    or not all(numeric(x, -1e9, 1e9) for x in row)
+                    or not 0 <= row[1] <= row[0] <= 3600.01
+                    or not 0 <= row[2] <= row[0]
+                    or not row[OUTDOOR + 1] <= row[0]
+                    or any(x < 0 for i, x in enumerate(row) if i not in SIGNED)
+                ):
                     continue
                 self.hours[hour] = list(row)
 
@@ -98,7 +109,11 @@ class LocalStatistics:
 
     def data(self):
         # Two decimals keep the yearly file small (~1 MB instead of ~3 MB).
-        return {'version': 2, 'through': self.through, 'hours': {str(k): [round(x, 2) for x in v] for k, v in self.hours.items()}}
+        return {
+            'version': 2,
+            'through': self.through,
+            'hours': {str(k): [round(x, 2) for x in v] for k, v in self.hours.items()},
+        }
 
     def prune(self, now, days):
         self.retention = days * 86400
@@ -154,8 +169,11 @@ class LocalStatistics:
         """
         self.last = self.cycle_start = None
         hour = int(now // 3600) * 3600
-        if (self.through - now <= 3600 or hour + 3600 in self.hours
-                or not any(hour - i * 3600 in self.hours for i in (0, 1))):
+        if (
+            self.through - now <= 3600
+            or hour + 3600 in self.hours
+            or not any(hour - i * 3600 in self.hours for i in (0, 1))
+        ):
             self._rewind_start = None
             return False
         if self._rewind_start is None or now < self._rewind_start:
@@ -186,7 +204,7 @@ class LocalStatistics:
             row[5] += target * seconds
             if outdoor is not None:
                 row[OUTDOOR] += outdoor * seconds
-                row[OUTDOOR+1] += seconds
+                row[OUTDOOR + 1] += seconds
             if eligible:
                 _add_comfort(row, room - target, seconds)
             start = until
@@ -217,13 +235,15 @@ class LocalStatistics:
         elif days == 'yesterday':
             first = last = today - timedelta(days=1)
         elif type(days) is int and days in (1, 7, 30, 365):
-            first = today - timedelta(days=days-1)
+            first = today - timedelta(days=days - 1)
         else:
             raise ValueError('unsupported range')
         if last > today or first > last or (last - first).days >= 367:
             raise ValueError('invalid dates')
+
         def midnight(day):
             return datetime.combine(day, datetime.min.time(), tzinfo=tz).timestamp()
+
         return midnight(first), min(now, midnight(last + timedelta(days=1)))
 
     def hourly(self, days, zone, now=None, *, start=None, end=None):
@@ -234,9 +254,18 @@ class LocalStatistics:
         first, now = self.bounds(days, zone, now, start, end)
         out = []
         for hour, r in sorted(self.hours.items()):
-            if first <= hour < now and r[0] > 0 and r[OUTDOOR+1] > 0:
-                out.append((datetime.fromtimestamp(hour, tz).strftime('%Y-%m-%d'), r[4]/r[0],
-                            r[OUTDOOR]/r[OUTDOOR+1], r[OUTDOOR+1], r[1], r[0], r[5]/r[0]))
+            if first <= hour < now and r[0] > 0 and r[OUTDOOR + 1] > 0:
+                out.append(
+                    (
+                        datetime.fromtimestamp(hour, tz).strftime('%Y-%m-%d'),
+                        r[4] / r[0],
+                        r[OUTDOOR] / r[OUTDOOR + 1],
+                        r[OUTDOOR + 1],
+                        r[1],
+                        r[0],
+                        r[5] / r[0],
+                    )
+                )
         return out
 
     def summary(self, days, tolerance, zone, now=None, *, start=None, end=None):
@@ -249,28 +278,46 @@ class LocalStatistics:
         hours = [(h, r) for h, r in sorted(self.hours.items()) if first <= h < now]
         total = [sum(r[i] for _, r in hours) for i in range(SIZE)]
         valid, heat, eligible, error, room, target, starts, cycles, cycle_seconds = total[:BASE]
-        offset = BASE + TOLERANCES.index(tolerance)*3
+        offset = BASE + TOLERANCES.index(tolerance) * 3
         groups = {}
         for hour, row in hours:
             local = datetime.fromtimestamp(hour, tz)
-            key = local.strftime('%H:00') if days in (1, "yesterday") else local.strftime('%Y-%m') if days == 365 else local.strftime('%Y-%m-%d')
-            acc = groups.setdefault(key, [0.0]*4)
+            key = (
+                local.strftime('%H:00')
+                if days in (1, 'yesterday')
+                else local.strftime('%Y-%m')
+                if days == 365
+                else local.strftime('%Y-%m-%d')
+            )
+            acc = groups.setdefault(key, [0.0] * 4)
             for i, j in enumerate((0, 1, 4, 5)):
                 acc[i] += row[j]
         return {
-            'available': True, 'valid': round(valid), 'expected': max(0, round(now-first)),
-            'heat': round(heat) if valid else None, 'ratio': heat/valid if valid else None,
-            'coverage': min(1, valid/(now-first)) if now > first else None,
-            'comfort': total[offset]/eligible if eligible else None,
-            'eligible': round(eligible), 'mae': error/eligible if eligible else None,
-            'cold': total[offset+1]/3600 if eligible else None,
-            'hot': total[offset+2]/3600 if eligible else None,
+            'available': True,
+            'valid': round(valid),
+            'expected': max(0, round(now - first)),
+            'heat': round(heat) if valid else None,
+            'ratio': heat / valid if valid else None,
+            'coverage': min(1, valid / (now - first)) if now > first else None,
+            'comfort': total[offset] / eligible if eligible else None,
+            'eligible': round(eligible),
+            'mae': error / eligible if eligible else None,
+            'cold': total[offset + 1] / 3600 if eligible else None,
+            'hot': total[offset + 2] / 3600 if eligible else None,
             'starts': int(starts) if valid else None,
-            'cycle': cycle_seconds/cycles if cycles else None,
-            'room': room/valid if valid else None, 'target': target/valid if valid else None,
-            'series': [{'label': key, 'seconds': round(v[1]), 'valid': round(v[0]),
-                        'room': v[2]/v[0] if v[0] else None, 'target': v[3]/v[0] if v[0] else None}
-                       for key, v in groups.items()]
+            'cycle': cycle_seconds / cycles if cycles else None,
+            'room': room / valid if valid else None,
+            'target': target / valid if valid else None,
+            'series': [
+                {
+                    'label': key,
+                    'seconds': round(v[1]),
+                    'valid': round(v[0]),
+                    'room': v[2] / v[0] if v[0] else None,
+                    'target': v[3] / v[0] if v[0] else None,
+                }
+                for key, v in groups.items()
+            ],
         }
 
     def same_part(self, days, zone, now=None):

@@ -1,5 +1,6 @@
 """What every screen of the panel must keep: nothing sticks out, controls are large enough for a finger, texts are large
 and dark enough to read, every control has a name. Checked on the real panel, not on pictures."""
+
 import json
 
 import pytest
@@ -10,7 +11,7 @@ from playwright.sync_api import expect  # noqa: E402
 from panel_page import DESKTOP, FULL, PHONE, TABS, THEME, tab  # noqa: E402
 
 # Problems of what is shown now. Colours are mixed on a canvas, so transparent layers and color-mix() are included.
-PROBLEMS = r'''() => {
+PROBLEMS = r"""() => {
   const root = ui().shadowRoot, found = new Set();
   const report = (what, element) => found.add(`${what}: ${element.id || element.className?.baseVal || element.className || element.tagName} "${(element.textContent || '').trim().slice(0, 40)}"`);
   const canvas = document.createElement('canvas').getContext('2d', {willReadFrequently: true});
@@ -46,7 +47,7 @@ PROBLEMS = r'''() => {
     if (contrast < 4.5) report('contrast ' + contrast.toFixed(2), element);
   }
   return [...found];
-}'''
+}"""
 
 
 def problems(page):
@@ -55,12 +56,12 @@ def problems(page):
 
 def open_everything(page):
     """Every folded part and the editors, so that they are checked as well."""
-    page.evaluate('''() => {
+    page.evaluate("""() => {
       const panel = ui();
       panel.open = {range: true, copy: true, templates: true, statistics: true, storage: true, efficiency: true, dates: true,
         statsTable: true, technical: true};
       panel.render();
-    }''')
+    }""")
     for selector in ('#pid-edit', '#legend-home', '#block-1', '#own-edit-own0'):
         button = page.locator(selector)
         if button.count() and button.is_enabled() and button.get_attribute('aria-expanded') == 'false':
@@ -89,7 +90,9 @@ def test_every_tab_is_readable_and_usable(open_panel, size, theme, language, sta
         found[name] = problems(page)
         open_everything(page)
         found[name + ', all open'] = problems(page)
-    assert {name: list_ for name, list_ in found.items() if list_} == {}, json.dumps(found, ensure_ascii=False, indent=1)
+    assert {name: list_ for name, list_ in found.items() if list_} == {}, json.dumps(
+        found, ensure_ascii=False, indent=1
+    )
 
 
 @pytest.mark.parametrize('width', [320, 390, 768, 1024, 1600])
@@ -98,7 +101,7 @@ def test_no_width_and_no_font_size_breaks_the_layout(open_panel, width, language
     """Also with a font twice as large, which is what a large system font setting does."""
     page = open_panel({'viewport': {'width': width, 'height': 800}}, setup=FULL, language=language)
     for font in ('100%', '200%'):
-        page.evaluate("size => { document.documentElement.style.fontSize = size; }", font)
+        page.evaluate('size => { document.documentElement.style.fontSize = size; }', font)
         for name in TABS:
             tab(page, name)
             open_everything(page)
@@ -109,10 +112,13 @@ def test_no_width_and_no_font_size_breaks_the_layout(open_panel, width, language
 @pytest.mark.parametrize('font', ['100%', '200%'])
 def test_a_long_device_name_does_not_break_the_header(open_panel, language, font):
     name = 'Üst kattaki çocuk odası termostatı (yedek, taşınınca salona alınacak)'
-    setup = FULL + f"entries=[{{entry_id:'fixture-entry',simulation:false,title:{json.dumps(name)}}},{{entry_id:'second',simulation:false,title:'Salon'}}];"
+    setup = (
+        FULL
+        + f"entries=[{{entry_id:'fixture-entry',simulation:false,title:{json.dumps(name)}}},{{entry_id:'second',simulation:false,title:'Salon'}}];"
+    )
     for devices in ('', 'entries=entries.slice(0,1);'):
         page = open_panel(PHONE, setup=setup + devices, language=language)
-        page.evaluate("size => { document.documentElement.style.fontSize = size; }", font)
+        page.evaluate('size => { document.documentElement.style.fontSize = size; }', font)
         header = page.locator('.top').bounding_box()
         assert header['width'] <= 390
         for part in ('#refresh', '.localStatus', '#tab-general', '#tab-device'):
@@ -141,7 +147,7 @@ def test_reduced_motion_stops_every_animation(open_panel):
     page = open_panel({**DESKTOP, 'reduced_motion': 'reduce'}, setup=FULL + 'slow=1500;')
     page.locator('#profile-away').click()
     expect(page.locator('#profile-away')).to_have_attribute('aria-busy', 'true')
-    moving = page.evaluate('''() => [...ui().shadowRoot.querySelectorAll('*')].filter(element =>
-      ['', '::before', '::after'].some(part => getComputedStyle(element, part || null).animationName !== 'none')).length''')
+    moving = page.evaluate("""() => [...ui().shadowRoot.querySelectorAll('*')].filter(element =>
+      ['', '::before', '::after'].some(part => getComputedStyle(element, part || null).animationName !== 'none')).length""")
     assert moving == 0
     page.wait_for_function('!ui().busy')

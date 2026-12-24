@@ -4,14 +4,15 @@ Without internet the receiver takes its clock from the paired battery
 thermostat (``hasTime: boot``). A missing clock (``na``) for a long time or a
 large offset means weekly programs run at the wrong time; the user is told.
 """
+
 from __future__ import annotations
 
 from time import monotonic
 
 from .const import DOMAIN
 
-MISSING_AFTER = 10 * 60     # s of continuous ``na`` before raising
-MAX_OFFSET = 5 * 60         # s absolute offset to the HA clock
+MISSING_AFTER = 10 * 60  # s of continuous ``na`` before raising
+MAX_OFFSET = 5 * 60  # s absolute offset to the HA clock
 
 
 class ClockHealth:
@@ -47,6 +48,7 @@ def _notice(found, offset):
 def attach(hass, entry, runtime):
     """Return a tick callback that keeps one Repairs issue up to date."""
     from homeassistant.helpers import issue_registry as ir  # the rest also runs without HA
+
     health, state = ClockHealth(), {'shown': None}
     issue_id = 'device_clock_' + entry.entry_id
 
@@ -63,9 +65,17 @@ def attach(hass, entry, runtime):
         if notice is None:
             ir.async_delete_issue(hass, DOMAIN, issue_id)
         else:
-            ir.async_create_issue(hass, DOMAIN, issue_id, is_fixable=False, severity=ir.IssueSeverity.WARNING,
-                                  translation_key=notice[0], translation_placeholders=notice[1])
+            ir.async_create_issue(
+                hass,
+                DOMAIN,
+                issue_id,
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key=notice[0],
+                translation_placeholders=notice[1],
+            )
 
     def remove():
         ir.async_delete_issue(hass, DOMAIN, issue_id)
+
     return tick, remove

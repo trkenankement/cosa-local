@@ -4,6 +4,7 @@ Home Assistant sends the network name and password only as the lengths of
 broadcast packets. This listener does not decode them: like the real unit it
 answers after a while, and then takes the server address over HTTP.
 """
+
 from __future__ import annotations
 
 from contextlib import suppress
@@ -26,8 +27,11 @@ class WifiSetup:
         self.answers, self.accepts = answers, accepts
         self.packets = 0
         self.requests: list[str] = []
-        self._answer = bytes([(len(ssid.encode()) + len(password.encode()) + 9) & 255]) \
-            + bytes([2, 0, 0, 0, 0, 1]) + socket.inet_aton(self.device_ip)
+        self._answer = (
+            bytes([(len(ssid.encode()) + len(password.encode()) + 9) & 255])
+            + bytes([2, 0, 0, 0, 0, 1])
+            + socket.inet_aton(self.device_ip)
+        )
         self._stop = threading.Event()
         self._listener = self._socket(socket.SOCK_DGRAM, BROADCAST)
         self._web = self._socket(socket.SOCK_STREAM, (self.device_ip, 80))
@@ -75,5 +79,6 @@ class WifiSetup:
                 connection, _sender = self._web.accept()
                 with connection:
                     self.requests.append(connection.recv(4000).decode().split('\r\n')[0])
-                    connection.sendall(b'HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s'
-                                       % (len(body), body))
+                    connection.sendall(
+                        b'HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s' % (len(body), body)
+                    )

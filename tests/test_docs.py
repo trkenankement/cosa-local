@@ -1,4 +1,5 @@
 """Links in the documents resolve, and the menu names they use exist in the dialogs."""
+
 import json
 from pathlib import Path
 import re
@@ -9,8 +10,7 @@ DOCUMENTS = sorted([*ROOT.glob('*.md'), *(ROOT / 'docs').glob('*.md'), ROOT / 't
 # These two describe the past as well: old names are right there.
 HISTORY = {'CHANGELOG.md', 'is-listesi.md'}
 LINK = re.compile(r'\]\(([^)\s]+)\)')
-MENU = {'README.en.md': ('en', re.compile(r'Configure → ([^*→]+)')),
-        None: ('tr', re.compile(r'Yapılandır → ([^*→]+)'))}
+MENU = {'README.en.md': ('en', re.compile(r'Configure → ([^*→]+)')), None: ('tr', re.compile(r'Yapılandır → ([^*→]+)'))}
 
 
 def anchors(path):

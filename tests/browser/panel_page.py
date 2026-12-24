@@ -1,8 +1,9 @@
 """The panel in Chromium against the in-memory backend of test_weekly_panel, extended with the error codes and the
 resync command of the real backend. The fixtures are in conftest.py."""
+
 from playwright.sync_api import expect
 
-BACKEND = '''
+BACKEND = """
 window.refuse=null;          // error code of the next command; nothing is applied
 window.losesReply=false;     // the command is sent, its confirmation never arrives
 window.slow=0;               // milliseconds until a command is answered
@@ -66,11 +67,11 @@ const changeTemplates=({type,name,rows,template_id:id})=>{
 window.ui=()=>document.querySelector('cosa-local-panel');
 window.sent=type=>requests.filter(r=>r.type==='cosa_local/'+type);
 window.mount=()=>{const el=document.createElement('cosa-local-panel');el.hass=window.fakeHass;document.body.append(el);};
-'''
-PAGE = '''<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+"""
+PAGE = """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
 <body style="margin:0;font-family:Arial,sans-serif"><script>%s</script><script>%s</script>
 <script type="module">import './panel.js';
-mount();</script></body></html>'''
+mount();</script></body></html>"""
 DESKTOP = {'viewport': {'width': 1280, 'height': 900}}
 PHONE = {'viewport': {'width': 390, 'height': 700}, 'is_mobile': True, 'has_touch': True}
 LANDSCAPE = {'viewport': {'width': 844, 'height': 390}, 'is_mobile': True, 'has_touch': True}
@@ -78,7 +79,7 @@ TABS = ('general', 'program', 'statistics', 'device')
 
 
 # A complete answer in every tab, as from a thermostat that has been running for a while.
-FULL = '''
+FULL = """
 const complete=fakeHass.callWS;
 window.flowStatus='ready';
 window.flow={flow:47.6,manual:48,curve:46,room_correction:1.6,trim:0,outdoor:3,cold_outdoor:-1,condensing:true,boiler_set:52,
@@ -106,14 +107,14 @@ window.stats={available:true,simulation:false,recording:true,valid:2500000,expec
   comparison:null,efficiency:{available:true,preliminary:false,hours:620,per_kelvin:7.6,schedule:5.1,cycling_loss:1.2,outdoor:3.1,
     gains:3,gains_source:'assumed',degree_hours:9800,flow:{saving:2.1,efficiency_now:88.2,efficiency_recommended:90.1}}};
 window.templates=[{id:'own0',name:'Kış, evden çalışma',rows:[...rows]}];
-'''
+"""
 THEME = {
     'light': '',  # the colours of Home Assistant's default theme are the defaults of the panel
-    'dark': '''fakeHass.themes={darkMode:true};
+    'dark': """fakeHass.themes={darkMode:true};
 const theme={'primary-background-color':'#111','card-background-color':'#1c1c1c','primary-text-color':'#e1e1e1',
   'secondary-text-color':'#9b9b9b','divider-color':'rgba(225,225,225,.12)','primary-color':'#009ac7'};
 for(const [name,value] of Object.entries(theme))document.documentElement.style.setProperty('--'+name,value);
-''',
+""",
 }
 
 

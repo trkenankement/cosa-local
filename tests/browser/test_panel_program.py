@@ -1,5 +1,6 @@
 """The Program tab: the day as a list, ranges and copies, the draft's save bar, templates and a program that changed on
 the thermostat meanwhile."""
+
 import pytest
 
 pytest.importorskip('playwright', reason='needs playwright and Chromium (CI "browser" job)')
@@ -21,6 +22,7 @@ def monday(page):
 
 
 # ---- one day as a list
+
 
 @pytest.mark.parametrize('size', [PHONE, DESKTOP], ids=['phone', 'desktop'])
 def test_a_block_gets_another_time_and_profile(open_panel, size):
@@ -111,9 +113,14 @@ def test_the_timetable_and_the_list_work_with_the_keyboard(page):
 
 # ---- saving, undoing, discarding
 
-@pytest.mark.parametrize(('language', 'lines'), [
-    ('tr', ['Çarşamba 02:00–02:15: Uyku → Dışarıda', 'Başka hiçbir saat değişmez.']),
-    ('en', ['Wednesday 02:00–02:15: Sleep → Away', 'No other hours change.'])])
+
+@pytest.mark.parametrize(
+    ('language', 'lines'),
+    [
+        ('tr', ['Çarşamba 02:00–02:15: Uyku → Dışarıda', 'Başka hiçbir saat değişmez.']),
+        ('en', ['Wednesday 02:00–02:15: Sleep → Away', 'No other hours change.']),
+    ],
+)
 def test_the_question_names_what_will_change(open_panel, language, lines):
     page = open_panel(language=language)
     paint(page)
@@ -143,6 +150,7 @@ def test_discarding_asks_first(page):
 
 
 # ---- templates
+
 
 @pytest.mark.parametrize('answer', ['#dialog-cancel', '#dialog-ok'])
 def test_a_template_replaces_unsaved_changes_only_after_asking(page, answer):
@@ -175,8 +183,12 @@ def test_the_own_program_is_kept_as_a_template(page):
     expect(page.locator('#template-own1')).to_have_attribute('aria-label', 'Uygula: Yaz tatili')
     expect(status(page)).to_have_text('Şablon kaydedildi.')
     [request] = page.evaluate("sent('templates/save')")
-    assert request == {'type': 'cosa_local/templates/save', 'entry_id': 'fixture-entry', 'name': 'Yaz tatili',
-                       'rows': page.evaluate('ui().draft.rows')}
+    assert request == {
+        'type': 'cosa_local/templates/save',
+        'entry_id': 'fixture-entry',
+        'name': 'Yaz tatili',
+        'rows': page.evaluate('ui().draft.rows'),
+    }
     assert commands(page) == []  # the thermostat knows nothing of it
 
 
@@ -213,9 +225,13 @@ def test_an_own_template_is_renamed_replaced_and_deleted(open_panel):
     assert page.evaluate("requests.filter(r=>r.type.includes('templates')&&'id' in r).length") == 0
 
 
-@pytest.mark.parametrize(('name', 'sent'), [('', 0), ('   ', 0), ('a' * 41, 0), ('a' * 40, 1), ('🏠' * 40, 1), ('🏠' * 41, 0)])
+@pytest.mark.parametrize(
+    ('name', 'sent'), [('', 0), ('   ', 0), ('a' * 41, 0), ('a' * 40, 1), ('🏠' * 40, 1), ('🏠' * 41, 0)]
+)
 def test_the_name_is_counted_in_characters(page, name, sent):
-    page.evaluate("()=>{const call=fakeHass.callWS;fakeHass.callWS=m=>m.type.endsWith('/save')?(requests.push(m),Promise.resolve({templates:[]})):call(m);}")
+    page.evaluate(
+        "()=>{const call=fakeHass.callWS;fakeHass.callWS=m=>m.type.endsWith('/save')?(requests.push(m),Promise.resolve({templates:[]})):call(m);}"
+    )
     open_templates(page)
     page.locator('#own-new').click()
     page.locator('#own-name').fill(name)
@@ -228,9 +244,16 @@ def test_the_name_is_counted_in_characters(page, name, sent):
     assert page.evaluate("sent('templates/save').length") == sent
 
 
-@pytest.mark.parametrize(('code', 'text'), [
-    ('limit', 'En fazla 20 şablon saklanır'), ('invalid', '1–40 karakterlik'), ('not_found', 'Bu şablon artık yok'),
-    ('storage', 'dosyasına yazılamadı'), ('whatever', 'Home Assistant yanıt vermedi')])
+@pytest.mark.parametrize(
+    ('code', 'text'),
+    [
+        ('limit', 'En fazla 20 şablon saklanır'),
+        ('invalid', '1–40 karakterlik'),
+        ('not_found', 'Bu şablon artık yok'),
+        ('storage', 'dosyasına yazılamadı'),
+        ('whatever', 'Home Assistant yanıt vermedi'),
+    ],
+)
 def test_a_refused_template_says_why_and_keeps_the_name(page, code, text):
     open_templates(page)
     page.locator('#own-new').click()
@@ -275,6 +298,7 @@ def test_templates_that_cannot_be_read_are_not_hidden(open_panel):
 
 # ---- the program changed on the thermostat meanwhile
 
+
 def test_a_change_elsewhere_is_combined_without_a_question(page):
     paint(page)
     page.evaluate("rows=rows.map((row,day)=>day===5?'4'.repeat(96):row);rev='c'.repeat(64)")
@@ -305,10 +329,12 @@ def test_the_user_decides_where_both_changed(page, button, kept):
 def test_one_message_at_a_time(page):
     """An unconfirmed setting, a changed program and a restored draft must not pile up."""
     paint(page)
-    page.evaluate("losesReply=true")
+    page.evaluate('losesReply=true')
     save(page)
     expect(status(page)).to_have_class('status error')
     page.evaluate("rows=rows.map((row,day)=>day===5?'4'.repeat(96):row);rev='c'.repeat(64)")
     poll(page)
-    shown = page.evaluate("[...ui().shadowRoot.querySelectorAll('.status.error,.notice,.surface.warn')].filter(e=>e.offsetHeight).length")
+    shown = page.evaluate(
+        "[...ui().shadowRoot.querySelectorAll('.status.error,.notice,.surface.warn')].filter(e=>e.offsetHeight).length"
+    )
     assert shown == 1

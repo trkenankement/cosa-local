@@ -1,16 +1,30 @@
 """What the panel tells the user, and what it keeps, in daily use."""
+
 import pytest
 
 pytest.importorskip('playwright', reason='needs playwright and Chromium (CI "browser" job)')
 from playwright.sync_api import expect  # noqa: E402
 
 from panel_page import (  # noqa: E402
-    LANDSCAPE, PHONE, TABS, commands, in_view, paint, poll, save, scrolled, status, swipe, tab)
+    LANDSCAPE,
+    PHONE,
+    TABS,
+    commands,
+    in_view,
+    paint,
+    poll,
+    save,
+    scrolled,
+    status,
+    swipe,
+    tab,
+)
 
 STALE = 'Durum bu sırada değişti, komut gönderilmedi. Yeni durumu görüp tekrar deneyin.'
 
 
 # ---- A01: success is short and stays where it belongs ----------------------
+
 
 def test_success_is_next_to_the_control_and_leaves(page):
     page.locator('#profile-sleep').click()
@@ -100,9 +114,15 @@ def test_error_leaves_when_the_wanted_state_is_there(page):
 # ---- A09, A21, A24, A29: errors --------------------------------------------
 
 OPERATIONS = {
-    'manual_target': {'value': 21}, 'manual': {'profile': 'away'}, 'schedule': {}, 'ventilation_on': {},
-    'ventilation_off': {}, 'temperature': {'profile': 'home', 'value': 21}, 'window_detection': {'enabled': False},
-    'window_duration': {'minutes': 45}, 'pid_window': {'low': .2, 'high': .5},
+    'manual_target': {'value': 21},
+    'manual': {'profile': 'away'},
+    'schedule': {},
+    'ventilation_on': {},
+    'ventilation_off': {},
+    'temperature': {'profile': 'home', 'value': 21},
+    'window_detection': {'enabled': False},
+    'window_duration': {'minutes': 45},
+    'pid_window': {'low': 0.2, 'high': 0.5},
 }
 
 
@@ -112,10 +132,13 @@ def test_each_operation_and_code_has_its_own_text(open_panel, language):
     texts = {}
     for code in ('stale', 'unconfirmed', 'cosa_unavailable'):
         for operation, parameters in OPERATIONS.items():
-            texts[code, operation] = page.evaluate('''async([code,operation,parameters])=>{
+            texts[code, operation] = page.evaluate(
+                """async([code,operation,parameters])=>{
               refuse=code;await ui().commands.control(operation,parameters);
               return ui().shadowRoot.querySelector('#panelStatus').textContent;
-            }''', [code, operation, parameters])
+            }""",
+                [code, operation, parameters],
+            )
     print(texts)
     assert len({text for (code, _), text in texts.items() if code == 'stale'}) == 1
     assert len({text for (code, _), text in texts.items() if code != 'stale'}) == 2 * len(OPERATIONS)
@@ -135,9 +158,9 @@ def test_failed_command_keeps_the_cards_and_the_place(open_panel):
     page.locator('#profile-sleep').scroll_into_view_if_needed()
     before = scrolled(page)
     assert before > 0
-    page.evaluate('''()=>{refuse='cosa_unavailable';window.pills=new Set();window.heights=[];
+    page.evaluate("""()=>{refuse='cosa_unavailable';window.pills=new Set();window.heights=[];
       new MutationObserver(()=>{const root=ui().shadowRoot;pills.add(root.querySelector('.localStatus')?.textContent);
-        heights.push(root.querySelectorAll('.profileButtons').length);}).observe(ui().shadowRoot,{childList:true,subtree:true});}''')
+        heights.push(root.querySelectorAll('.profileButtons').length);}).observe(ui().shadowRoot,{childList:true,subtree:true});}""")
     page.locator('#profile-sleep').click()
     expect(status(page)).to_contain_text('gönderilemedi')
     assert page.evaluate('[...pills]') == ['Bağlı']
@@ -147,8 +170,8 @@ def test_failed_command_keeps_the_cards_and_the_place(open_panel):
 
 
 def test_failed_read_after_a_command_does_not_claim_a_lost_device(page):
-    page.evaluate('''()=>{refuse='cosa_unavailable';const get=fakeHass.callWS;
-      fakeHass.callWS=async m=>{if(m.type==='cosa_local/program/get')throw {code:'timeout'};return get(m);};}''')
+    page.evaluate("""()=>{refuse='cosa_unavailable';const get=fakeHass.callWS;
+      fakeHass.callWS=async m=>{if(m.type==='cosa_local/program/get')throw {code:'timeout'};return get(m);};}""")
     page.locator('#profile-sleep').click()
     expect(status(page)).to_contain_text('gönderilemedi')
     expect(page.locator('.localStatus')).to_have_text('Bağlı')
@@ -182,16 +205,19 @@ def test_error_survives_a_lost_connection(page):
 
 
 def test_lost_home_assistant_link_says_that_the_result_is_unknown(page):
-    page.evaluate('''()=>{const next=fakeHass.callWS;fakeHass.callWS=async m=>{
-      if(isCommand(m.type))throw {type:'result',success:false,error:{code:3,message:'Connection lost'}};return next(m);};}''')
+    page.evaluate("""()=>{const next=fakeHass.callWS;fakeHass.callWS=async m=>{
+      if(isCommand(m.type))throw {type:'result',success:false,error:{code:3,message:'Connection lost'}};return next(m);};}""")
     page.locator('#profile-sleep').click()
     expect(status(page)).to_contain_text('Home Assistant bağlantısı koptu')
 
 
 # ---- A05, A22: unconfirmed write -------------------------------------------
 
-@pytest.mark.parametrize(('language', 'pill', 'button'), [
-    ('tr', 'Onay bekleniyor', 'Termostattan doğrula'), ('en', 'Waiting for confirmation', 'Check with thermostat')])
+
+@pytest.mark.parametrize(
+    ('language', 'pill', 'button'),
+    [('tr', 'Onay bekleniyor', 'Termostattan doğrula'), ('en', 'Waiting for confirmation', 'Check with thermostat')],
+)
 def test_unconfirmed_write_is_explained_on_all_tabs(open_panel, language, pill, button):
     page = open_panel(setup='pending=true;', language=language)
     texts = set()
@@ -280,6 +306,7 @@ def test_unconfirmed_program_is_explained_once(open_panel, connected):
 
 
 # ---- A06, A26: the draft and the place survive -----------------------------
+
 
 def replace_element(page):
     """What Home Assistant does when the user leaves the panel and comes back."""
@@ -383,13 +410,17 @@ def test_restored_draft_is_compared_with_a_changed_program(page):
 
 # ---- A20: polling while a list or field is in use --------------------------
 
+
 def mark(page, selector):
-    page.evaluate("selector=>{const e=ui().shadowRoot.querySelector(selector);e.marked=true;e.focus();}", selector)
+    page.evaluate('selector=>{const e=ui().shadowRoot.querySelector(selector);e.marked=true;e.focus();}', selector)
 
 
 def assert_same_field(page, selector):
-    assert page.evaluate('''selector=>{const root=ui().shadowRoot,e=root.querySelector(selector);
-      return e.marked===true&&root.activeElement===e;}''', selector)
+    assert page.evaluate(
+        """selector=>{const root=ui().shadowRoot,e=root.querySelector(selector);
+      return e.marked===true&&root.activeElement===e;}""",
+        selector,
+    )
 
 
 def test_polling_continues_after_choosing_a_device(open_panel):
@@ -409,9 +440,9 @@ def test_polling_continues_after_choosing_a_device(open_panel):
 @pytest.mark.parametrize('leaves', [False, True])
 def test_focus_returns_after_a_slow_read(open_panel, leaves):
     page = open_panel(setup="entries.push({entry_id:'second',simulation:false,title:'Ofis'});")
-    page.evaluate('''()=>{const next=fakeHass.callWS;fakeHass.callWS=async m=>{
+    page.evaluate("""()=>{const next=fakeHass.callWS;fakeHass.callWS=async m=>{
       if(m.type==='cosa_local/program/get')await new Promise(done=>setTimeout(done,300));return next(m);};
-      const other=document.createElement('input');other.id='elsewhere';document.body.append(other);}''')
+      const other=document.createElement('input');other.id='elsewhere';document.body.append(other);}""")
     page.locator('#device-select').focus()
     page.locator('#device-select').select_option('second')
     expect(page.locator('#device-select')).to_be_disabled()
@@ -439,7 +470,7 @@ def test_polling_keeps_the_time_lists(page):
     expect(page.locator('#range-day-3')).to_have_attribute('aria-pressed', 'true')
     expect(page.locator('#range-start')).to_have_count(1)
     page.locator('#range-apply').click()
-    assert page.evaluate("[0,3].map(day=>ui().draft.rows[day].slice(40,70))") == ['2' * 30] * 2
+    assert page.evaluate('[0,3].map(day=>ui().draft.rows[day].slice(40,70))') == ['2' * 30] * 2
 
 
 def test_polling_keeps_a_half_typed_date(page):
@@ -456,8 +487,8 @@ def test_polling_keeps_a_half_typed_date(page):
 
 def test_section_stays_open_when_the_page_is_redrawn_at_once(page):
     tab(page, 'device')
-    page.evaluate('''()=>{const el=ui();[...el.shadowRoot.querySelectorAll('summary')]
-      .find(s=>s.textContent==='Teknik ayrıntılar').click();el.render();}''')
+    page.evaluate("""()=>{const el=ui();[...el.shadowRoot.querySelectorAll('summary')]
+      .find(s=>s.textContent==='Teknik ayrıntılar').click();el.render();}""")
     page.wait_for_timeout(100)
     expect(page.get_by_text('Onaylandı', exact=True)).to_be_visible()
 
@@ -472,6 +503,7 @@ def test_field_in_use_follows_the_device(page):
 
 
 # ---- A25, A42: waiting temperatures ----------------------------------------
+
 
 @pytest.mark.parametrize('leave', ['ui().remove()', "window.dispatchEvent(new PageTransitionEvent('pagehide'))"])
 def test_waiting_target_is_sent_when_leaving(page, leave):
@@ -514,6 +546,7 @@ def test_program_is_not_sent_when_the_temperature_fails(page):
 
 # ---- A40: finger on the grid -----------------------------------------------
 
+
 def chosen(page):
     return page.evaluate('ui().draft.chosen.size')
 
@@ -543,12 +576,15 @@ def test_landscape_drag_and_tap_still_select(open_panel):
 
 # ---- A02, A08, A19, A41, A43: saving the program ---------------------------
 
+
 def test_saving_is_one_step(page):
     paint(page)
     page.evaluate('slow=400')
     page.locator('#draft-save').click()
     expect(page.locator('#dialog h2')).to_have_text('Program termostata yazılsın mı?')
-    expect(page.locator('#dialog-text p')).to_have_text(['Çarşamba 02:00–02:15: Uyku → Dışarıda', 'Başka hiçbir saat değişmez.'])
+    expect(page.locator('#dialog-text p')).to_have_text(
+        ['Çarşamba 02:00–02:15: Uyku → Dışarıda', 'Başka hiçbir saat değişmez.']
+    )
     assert commands(page) == []
     page.locator('#dialog-ok').click()
     expect(page.locator('#draft-save')).to_have_text('Kaydediliyor…')
@@ -573,8 +609,8 @@ def test_unconfirmed_program_keeps_the_draft_until_it_is_settled(open_panel, qui
 
 
 def test_program_conflict_is_shown(page):
-    page.evaluate('''()=>{const next=fakeHass.callWS;fakeHass.callWS=async m=>{const r=await next(m);
-      if(m.type.endsWith('/draft')){rows[6]='5'.repeat(96);return {...r,conflict:true};}return r;};}''')
+    page.evaluate("""()=>{const next=fakeHass.callWS;fakeHass.callWS=async m=>{const r=await next(m);
+      if(m.type.endsWith('/draft')){rows[6]='5'.repeat(96);return {...r,conflict:true};}return r;};}""")
     paint(page)
     save(page)
     expect(page.get_by_role('alert')).to_contain_text('program termostatta da değiştirildi')
@@ -627,18 +663,21 @@ def test_own_temperature_change_does_not_lock_the_draft(page):
     paint(page)
     page.locator('#legend-home').click()
     page.locator('#temp-home-inc').click()
-    page.wait_for_function("profiles.home===22.1&&!ui().busy")
+    page.wait_for_function('profiles.home===22.1&&!ui().busy')
     expect(page.locator('#draft-save')).to_be_enabled()
     expect(page.locator('#draft-undo')).to_be_enabled()
 
 
 # ---- A04: target temperature -----------------------------------------------
 
-@pytest.mark.parametrize(('language', 'text'), [
-    ('tr', 'Evde sıcaklığını kalıcı olarak değiştirir'), ('en', 'Permanently changes the Home temperature')])
+
+@pytest.mark.parametrize(
+    ('language', 'text'),
+    [('tr', 'Evde sıcaklığını kalıcı olarak değiştirir'), ('en', 'Permanently changes the Home temperature')],
+)
 def test_target_of_the_running_profile(open_panel, language, text):
     page = open_panel(setup="rows[0]='5'+rows[0].slice(1);", language=language)
     expect(page.locator('.hero')).to_contain_text(text)
     page.locator('#target-inc').click()
-    page.wait_for_function("profiles.home===22.1&&!ui().busy")
+    page.wait_for_function('profiles.home===22.1&&!ui().busy')
     assert page.evaluate('[mode,option,profiles.custom]') == ['manual', 'home', 23]

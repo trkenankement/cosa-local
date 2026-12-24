@@ -1,4 +1,5 @@
 """HA-local statistics storage; collection is independent of control."""
+
 import asyncio
 import logging
 from time import monotonic, time
@@ -12,9 +13,9 @@ from .const import DOMAIN
 from . import demo
 
 _LOGGER = logging.getLogger(__name__)
-SETTLE_AFTER = 15 * 60          # s of steady clock before a gap is taken as time switched off
-SETTLE_MAX_GAP = 62 * 86400     # longer gaps need the thermostat's clock or the user
-CLOCKS_AGREE = 5 * 60           # s between this clock and the thermostat's
+SETTLE_AFTER = 15 * 60  # s of steady clock before a gap is taken as time switched off
+SETTLE_MAX_GAP = 62 * 86400  # longer gaps need the thermostat's clock or the user
+CLOCKS_AGREE = 5 * 60  # s between this clock and the thermostat's
 
 
 async def attach(hass, entry, runtime):
@@ -31,7 +32,8 @@ async def _simulate(hass, runtime):
     """A made-up history in memory; from here on the flat lives in real time."""
     peer = runtime.backend
     house, stats, cold = await hass.async_add_executor_job(
-        demo.past, dict(peer.profiles), time(), dt_util.DEFAULT_TIME_ZONE)
+        demo.past, dict(peer.profiles), time(), dt_util.DEFAULT_TIME_ZONE
+    )
     peer.live(house, dt_util.now)
     runtime.statistics, runtime.statistics_store = stats, demo.NoStore()
     runtime.statistics_saved_at = monotonic()
@@ -53,8 +55,14 @@ def _storage_issue(runtime, failed):
     issue_id = 'statistics_storage_' + runtime.statistics_entry.entry_id
     runtime.statistics_failed = failed
     if failed:
-        ir.async_create_issue(hass, DOMAIN, issue_id, is_fixable=False, severity=ir.IssueSeverity.WARNING,
-                              translation_key='statistics_storage')
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key='statistics_storage',
+        )
     else:
         ir.async_delete_issue(hass, DOMAIN, issue_id)
 
@@ -69,8 +77,14 @@ async def _load(runtime):
         watermark = data.get('through') if isinstance(data, dict) else None
         if not numeric(watermark, 0, 253402300799):
             rows = data.get('hours') if isinstance(data, dict) else None
-            watermark = max((int(k) for k in rows if isinstance(k, str) and len(k) <= 12
-                             and k.isascii() and k.isdecimal()), default=now) if isinstance(rows, dict) else now
+            watermark = (
+                max(
+                    (int(k) for k in rows if isinstance(k, str) and len(k) <= 12 and k.isascii() and k.isdecimal()),
+                    default=now,
+                )
+                if isinstance(rows, dict)
+                else now
+            )
         # Keep the original file untouched during a suspicious cold start.
         # Even LocalStatistics construction can discard old buckets.
         uncertain = now - watermark > 86400 or watermark - now > 3600
@@ -82,7 +96,7 @@ async def _load(runtime):
         runtime.statistics = LocalStatistics(data, watermark if uncertain else now)
         runtime.statistics_store = store
         runtime.statistics_saved_at = monotonic()
-        runtime.history_outdoor = entry.options.get("history_outdoor", True)
+        runtime.history_outdoor = entry.options.get('history_outdoor', True)
         runtime.statistics_gap = (now - watermark, elapsed) if now - watermark > 86400 else None
         if uncertain:
             _hold(runtime, now, elapsed)
@@ -139,16 +153,23 @@ def _hold(runtime, now, elapsed):
         runtime.shadow_offset = now - elapsed
     if not runtime.statistics_clock_issue and not _settles_itself(runtime):
         key = runtime.statistics_entry.entry_id
-        ir.async_create_issue(runtime.statistics_store.hass, DOMAIN, 'statistics_clock_' + key,
-                              is_fixable=True, severity=ir.IssueSeverity.WARNING,
-                              translation_key='statistics_clock', data={'entry_id': key})
+        ir.async_create_issue(
+            runtime.statistics_store.hass,
+            DOMAIN,
+            'statistics_clock_' + key,
+            is_fixable=True,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key='statistics_clock',
+            data={'entry_id': key},
+        )
         runtime.statistics_clock_issue = True
 
 
 def _release(runtime):
     if runtime.statistics_clock_issue:
-        ir.async_delete_issue(runtime.statistics_store.hass, DOMAIN,
-                              'statistics_clock_' + runtime.statistics_entry.entry_id)
+        ir.async_delete_issue(
+            runtime.statistics_store.hass, DOMAIN, 'statistics_clock_' + runtime.statistics_entry.entry_id
+        )
     runtime.statistics_clock_issue = False
     runtime.statistics_shadow = runtime.statistics_gap = None
 
@@ -157,9 +178,14 @@ def confirm_clock(runtime, offset):
     """Only merge the timeline actually reviewed by the user."""
     now, elapsed = time(), monotonic()
     shadow = runtime.statistics_shadow
-    if (shadow is None or runtime.closed or runtime.statistics_closing
-            or runtime.clearing or abs(offset - runtime.shadow_offset) > 30
-            or abs(now - elapsed - offset) > 30):
+    if (
+        shadow is None
+        or runtime.closed
+        or runtime.statistics_closing
+        or runtime.clearing
+        or abs(offset - runtime.shadow_offset) > 30
+        or abs(now - elapsed - offset) > 30
+    ):
         return False
     stats = runtime.statistics
     # Confirmation permits normal retention and dropping future-dated rows.
@@ -185,10 +211,12 @@ def _clock_ready(runtime, stats, now, elapsed):
     offset = now - elapsed
     reference = runtime.statistics_offset
     last = stats.through if stats.through is not None else max(stats.hours, default=None)
-    if (reference is not None and last is not None
-            and (offset - reference > 86400 or reference - offset > 3600
-                 or runtime.statistics_shadow is not None)
-            and (now - last > 86400 or last - now > 3600)):
+    if (
+        reference is not None
+        and last is not None
+        and (offset - reference > 86400 or reference - offset > 3600 or runtime.statistics_shadow is not None)
+        and (now - last > 86400 or last - now > 3600)
+    ):
         stats.last = stats.cycle_start = None
         _hold(runtime, now, elapsed)
         return False
@@ -222,9 +250,18 @@ def tick(runtime):
     try:
         snap = runtime.snapshot()
         heat = runtime.controller.live.health.get('combiState')
-        sample = None if snap is None or heat not in ('on', 'off') else (
-            runtime.sensor('temperature'), snap.target, heat == 'on',
-            snap.mode, snap.option, snap.open_window_state)
+        sample = (
+            None
+            if snap is None or heat not in ('on', 'off')
+            else (
+                runtime.sensor('temperature'),
+                snap.target,
+                heat == 'on',
+                snap.mode,
+                snap.option,
+                snap.open_window_state,
+            )
+        )
         now = time()
         options = runtime.statistics_entry.options
         # A made-up history has no saved file that a wrong clock could spoil.
@@ -234,7 +271,9 @@ def tick(runtime):
         if ready and runtime.statistics_boot is not None:
             stats = runtime.statistics = LocalStatistics(runtime.statistics_boot, now)
             runtime.statistics_boot = None
-        if ready and (stats.pruned_hour != int(now // 3600) or stats.retention != options.get('history_days', 367) * 86400):
+        if ready and (
+            stats.pruned_hour != int(now // 3600) or stats.retention != options.get('history_days', 367) * 86400
+        ):
             stats.prune(now, options.get('history_days', 367))
         enabled = options.get('history_enabled', True)
         outdoor = options.get('history_outdoor', True)
@@ -253,7 +292,7 @@ def tick(runtime):
             return
         stats.observe(now, sample if enabled else None, _outdoor(runtime, now) if outdoor else None)
         clock = monotonic()
-        if stats.dirty and clock - runtime.statistics_saved_at >= options.get("history_minutes", 15) * 60:
+        if stats.dirty and clock - runtime.statistics_saved_at >= options.get('history_minutes', 15) * 60:
             runtime.statistics_saved_at = clock
             runtime.statistics_pending = True
             stats.dirty = False

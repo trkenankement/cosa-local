@@ -1,4 +1,5 @@
 """Bounded MQTT 3.1.1 subset used by the Cosa device. No general broker."""
+
 from __future__ import annotations
 
 import asyncio
@@ -55,8 +56,10 @@ def utf8(data: bytes) -> str:
         text = data.decode('utf-8', errors='strict')
     except UnicodeError:
         raise WireError('invalid string') from None
-    if any(ord(c) < 32 or 127 <= ord(c) <= 159 or 0xFDD0 <= ord(c) <= 0xFDEF
-           or ord(c) & 0xFFFF in (0xFFFE, 0xFFFF) for c in text):
+    if any(
+        ord(c) < 32 or 127 <= ord(c) <= 159 or 0xFDD0 <= ord(c) <= 0xFDEF or ord(c) & 0xFFFF in (0xFFFE, 0xFFFF)
+        for c in text
+    ):
         raise WireError('invalid string')
     return text
 
@@ -79,9 +82,9 @@ class Fields:
         self.pos = 0
 
     def take(self, n: int) -> bytes:
-        if n < 0 or self.pos+n > len(self.data):
+        if n < 0 or self.pos + n > len(self.data):
             raise WireError('truncated field')
-        out = self.data[self.pos:self.pos+n]
+        out = self.data[self.pos : self.pos + n]
         self.pos += n
         return out
 
@@ -101,7 +104,7 @@ class Fields:
         return utf8(self.binary())
 
     def rest(self) -> bytes:
-        return self.take(len(self.data)-self.pos)
+        return self.take(len(self.data) - self.pos)
 
     def done(self) -> bool:
         return self.pos == len(self.data)
@@ -136,7 +139,7 @@ def parse_connect(head: int, body: bytes) -> Connect:
     return Connect(cid, user, password, keepalive)
 
 
-def parse_subscribe(head: int, body: bytes) -> tuple[int, list[tuple[str,int]]]:
+def parse_subscribe(head: int, body: bytes) -> tuple[int, list[tuple[str, int]]]:
     if head != 0x82:
         raise WireError('unsupported SUBSCRIBE flags')
     f = Fields(body)
@@ -146,9 +149,9 @@ def parse_subscribe(head: int, body: bytes) -> tuple[int, list[tuple[str,int]]]:
         raise WireError('packet identifier')
     while not f.done():
         topic, qos = f.text(), f.byte()
-        if not topic or qos > 2 or len(result) >= 8 or any(t == topic for t,_ in result):
+        if not topic or qos > 2 or len(result) >= 8 or any(t == topic for t, _ in result):
             raise WireError('invalid subscription')
-        result.append((topic,qos))
+        result.append((topic, qos))
     if not result:
         raise WireError('empty subscription')
     return pid, result
@@ -168,7 +171,7 @@ def parse_publish(head: int, body: bytes) -> tuple[str, bytes]:
 def publish_packet(topic: str, payload: bytes) -> bytes:
     if not topic or '+' in topic or '#' in topic:
         raise WireError('invalid publication topic')
-    return packet(0x30, text_field(topic)+payload)
+    return packet(0x30, text_field(topic) + payload)
 
 
 def _unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -194,7 +197,7 @@ def decode_json(raw: bytes) -> dict[str, Any]:
     if not isinstance(obj, dict):
         raise WireError('JSON object required')
     # Limit both size and nesting of decoded data; reject escaped surrogate chars.
-    work = [(obj,0)]
+    work = [(obj, 0)]
     count = 0
     while work:
         value, depth = work.pop()
@@ -202,10 +205,10 @@ def decode_json(raw: bytes) -> dict[str, Any]:
         if count > MAX_JSON_NODES or depth > MAX_JSON_DEPTH:
             raise WireError('JSON complexity')
         if isinstance(value, dict):
-            work.extend((v,depth+1) for v in value.values())
-            work.extend((k,depth+1) for k in value)
+            work.extend((v, depth + 1) for v in value.values())
+            work.extend((k, depth + 1) for k in value)
         elif isinstance(value, list):
-            work.extend((v,depth+1) for v in value)
+            work.extend((v, depth + 1) for v in value)
         elif isinstance(value, float) and not math.isfinite(value):
             raise WireError('nonfinite JSON')
         elif isinstance(value, str) and any(0xD800 <= ord(c) <= 0xDFFF for c in value):

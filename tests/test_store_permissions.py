@@ -1,12 +1,17 @@
 """A private store with only a wrong owner or mode can be repaired; anything else cannot."""
+
 import os
 from pathlib import Path
 import stat
 import tempfile
 import unittest
 
-from custom_components.cosa_local.private import (create_entry_directory, entry_directory,
-                                                   entry_permissions, repair_entry_permissions)
+from custom_components.cosa_local.private import (
+    create_entry_directory,
+    entry_directory,
+    entry_permissions,
+    repair_entry_permissions,
+)
 
 
 class StorePermissionTests(unittest.TestCase):

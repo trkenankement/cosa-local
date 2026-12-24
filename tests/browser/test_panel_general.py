@@ -1,4 +1,5 @@
 """The Overview tab: the dial, the choice of program or profile, and what stands there without a thermostat."""
+
 import json
 import math
 from pathlib import Path
@@ -22,7 +23,10 @@ def point(page, value):
     box = page.locator('#target-dial').bounding_box()
     angle = math.radians(135 + 270 * (value - 5) / 27)
     radius = box['width'] * 112 / 264
-    return (box['x'] + box['width'] / 2 + radius * math.cos(angle), box['y'] + box['height'] / 2 + radius * math.sin(angle))
+    return (
+        box['x'] + box['width'] / 2 + radius * math.cos(angle),
+        box['y'] + box['height'] / 2 + radius * math.sin(angle),
+    )
 
 
 def drag(page, start, *stops, release=True):
@@ -35,6 +39,7 @@ def drag(page, start, *stops, release=True):
 
 
 # ---- the dial
+
 
 def test_drag_sends_one_command_on_release(page):
     drag(page, 22, 25, 19, 20.5, release=False)
@@ -89,7 +94,9 @@ def test_reading_pauses_while_dragging_and_goes_on_afterwards(page):
 
 def test_reading_goes_on_when_the_dial_disappears_under_the_finger(page):
     """A read that was already on its way can find the thermostat gone."""
-    page.evaluate("()=>{const get=fakeHass.callWS;fakeHass.callWS=async m=>{const a=await get(m);if(m.type.endsWith('/get'))await pause(500);return a;};}")
+    page.evaluate(
+        "()=>{const get=fakeHass.callWS;fakeHass.callWS=async m=>{const a=await get(m);if(m.type.endsWith('/get'))await pause(500);return a;};}"
+    )
     page.evaluate('online=false;void ui().poll()')
     drag(page, 22, 24, release=False)
     expect(page.locator('#no-device')).to_be_visible()
@@ -116,6 +123,7 @@ def test_the_handle_follows_a_finger(open_panel):
 
     def touch(kind, *points):
         client.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [{'x': x, 'y': y} for x, y in points]})
+
     touch('touchStart', point(page, 22))
     for value in (23, 24, 25):
         touch('touchMove', point(page, value))
@@ -125,9 +133,17 @@ def test_the_handle_follows_a_finger(open_panel):
     assert scrolled(page) == before
 
 
-@pytest.mark.parametrize(('keys', 'wanted'), [
-    (['ArrowUp'], 22.1), (['ArrowRight', 'ArrowRight'], 22.2), (['ArrowDown'], 21.9), (['ArrowLeft'], 21.9),
-    (['PageUp'], 23), (['PageDown', 'PageDown', 'ArrowUp'], 20.1)])
+@pytest.mark.parametrize(
+    ('keys', 'wanted'),
+    [
+        (['ArrowUp'], 22.1),
+        (['ArrowRight', 'ArrowRight'], 22.2),
+        (['ArrowDown'], 21.9),
+        (['ArrowLeft'], 21.9),
+        (['PageUp'], 23),
+        (['PageDown', 'PageDown', 'ArrowUp'], 20.1),
+    ],
+)
 def test_the_dial_works_with_the_keyboard(page, keys, wanted):
     page.locator('#target-dial').focus()
     for key in keys:
@@ -135,7 +151,7 @@ def test_the_dial_works_with_the_keyboard(page, keys, wanted):
     assert commands(page) == []
     page.wait_for_function('requests.some(r=>r.operation)&&!ui().busy')
     assert targets(page) == [wanted]
-    assert page.evaluate("ui().shadowRoot.activeElement.id") == 'target-dial'
+    assert page.evaluate('ui().shadowRoot.activeElement.id') == 'target-dial'
 
 
 def test_escape_takes_a_key_press_back(page):
@@ -148,12 +164,19 @@ def test_escape_takes_a_key_press_back(page):
     assert commands(page) == []
 
 
-@pytest.mark.parametrize(('language', 'name', 'value'), [
-    ('tr', 'Hedef sıcaklık', '22,0 °C, Evde'), ('en', 'Target temperature', '22.0 °C, Home')])
+@pytest.mark.parametrize(
+    ('language', 'name', 'value'),
+    [('tr', 'Hedef sıcaklık', '22,0 °C, Evde'), ('en', 'Target temperature', '22.0 °C, Home')],
+)
 def test_a_screen_reader_knows_the_dial_as_a_slider(open_panel, language, name, value):
     page = open_panel(language=language)
     dial = page.get_by_role('slider', name=name)
-    for attribute, wanted in {'aria-valuemin': '5', 'aria-valuemax': '32', 'aria-valuenow': '22', 'aria-valuetext': value}.items():
+    for attribute, wanted in {
+        'aria-valuemin': '5',
+        'aria-valuemax': '32',
+        'aria-valuenow': '22',
+        'aria-valuetext': value,
+    }.items():
         expect(dial).to_have_attribute(attribute, wanted)
 
 
@@ -168,11 +191,18 @@ def test_a_locked_dial_does_nothing(open_panel, setup):
     assert commands(page) == []
 
 
-@pytest.mark.parametrize(('setup', 'text'), [
-    ("mode='schedule';", 'Sıcaklığı değiştirirseniz haftalık program durur ve Özel profil kullanılır.'),
-    ("mode='manual';option='home';", 'Sıcaklığı değiştirirseniz Özel profile geçilir.'),
-    ("mode='manual';option='custom';", None),
-    ("mode='schedule';rows[6]='5'.repeat(96);option='home';", 'Evde sıcaklığını kalıcı olarak değiştirir. Bu profili kullanan bütün saatler etkilenir.')])
+@pytest.mark.parametrize(
+    ('setup', 'text'),
+    [
+        ("mode='schedule';", 'Sıcaklığı değiştirirseniz haftalık program durur ve Özel profil kullanılır.'),
+        ("mode='manual';option='home';", 'Sıcaklığı değiştirirseniz Özel profile geçilir.'),
+        ("mode='manual';option='custom';", None),
+        (
+            "mode='schedule';rows[6]='5'.repeat(96);option='home';",
+            'Evde sıcaklığını kalıcı olarak değiştirir. Bu profili kullanan bütün saatler etkilenir.',
+        ),
+    ],
+)
 def test_the_hint_tells_what_a_new_target_does(open_panel, setup, text):
     page = open_panel(setup=setup)
     hint = page.locator('.targetEffect')
@@ -184,9 +214,10 @@ def test_the_hint_tells_what_a_new_target_does(open_panel, setup, text):
 
 # ---- questions
 
+
 @pytest.mark.parametrize('leave', ['#dialog-cancel', 'Escape'])
 def test_a_question_without_a_yes_changes_nothing_and_gives_the_focus_back(open_panel, leave):
-    page = open_panel(setup="stats={available:true,series:[],valid:0,heat:0,size_bytes:1};")
+    page = open_panel(setup='stats={available:true,series:[],valid:0,heat:0,size_bytes:1};')
     tab(page, 'statistics')
     page.locator('summary', has_text='Kayıtları indir ya da sil').click()
     page.locator('#stats-clear').focus()
@@ -195,7 +226,10 @@ def test_a_question_without_a_yes_changes_nothing_and_gives_the_focus_back(open_
     assert page.evaluate('ui().shadowRoot.activeElement.id') == 'dialog-cancel'  # Enter by habit deletes nothing
     page.keyboard.press('Tab')
     page.keyboard.press('Tab')
-    assert page.evaluate('ui().shadowRoot.activeElement?.closest("dialog")?.id ?? "outside the page"') in ('dialog', 'outside the page')
+    assert page.evaluate('ui().shadowRoot.activeElement?.closest("dialog")?.id ?? "outside the page"') in (
+        'dialog',
+        'outside the page',
+    )
     page.keyboard.press(leave) if leave == 'Escape' else page.locator(leave).click()
     expect(page.locator('#dialog')).to_have_count(0)
     assert page.evaluate('ui().shadowRoot.activeElement.id') == 'stats-clear'
@@ -204,18 +238,29 @@ def test_a_question_without_a_yes_changes_nothing_and_gives_the_focus_back(open_
 
 # ---- waiting and trying again
 
+
 def test_a_long_wait_says_what_it_is_waiting_for(page):
     page.evaluate('slow=7000')
     page.locator('#ventilation').click()
     expect(status(page)).to_have_text('Gönderiliyor…')
     expect(status(page)).to_have_text('Termostatın onayı bekleniyor · 5 sn', timeout=6500)
-    expect(page.get_by_role('status').first).to_have_text('Termostatın onayı bekleniyor.')  # a screen reader hears it once
+    expect(page.get_by_role('status').first).to_have_text(
+        'Termostatın onayı bekleniyor.'
+    )  # a screen reader hears it once
     page.wait_for_function('!ui().busy')
     assert commands(page) == ['ventilation_on']
 
 
-@pytest.mark.parametrize(('code', 'offered'), [
-    ('stale', True), ('cosa_unavailable', True), ('unconfirmed', False), ('internal_error', False), ('not_loaded', False)])
+@pytest.mark.parametrize(
+    ('code', 'offered'),
+    [
+        ('stale', True),
+        ('cosa_unavailable', True),
+        ('unconfirmed', False),
+        ('internal_error', False),
+        ('not_loaded', False),
+    ],
+)
 def test_trying_again_is_offered_only_when_nothing_was_sent(page, code, offered):
     page.evaluate('code=>{refuse=code}', code)
     page.locator('#profile-sleep').click()
@@ -240,9 +285,14 @@ def test_a_command_that_may_have_arrived_is_only_checked(page):
 
 # ---- the mode and an open window
 
-@pytest.mark.parametrize(('language', 'names'), [
-    ('tr', ['Haftalık program', 'Evde', 'Uyku', 'Dışarıda', 'Özel']),
-    ('en', ['Weekly program', 'Home', 'Sleep', 'Away', 'Custom'])])
+
+@pytest.mark.parametrize(
+    ('language', 'names'),
+    [
+        ('tr', ['Haftalık program', 'Evde', 'Uyku', 'Dışarıda', 'Özel']),
+        ('en', ['Weekly program', 'Home', 'Sleep', 'Away', 'Custom']),
+    ],
+)
 def test_one_choice_of_five(open_panel, language, names):
     page = open_panel(setup="mode='schedule';", language=language)
     options = page.get_by_role('radiogroup').get_by_role('radio')
@@ -254,12 +304,19 @@ def test_one_choice_of_five(open_panel, language, names):
     assert commands(page) == ['manual']
 
 
-@pytest.mark.parametrize(('language', 'title', 'state'), [
-    ('tr', 'Açık pencere algılandı, ısıtma durdu', 'Pencere açık, ısıtmıyor'),
-    ('en', 'Open window detected, heating stopped', 'Window open, not heating')])
+@pytest.mark.parametrize(
+    ('language', 'title', 'state'),
+    [
+        ('tr', 'Açık pencere algılandı, ısıtma durdu', 'Pencere açık, ısıtmıyor'),
+        ('en', 'Open window detected, heating stopped', 'Window open, not heating'),
+    ],
+)
 def test_an_open_window_is_explained(open_panel, language, title, state):
-    page = open_panel(language=language, setup='''const read=fakeHass.callWS;fakeHass.callWS=async m=>{const a=await read(m);
-      if(a.control){a.control.window_detected=true;a.control.capabilities.normal=false;a.control.capabilities.manual_target=false;}return a;};''')
+    page = open_panel(
+        language=language,
+        setup="""const read=fakeHass.callWS;fakeHass.callWS=async m=>{const a=await read(m);
+      if(a.control){a.control.window_detected=true;a.control.capabilities.normal=false;a.control.capabilities.manual_target=false;}return a;};""",
+    )
     expect(page.locator('#windowOpen b')).to_have_text(title)
     expect(page.locator('.heatingLine')).to_have_text(state)
     expect(page.locator('[role=radio]:enabled')).to_have_count(0)
@@ -267,13 +324,18 @@ def test_an_open_window_is_explained(open_panel, language, title, state):
 
 # ---- without a thermostat
 
-@pytest.mark.parametrize(('language', 'title', 'folder'), [
-    ('tr', 'Cosa henüz bağlanmadı', 'tr.json'), ('en', 'The Cosa has not connected yet', 'en.json')])
+
+@pytest.mark.parametrize(
+    ('language', 'title', 'folder'),
+    [('tr', 'Cosa henüz bağlanmadı', 'tr.json'), ('en', 'The Cosa has not connected yet', 'en.json')],
+)
 def test_a_new_thermostat_is_told_how_to_connect(open_panel, language, title, folder):
     page = open_panel(setup=FULL + 'online=false;health.connected_at=null;', language=language)
     card = page.locator('#no-device')
     expect(card.locator('h2')).to_have_text(title)
-    menu = json.loads((TRANSLATIONS / folder).read_text(encoding='utf-8'))['options']['step']['init_waiting']['menu_options']
+    menu = json.loads((TRANSLATIONS / folder).read_text(encoding='utf-8'))['options']['step']['init_waiting'][
+        'menu_options'
+    ]
     quoted = card.inner_text().split('“')[1].split('”')[0]
     assert quoted in menu.values(), 'the text must name the option as Home Assistant shows it'
     expect(page.locator('#open-settings')).to_have_attribute('href', '/config/integrations/integration/cosa_local')
@@ -292,6 +354,7 @@ def test_a_lost_thermostat_says_since_when(open_panel):
 
 
 # ---- remembered choices
+
 
 def test_choices_are_remembered_in_this_browser(open_panel):
     page = open_panel(setup=FULL)
@@ -314,7 +377,10 @@ def test_choices_are_remembered_in_this_browser(open_panel):
 
 
 def test_a_damaged_or_foreign_choice_is_ignored(open_panel):
-    for kept in ("{user:'fixture-user',dialStep:7,period:'never',tolerance:null}", "{user:'somebody',dialStep:1,period:30,tolerance:1}"):
+    for kept in (
+        "{user:'fixture-user',dialStep:7,period:'never',tolerance:null}",
+        "{user:'somebody',dialStep:1,period:30,tolerance:1}",
+    ):
         page = open_panel(setup=f"localStorage.setItem('cosa-local:prefs',JSON.stringify({kept}));" + FULL)
         assert page.evaluate('[ui().dialStep,ui().stats.period,ui().stats.tolerance]') == [0.1, 7, 0.5]
 
@@ -331,8 +397,11 @@ def test_the_panel_names_options_as_home_assistant_shows_them(open_panel, langua
     page = open_panel(language=language)
     translation = json.loads((TRANSLATIONS / f'{language}.json').read_text(encoding='utf-8'))
     menu = translation['options']['step']['init_waiting']['menu_options']
-    for text, option in (('ui().t.pending.cannotAsk', translation['selector']['legacy_action']['options']['approve_startup']),
-                         ('ui().t.noDevice.firstTime', menu['native']), ('ui().t.boiler.noOutdoor', menu['outdoor'])):
+    for text, option in (
+        ('ui().t.pending.cannotAsk', translation['selector']['legacy_action']['options']['approve_startup']),
+        ('ui().t.noDevice.firstTime', menu['native']),
+        ('ui().t.boiler.noOutdoor', menu['outdoor']),
+    ):
         assert f'“{option}”' in page.evaluate(text)
 
 
@@ -358,13 +427,17 @@ def test_a_draft_is_said_to_be_kept_while_offline(open_panel, language):
     paint(page)
     page.evaluate('online=false')
     poll(page)
-    expect(page.locator('#no-device')).to_contain_text('Taslağınız duruyor.' if language == 'tr' else 'Your draft is kept.')
+    expect(page.locator('#no-device')).to_contain_text(
+        'Taslağınız duruyor.' if language == 'tr' else 'Your draft is kept.'
+    )
 
 
 def test_an_open_window_is_the_reason_in_every_tab(open_panel):
     """The thermostat reports ventilation as its mode while a window is open."""
-    page = open_panel(setup='''mode='ventilation';const read=fakeHass.callWS;fakeHass.callWS=async m=>{const a=await read(m);
-      if(a.control)a.control.window_detected=true;return a;};''')
+    page = open_panel(
+        setup="""mode='ventilation';const read=fakeHass.callWS;fakeHass.callWS=async m=>{const a=await read(m);
+      if(a.control)a.control.window_detected=true;return a;};"""
+    )
     expect(page.locator('.modeNote')).to_have_text('Pencere kapanınca yeniden seçebilirsiniz.')
     tab(page, 'device')
     expect(page.locator('.deviceBanner .bannerTitle')).to_have_text('Açık pencere algılandı')

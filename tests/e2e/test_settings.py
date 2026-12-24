@@ -3,6 +3,7 @@
 The dialog leaves out empty fields and draws the options itself, so these paths
 are clicked in the real page; the REST API alone would not show their errors.
 """
+
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 import json
@@ -25,8 +26,12 @@ SUBMIT = re.compile(r'^\s*(Gönder|Submit)\s*$')
 ADD_DEVICE = re.compile(r'^\s*(Cihaz ekle|Add device)\s*$')
 CLOSE = re.compile(r'^\s*(Bitir|Finish|Kapat|Close)\s*$')
 
-TEXTS = {language: json.loads((REPOSITORY / 'custom_components/cosa_local/translations' / f'{language}.json').read_text('utf-8'))
-         for language in ('tr', 'en')}
+TEXTS = {
+    language: json.loads(
+        (REPOSITORY / 'custom_components/cosa_local/translations' / f'{language}.json').read_text('utf-8')
+    )
+    for language in ('tr', 'en')
+}
 
 CONNECTED = "() => Boolean(document.querySelector('home-assistant')?.hass?.connected)"
 VISIBLE_TEXT = r"""root => {
@@ -139,17 +144,22 @@ def stored_options(ha):
 
 
 def device_profiles(ha):
-    return [json.loads(path.read_text('utf-8'))
-            for path in (ha.config_dir / '.storage/cosa_local').glob('*/device.json')]
+    return [
+        json.loads(path.read_text('utf-8')) for path in (ha.config_dir / '.storage/cosa_local').glob('*/device.json')
+    ]
 
 
 # ---- statistics and storage (A48) -----------------------------------------
 
+
 def selected(dialog):
     """The options shown as selected, read from what is drawn."""
     options = dialog.root.locator('ha-radio-option')
-    return [options.nth(i).inner_text().strip() for i in range(options.count())
-            if options.nth(i).get_attribute('aria-checked') == 'true']
+    return [
+        options.nth(i).inner_text().strip()
+        for i in range(options.count())
+        if options.nth(i).get_attribute('aria-checked') == 'true'
+    ]
 
 
 def test_recording_interval_and_retention_show_the_selection(ha, dialog):
@@ -157,8 +167,10 @@ def test_recording_interval_and_retention_show_the_selection(ha, dialog):
     before = stored_options(ha)
     dialog.open_option(ha, 'history')
     dialog.screenshot('history_open')
-    assert selected(dialog) == [f"{before.get('history_minutes', 15)} {words[0]}",
-                                f"{before.get('history_days', 367)} {words[1]}"]
+    assert selected(dialog) == [
+        f'{before.get("history_minutes", 15)} {words[0]}',
+        f'{before.get("history_days", 367)} {words[1]}',
+    ]
     dialog.root.get_by_text(f'60 {words[0]}', exact=True).click()
     dialog.root.get_by_text(f'180 {words[1]}', exact=True).click()
     dialog.screenshot('history_clicked')
@@ -170,14 +182,17 @@ def set_history(ha, minutes, days):
     stored = stored_options(ha)
     if (stored.get('history_minutes', 15), stored.get('history_days', 367)) == (minutes, days):
         return
-    answer = ha.options_flow({'next_step_id': 'history'}, {
-        'history_enabled': True, 'history_outdoor': True, 'history_minutes': str(minutes), 'history_days': str(days)})
+    answer = ha.options_flow(
+        {'next_step_id': 'history'},
+        {'history_enabled': True, 'history_outdoor': True, 'history_minutes': str(minutes), 'history_days': str(days)},
+    )
     assert answer['type'] == 'create_entry'
 
 
 def hours_stored(ha, dialog):
-    answer = dialog.browser.call_ws({'type': 'cosa_local/statistics', 'entry_id': ha.entry_id, 'days': 365,
-                                     'tolerance': 0.5})
+    answer = dialog.browser.call_ws(
+        {'type': 'cosa_local/statistics', 'entry_id': ha.entry_id, 'days': 365, 'tolerance': 0.5}
+    )
     return answer['hours_stored']
 
 
@@ -239,6 +254,7 @@ def test_no_question_when_nothing_is_deleted(ha, tmp_path):
 
 # ---- Cosa address in "Local services" (A50) -------------------------------
 
+
 def service_clients(ha):
     return next(profile['services']['clients'] for profile in device_profiles(ha) if profile['host'] == ha.host)
 
@@ -269,14 +285,25 @@ def test_device_address_can_be_cleared(ha, dialog):
 
 # ---- Cosa address in the setup forms (A51) --------------------------------
 
+
 def startup_file():
     """Content of a synthetic startup file; every call is another device."""
     template = fresh_template('Europe/Istanbul', '02:00:00:00:00:02')
     template['nodeSetup']['node'].update(macAddress='02:00:00:00:00:01', serialNo='SYNTHETIC')
     control = '/endpoint/' + template['identity']['endpoint']
-    topics = {'config': control, 'nodeSetup': control, 'subscription': '/subscription/' + template['identity']['receiver']}
-    return json.dumps({'format': BOOTSTRAP_FORMAT, 'messages': {
-        name: {'topic': topic, 'payload': template[name], 'payload_b64': ''} for name, topic in topics.items()}})
+    topics = {
+        'config': control,
+        'nodeSetup': control,
+        'subscription': '/subscription/' + template['identity']['receiver'],
+    }
+    return json.dumps(
+        {
+            'format': BOOTSTRAP_FORMAT,
+            'messages': {
+                name: {'topic': topic, 'payload': template[name], 'payload_b64': ''} for name, topic in topics.items()
+            },
+        }
+    )
 
 
 @contextmanager
@@ -289,7 +316,7 @@ def only_for_this_test(ha):
     finally:
         for entry in ha.api('GET', listing):
             if entry['entry_id'] not in known:
-                ha.api('DELETE', f"{listing}/{entry['entry_id']}")
+                ha.api('DELETE', f'{listing}/{entry["entry_id"]}')
         (ha.config_dir / 'cosa_bootstrap.json').unlink(missing_ok=True)
 
 
@@ -311,8 +338,9 @@ def test_mistyped_device_address_can_be_corrected_and_cleared(ha, dialog, form):
         dialog.submit()
         dialog.screenshot(f'setup_{form}_cleared')
         assert dialog.root.locator('step-flow-form').count() == 0
-        assert [profile['services']['clients'] for profile in device_profiles(ha)
-                if profile['host'] == SECOND_HOST] == [[]]
+        assert [
+            profile['services']['clients'] for profile in device_profiles(ha) if profile['host'] == SECOND_HOST
+        ] == [[]]
 
 
 def test_network_check_keeps_what_was_typed(ha, tmp_path):
@@ -332,6 +360,7 @@ def test_network_check_keeps_what_was_typed(ha, tmp_path):
 
 
 # ---- startup file notice in Repairs (A49) ---------------------------------
+
 
 def bootstrap_notices(dialog):
     issues = dialog.browser.call_ws({'type': 'repairs/list_issues'})['issues']
@@ -361,8 +390,9 @@ def test_only_the_imported_startup_file_is_offered_for_deletion(ha, tmp_path, sc
         reload(ha.entry_id)  # set up without a file: this one is not its own
         assert bootstrap_notices(dialog) == []
 
-        added = ha.config_flow({'next_step_id': 'device'}, {
-            'bootstrap': path.name, 'host': SECOND_HOST})['result']['entry_id']
+        added = ha.config_flow({'next_step_id': 'device'}, {'bootstrap': path.name, 'host': SECOND_HOST})['result'][
+            'entry_id'
+        ]
         assert bootstrap_notices(dialog) == ['bootstrap_file_' + added]
         open_notice()
         dialog.screenshot('startup_file_offered')
@@ -374,8 +404,9 @@ def test_only_the_imported_startup_file_is_offered_for_deletion(ha, tmp_path, sc
         assert bootstrap_notices(dialog) == []
 
         ha.api('DELETE', f'/api/config/config_entries/entry/{added}')
-        added = ha.config_flow({'next_step_id': 'device'}, {
-            'bootstrap': path.name, 'host': SECOND_HOST})['result']['entry_id']
+        added = ha.config_flow({'next_step_id': 'device'}, {'bootstrap': path.name, 'host': SECOND_HOST})['result'][
+            'entry_id'
+        ]
         open_notice()
         submit()
         dialog.screenshot('startup_file_deleted')
@@ -385,6 +416,7 @@ def test_only_the_imported_startup_file_is_offered_for_deletion(ha, tmp_path, sc
 
 
 # ---- from "Add device" to the connected Cosa (F02, F03, H12) --------------
+
 
 @pytest.fixture
 def new_ha():
@@ -414,8 +446,9 @@ def test_one_dialog_leads_to_the_connected_device(new_ha, tmp_path, screen):
     ha = new_ha
     dialog = Dialog(ha, tmp_path, *screen)
     steps, errors = dialog.options['step'], dialog.options['error']
-    assert dialog.page.locator('ha-config-entry-row').first.locator('ha-icon-button[slot=end]').count() == 0, \
+    assert dialog.page.locator('ha-config-entry-row').first.locator('ha-icon-button[slot=end]').count() == 0, (
         'the simulation has nothing to configure (H04)'
+    )
 
     dialog.open_setup('fresh')
     dialog.screenshot('new_1_form')
@@ -428,8 +461,11 @@ def test_one_dialog_leads_to_the_connected_device(new_ha, tmp_path, screen):
     dialog.submit()
     wait_text(dialog, steps['connect']['title'])
     dialog.screenshot('new_3_connect')
-    ha.entry_id = next(entry['entry_id'] for entry in ha.api('GET', '/api/config/config_entries/entry?domain=cosa_local')
-                       if entry['entry_id'] != ha.simulation_entry_id)
+    ha.entry_id = next(
+        entry['entry_id']
+        for entry in ha.api('GET', '/api/config/config_entries/entry?domain=cosa_local')
+        if entry['entry_id'] != ha.simulation_entry_id
+    )
     device = ha.create_device()
 
     dialog.choose_option('native')
@@ -512,6 +548,7 @@ def test_closing_the_page_ends_the_permission_to_connect(new_ha, tmp_path):
 
 # ---- heating water form (H03, H10) ----------------------------------------
 
+
 def test_wrong_numbers_are_named_with_their_range(ha, dialog):
     errors = dialog.options['error']
     dialog.open_option(ha, 'flow')
@@ -535,6 +572,7 @@ def test_wrong_numbers_are_named_with_their_range(ha, dialog):
 
 
 # ---- icon (H14) -----------------------------------------------------------
+
 
 def test_home_assistant_serves_the_icon_itself(ha, tmp_path):
     """The internet collection has no picture for this integration, so every page showed a broken one."""

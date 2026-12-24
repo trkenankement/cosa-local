@@ -5,6 +5,7 @@ own. The file holds the device identity (IDs, MAC, serial number); after
 import only a private copy of the template is kept, so the original should be
 deleted from the config folder, which HA backups include.
 """
+
 from __future__ import annotations
 
 import json
@@ -74,6 +75,7 @@ def imported_template(config_dir: str, storage: str) -> dict | None:
     """What an entry kept of its startup file, or None when it is not readable."""
     from .device_store import DeviceStore
     from .private import entry_directory
+
     try:
         return DeviceStore(entry_directory(config_dir, storage)).load()['template']
     except (OSError, ValueError, KeyError):
@@ -135,5 +137,6 @@ def delete_leftover_bootstrap(config_dir: str, names, template: dict | None) -> 
 
 
 def _same_file(before: os.stat_result, after: os.stat_result) -> bool:
-    return all(getattr(before, field) == getattr(after, field)
-               for field in ('st_dev', 'st_ino', 'st_size', 'st_mtime_ns'))
+    return all(
+        getattr(before, field) == getattr(after, field) for field in ('st_dev', 'st_ino', 'st_size', 'st_mtime_ns')
+    )

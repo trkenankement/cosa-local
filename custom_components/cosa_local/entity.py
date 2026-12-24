@@ -1,4 +1,5 @@
 """Shared HA entity plumbing; only native HA entity controls."""
+
 import logging
 
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
@@ -38,15 +39,18 @@ class CosaEntity(Entity):
         if name is None:
             self._attr_name = None
         else:
-            self._attr_translation_key = "power_source" if key == "powerSource" else key
+            self._attr_translation_key = 'power_source' if key == 'powerSource' else key
         firmware, _thermostat, hardware = self.runtime.device_versions()
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry.entry_id)},
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)},
             # Numbered when there are several; a simulation's is in Home Assistant's language.
             name=entry.title,
             # Shown in every language, so no words to translate.
             manufacturer='Cosa Local' if self.runtime.simulation else 'Cosa',
             model='V5 (demo)' if self.runtime.simulation else 'V5',
-            sw_version=firmware, hw_version=hardware)
+            sw_version=firmware,
+            hw_version=hardware,
+        )
 
     @property
     def snap(self):

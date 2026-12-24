@@ -3,12 +3,15 @@
 Simulation entry only (no sockets). Runs in CI ("ha" job); skips without
 homeassistant.
 """
+
 import os
 from pathlib import Path
 
 import pytest
 
-pytest.importorskip('homeassistant', reason='needs homeassistant and pytest-homeassistant-custom-component (CI "ha" job)')
+pytest.importorskip(
+    'homeassistant', reason='needs homeassistant and pytest-homeassistant-custom-component (CI "ha" job)'
+)
 from homeassistant import config_entries  # noqa: E402
 from homeassistant.data_entry_flow import FlowResultType  # noqa: E402
 from homeassistant.helpers import issue_registry as ir  # noqa: E402
@@ -36,6 +39,7 @@ async def simulation(hass):
 
 async def test_open_permissions_are_offered_as_a_repair(hass, simulation):
     from custom_components.cosa_local.repairs import async_create_fix_flow
+
     entry = simulation
     directory = Path(hass.config.config_dir) / '.storage' / 'cosa_local' / entry.data['storage']
     await hass.config_entries.async_unload(entry.entry_id)
@@ -64,7 +68,7 @@ async def test_store_that_needs_more_than_a_mode_fix_is_not_offered(hass, simula
     directory = Path(hass.config.config_dir) / '.storage' / 'cosa_local' / entry.data['storage']
     await hass.config_entries.async_unload(entry.entry_id)
     link = Path(hass.config.config_dir) / 'copy.json'
-    os.link(directory / 'pending.json', link)   # a hard link is not a permission slip
+    os.link(directory / 'pending.json', link)  # a hard link is not a permission slip
     os.chmod(directory, 0o755)
     assert not await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()

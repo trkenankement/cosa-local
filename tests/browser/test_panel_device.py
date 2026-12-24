@@ -1,4 +1,5 @@
 """The Device tab: settings, the advice for the boiler, and the state in words."""
+
 import pytest
 
 pytest.importorskip('playwright', reason='needs playwright and Chromium (CI "browser" job)')
@@ -12,9 +13,15 @@ def device(open_panel, setup=FULL, language='tr', size=DESKTOP):
     return page
 
 
-@pytest.mark.parametrize(('language', 'state', 'text'), [
-    ('tr', 'waiting', 'Öneri hazırlanıyor.'), ('en', 'waiting', 'The recommendation is being prepared.'),
-    ('tr', 'no_outdoor', 'Öneri için dış sıcaklık gerekiyor.'), ('en', 'no_outdoor', 'The recommendation needs the outdoor temperature.')])
+@pytest.mark.parametrize(
+    ('language', 'state', 'text'),
+    [
+        ('tr', 'waiting', 'Öneri hazırlanıyor.'),
+        ('en', 'waiting', 'The recommendation is being prepared.'),
+        ('tr', 'no_outdoor', 'Öneri için dış sıcaklık gerekiyor.'),
+        ('en', 'no_outdoor', 'The recommendation needs the outdoor temperature.'),
+    ],
+)
 def test_a_missing_recommendation_says_what_is_missing(open_panel, language, state, text):
     page = device(open_panel, FULL + f"flow=null;flowStatus='{state}';", language)
     expect(page.locator('.flowAdvice')).to_contain_text(text)
@@ -37,7 +44,8 @@ def test_following_the_advice_only_notes_it(open_panel):
     page.locator('#dialog-ok').click()
     page.wait_for_function("requests.some(r=>r.type==='service')")
     assert page.evaluate("requests.filter(r=>r.type==='service').map(r=>r.call)") == [
-        ['number', 'set_value', {'entity_id': 'number.boiler', 'value': 48}]]
+        ['number', 'set_value', {'entity_id': 'number.boiler', 'value': 48}]
+    ]
     assert commands(page) == []
 
 
@@ -60,9 +68,14 @@ def test_settings_are_offered_only_while_the_thermostat_answers(open_panel):
 
 # ---- C21, C22 for the whole panel
 
-@pytest.mark.parametrize(('language', 'wanted', 'foreign'), [
-    ('tr', {'general': '22,0', 'statistics': '%27', 'device': '47,6 °C'}, ['22.0', '27%', '47.6']),
-    ('en', {'general': '22.0', 'statistics': '27%', 'device': '47.6 °C'}, ['22,0', '%27', '47,6'])])
+
+@pytest.mark.parametrize(
+    ('language', 'wanted', 'foreign'),
+    [
+        ('tr', {'general': '22,0', 'statistics': '%27', 'device': '47,6 °C'}, ['22.0', '27%', '47.6']),
+        ('en', {'general': '22.0', 'statistics': '27%', 'device': '47.6 °C'}, ['22,0', '%27', '47,6']),
+    ],
+)
 def test_numbers_follow_the_language(open_panel, language, wanted, foreign):
     page = open_panel(setup=FULL, language=language)
     for name, text in wanted.items():
@@ -81,17 +94,17 @@ def test_tab_reaches_every_control_in_reading_order(open_panel, size):
     for name in TABS:
         tab(page, name)
         page.wait_for_function('!ui().busy&&!ui().stats.isReading')
-        wanted = page.evaluate('''() => {const all = [...ui().shadowRoot.querySelectorAll('button, select, input, summary, a[href], [tabindex="0"]')]
+        wanted = page.evaluate("""() => {const all = [...ui().shadowRoot.querySelectorAll('button, select, input, summary, a[href], [tabindex="0"]')]
           .filter(e => !e.disabled && e.tabIndex >= 0 && e.checkVisibility() && !e.closest('dialog'));
-          all[0].focus(); return all.length;}''')
+          all[0].focus(); return all.length;}""")
         reached = []
         page.keyboard.press('Shift+Tab')  # before the first one
         for _ in range(wanted + 5):
             page.keyboard.press('Tab')
-            focused = page.evaluate('''() => {const e = ui().shadowRoot.activeElement; if (!e) return null;
+            focused = page.evaluate("""() => {const e = ui().shadowRoot.activeElement; if (!e) return null;
               const shown = getComputedStyle(e);
               if (shown.outlineStyle === 'none' || !parseFloat(shown.outlineWidth)) throw Error('no visible focus on ' + (e.id || e.className));
-              return [...ui().shadowRoot.querySelectorAll('*')].indexOf(e);}''')
+              return [...ui().shadowRoot.querySelectorAll('*')].indexOf(e);}""")
             if focused is None or focused in reached:
                 break
             reached.append(focused)

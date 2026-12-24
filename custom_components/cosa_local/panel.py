@@ -4,6 +4,7 @@ Only static JavaScript is exposed at the static URL. Program and profiles are
 served only through authenticated admin WebSocket commands, never entity
 attributes, logs, dashboard configuration or unauthenticated endpoints.
 """
+
 import asyncio
 import hashlib
 import json
@@ -74,8 +75,18 @@ async def setup(hass):
     # data, and Home Assistant does not list its content.
     await hass.http.async_register_static_paths([StaticPathConfig(ASSETS_URL, str(FRONTEND), True)])
     hass.data[DOMAIN] = {'entries': {}, 'panel_registered': False, 'panel_lock': asyncio.Lock()}
-    for command in (ws_entries, ws_program, ws_control, ws_draft, ws_resync, ws_statistics, ws_clear_statistics,
-                    ws_templates, ws_save_template, ws_delete_template):
+    for command in (
+        ws_entries,
+        ws_program,
+        ws_control,
+        ws_draft,
+        ws_resync,
+        ws_statistics,
+        ws_clear_statistics,
+        ws_templates,
+        ws_save_template,
+        ws_delete_template,
+    ):
         websocket_api.async_register_command(hass, command)
 
 
@@ -84,9 +95,14 @@ async def add_entry(hass, entry):
     async with data['panel_lock']:
         if not data['panel_registered']:
             await panel_custom.async_register_panel(
-                hass, webcomponent_name='cosa-local-panel', frontend_url_path=PANEL_PATH,
-                sidebar_title='Cosa Local', sidebar_icon='mdi:thermostat',
-                module_url=f'{ASSETS_URL}/panel.js', embed_iframe=False, require_admin=True,
+                hass,
+                webcomponent_name='cosa-local-panel',
+                frontend_url_path=PANEL_PATH,
+                sidebar_title='Cosa Local',
+                sidebar_icon='mdi:thermostat',
+                module_url=f'{ASSETS_URL}/panel.js',
+                embed_iframe=False,
+                require_admin=True,
             )
             data['panel_registered'] = True
         data['entries'][entry.entry_id] = entry.runtime_data
@@ -111,13 +127,21 @@ def ws_entries(hass, connection, msg):
         # The entry's name in HA (renamable there), so two devices can be told apart.
         entry = hass.config_entries.async_get_entry(entry_id)
         return entry.title if entry is not None and isinstance(entry.title, str) else None
-    connection.send_result(msg['id'], [{'entry_id': key, 'simulation': runtime.simulation, 'title': title(key)}
-                                     for key, runtime in entries.items() if not runtime.closed])
+
+    connection.send_result(
+        msg['id'],
+        [
+            {'entry_id': key, 'simulation': runtime.simulation, 'title': title(key)}
+            for key, runtime in entries.items()
+            if not runtime.closed
+        ],
+    )
 
 
 @websocket_api.require_admin
-@websocket_api.websocket_command({vol.Required('type'): 'cosa_local/program/get',
-                                  vol.Required('entry_id'): vol.All(str, vol.Length(min=1, max=128))})
+@websocket_api.websocket_command(
+    {vol.Required('type'): 'cosa_local/program/get', vol.Required('entry_id'): vol.All(str, vol.Length(min=1, max=128))}
+)
 @callback
 def ws_program(hass, connection, msg):
     runtime = _runtime(hass, msg['entry_id'])
@@ -137,9 +161,10 @@ def ws_program(hass, connection, msg):
         registry = er.async_get(hass)
 
         def enabled(domain, key):
-            entity_id = registry.async_get_entity_id(domain, DOMAIN, f"{msg['entry_id']}_{key}")
+            entity_id = registry.async_get_entity_id(domain, DOMAIN, f'{msg["entry_id"]}_{key}')
             entry = registry.async_get(entity_id) if entity_id else None
             return entity_id if entry is not None and not entry.disabled else None
+
         # The panel edits the hand-set value and the mode through these entities.
         view['boiler_entity'] = enabled('number', 'boiler_flow_setpoint')
         view['mode_entity'] = enabled('select', 'boiler_mode')
@@ -147,13 +172,20 @@ def ws_program(hass, connection, msg):
 
 
 @websocket_api.require_admin
-@websocket_api.websocket_command({vol.Required('type'): 'cosa_local/control',
-    vol.Required('entry_id'): vol.All(str, vol.Length(min=1, max=128)),
-    vol.Required('revision'): vol.All(str, vol.Length(min=64, max=64)),
-    vol.Required('operation'): vol.In(ACTIONS),
-    vol.Optional('profile'): vol.In(PROFILES), vol.Optional('value'): vol.Any(int, float),
-    vol.Optional('minutes'): int, vol.Optional('enabled'): bool,
-    vol.Optional('low'): vol.Any(int, float), vol.Optional('high'): vol.Any(int, float)})
+@websocket_api.websocket_command(
+    {
+        vol.Required('type'): 'cosa_local/control',
+        vol.Required('entry_id'): vol.All(str, vol.Length(min=1, max=128)),
+        vol.Required('revision'): vol.All(str, vol.Length(min=64, max=64)),
+        vol.Required('operation'): vol.In(ACTIONS),
+        vol.Optional('profile'): vol.In(PROFILES),
+        vol.Optional('value'): vol.Any(int, float),
+        vol.Optional('minutes'): int,
+        vol.Optional('enabled'): bool,
+        vol.Optional('low'): vol.Any(int, float),
+        vol.Optional('high'): vol.Any(int, float),
+    }
+)
 @websocket_api.async_response
 async def ws_control(hass, connection, msg):
     runtime = _runtime(hass, msg['entry_id'])
@@ -170,10 +202,14 @@ async def ws_control(hass, connection, msg):
 
 
 @websocket_api.require_admin
-@websocket_api.websocket_command({vol.Required('type'): 'cosa_local/program/draft',
-    vol.Required('entry_id'): vol.All(str, vol.Length(min=1, max=128)),
-    vol.Required('revision'): vol.All(str, vol.Length(min=64, max=64)),
-    vol.Required('rows'): vol.All([vol.All(str, vol.Match(r'^[2345]{96}$'))], vol.Length(min=7, max=7))})
+@websocket_api.websocket_command(
+    {
+        vol.Required('type'): 'cosa_local/program/draft',
+        vol.Required('entry_id'): vol.All(str, vol.Length(min=1, max=128)),
+        vol.Required('revision'): vol.All(str, vol.Length(min=64, max=64)),
+        vol.Required('rows'): vol.All([vol.All(str, vol.Match(r'^[2345]{96}$'))], vol.Length(min=7, max=7)),
+    }
+)
 @websocket_api.async_response
 async def ws_draft(hass, connection, msg):
     runtime = _runtime(hass, msg['entry_id'])
@@ -189,8 +225,9 @@ async def ws_draft(hass, connection, msg):
 
 
 @websocket_api.require_admin
-@websocket_api.websocket_command({vol.Required('type'): 'cosa_local/resync',
-    vol.Required('entry_id'): vol.All(str, vol.Length(min=1, max=128))})
+@websocket_api.websocket_command(
+    {vol.Required('type'): 'cosa_local/resync', vol.Required('entry_id'): vol.All(str, vol.Length(min=1, max=128))}
+)
 @websocket_api.async_response
 async def ws_resync(hass, connection, msg):
     runtime = _runtime(hass, msg['entry_id'])
@@ -213,12 +250,16 @@ async def ws_resync(hass, connection, msg):
 
 
 @websocket_api.require_admin
-@websocket_api.websocket_command({vol.Required('type'): 'cosa_local/statistics',
-    vol.Required('entry_id'): vol.All(str, vol.Length(min=1, max=128)),
-    vol.Required('days'): vol.In([1, 7, 30, 365, 'month', 'previous', 'yesterday', 'custom']),
-    vol.Optional('start'): vol.All(str, vol.Length(min=10, max=10)),
-    vol.Optional('end'): vol.All(str, vol.Length(min=10, max=10)),
-    vol.Required('tolerance'): vol.In([0.3, 0.5, 0.7, 1.0])})
+@websocket_api.websocket_command(
+    {
+        vol.Required('type'): 'cosa_local/statistics',
+        vol.Required('entry_id'): vol.All(str, vol.Length(min=1, max=128)),
+        vol.Required('days'): vol.In([1, 7, 30, 365, 'month', 'previous', 'yesterday', 'custom']),
+        vol.Optional('start'): vol.All(str, vol.Length(min=10, max=10)),
+        vol.Optional('end'): vol.All(str, vol.Length(min=10, max=10)),
+        vol.Required('tolerance'): vol.In([0.3, 0.5, 0.7, 1.0]),
+    }
+)
 @websocket_api.async_response
 async def ws_statistics(hass, connection, msg):
     runtime = _runtime(hass, msg['entry_id'])
@@ -237,15 +278,18 @@ async def ws_statistics(hass, connection, msg):
         result['recording'] = runtime.statistics_entry.options.get('history_enabled', True)
         result['hours_stored'] = len(stats.hours)
         result['simulation'] = runtime.simulation
-        result['size_bytes'] = 0 if runtime.simulation else await hass.async_add_executor_job(
-            _file_size, runtime.statistics_store.path)
+        result['size_bytes'] = (
+            0 if runtime.simulation else await hass.async_add_executor_job(_file_size, runtime.statistics_store.path)
+        )
         if runtime.closed or runtime.statistics is not stats or runtime.clearing:
             connection.send_error(msg['id'], 'history_changed', 'History changed during read')
             return
         if msg['days'] in PREVIOUS:
             other = stats.summary(PREVIOUS[msg['days']], msg['tolerance'], hass.config.time_zone)
-            result['comparison'] = {**{k: other[k] for k in ('heat', 'coverage', 'room', 'target')},
-                                    'same_part': stats.same_part(msg['days'], hass.config.time_zone)}
+            result['comparison'] = {
+                **{k: other[k] for k in ('heat', 'coverage', 'room', 'target')},
+                'same_part': stats.same_part(msg['days'], hass.config.time_zone),
+            }
     except (ValueError, TypeError, OverflowError):
         connection.send_error(msg['id'], 'invalid_format', 'Invalid statistics range')
         return
@@ -271,14 +315,23 @@ def _efficiency(runtime, entry, stats, days, zone, summary, dates):
         return {'available': False, 'reason': 'entry'}
     snap = runtime.snapshot()
     return efficiency.for_boiler(
-        stats.hourly(days, zone, **dates), entry.options, runtime.flow_report,
-        runtime.boiler_set, snap.profiles['home'] if snap is not None else None, summary.get('cycle'))
+        stats.hourly(days, zone, **dates),
+        entry.options,
+        runtime.flow_report,
+        runtime.boiler_set,
+        snap.profiles['home'] if snap is not None else None,
+        summary.get('cycle'),
+    )
 
 
 @websocket_api.require_admin
-@websocket_api.websocket_command({vol.Required('type'): 'cosa_local/statistics/clear',
-    vol.Required('entry_id'): vol.All(str, vol.Length(min=1, max=128)),
-    vol.Required('confirm'): vol.All(bool, True)})
+@websocket_api.websocket_command(
+    {
+        vol.Required('type'): 'cosa_local/statistics/clear',
+        vol.Required('entry_id'): vol.All(str, vol.Length(min=1, max=128)),
+        vol.Required('confirm'): vol.All(bool, True),
+    }
+)
 @websocket_api.async_response
 async def ws_clear_statistics(hass, connection, msg):
     runtime = _runtime(hass, msg['entry_id'])
@@ -308,26 +361,45 @@ async def _answer_templates(hass, connection, msg, request):
 # Name, rows and id are checked in templates.py: every wrong value gets the same answer, 'invalid'.
 # ``id`` is taken by the number of the WebSocket message, so a template is named by ``template_id``.
 @websocket_api.require_admin
-@websocket_api.websocket_command({vol.Required('type'): 'cosa_local/templates/list',
-    vol.Required('entry_id'): vol.All(str, vol.Length(min=1, max=128))})
+@websocket_api.websocket_command(
+    {
+        vol.Required('type'): 'cosa_local/templates/list',
+        vol.Required('entry_id'): vol.All(str, vol.Length(min=1, max=128)),
+    }
+)
 @websocket_api.async_response
 async def ws_templates(hass, connection, msg):
     await _answer_templates(hass, connection, msg, lambda templates: templates.list())
 
 
 @websocket_api.require_admin
-@websocket_api.websocket_command({vol.Required('type'): 'cosa_local/templates/save',
-    vol.Required('entry_id'): vol.All(str, vol.Length(min=1, max=128)),
-    vol.Optional('name'): object, vol.Optional('rows'): object, vol.Optional('template_id'): object})
+@websocket_api.websocket_command(
+    {
+        vol.Required('type'): 'cosa_local/templates/save',
+        vol.Required('entry_id'): vol.All(str, vol.Length(min=1, max=128)),
+        vol.Optional('name'): object,
+        vol.Optional('rows'): object,
+        vol.Optional('template_id'): object,
+    }
+)
 @websocket_api.async_response
 async def ws_save_template(hass, connection, msg):
-    await _answer_templates(hass, connection, msg, lambda templates: templates.save(
-        msg.get('name'), msg.get('rows'), msg.get('template_id')))
+    await _answer_templates(
+        hass,
+        connection,
+        msg,
+        lambda templates: templates.save(msg.get('name'), msg.get('rows'), msg.get('template_id')),
+    )
 
 
 @websocket_api.require_admin
-@websocket_api.websocket_command({vol.Required('type'): 'cosa_local/templates/delete',
-    vol.Required('entry_id'): vol.All(str, vol.Length(min=1, max=128)), vol.Optional('template_id'): object})
+@websocket_api.websocket_command(
+    {
+        vol.Required('type'): 'cosa_local/templates/delete',
+        vol.Required('entry_id'): vol.All(str, vol.Length(min=1, max=128)),
+        vol.Optional('template_id'): object,
+    }
+)
 @websocket_api.async_response
 async def ws_delete_template(hass, connection, msg):
     await _answer_templates(hass, connection, msg, lambda templates: templates.delete(msg.get('template_id')))

@@ -1,4 +1,5 @@
 """The harness works, and the panel's most basic paths work through it."""
+
 import pytest
 
 from .device import Thermostat
@@ -12,10 +13,13 @@ def test_device_pairs(ha):
     assert shown['temperature'] == ha.device.thermostat.control_fields()['targetTemperature']
 
 
-@pytest.mark.parametrize(('viewport', 'dark', 'language', 'heading'), [
-    ('desktop', False, 'tr', 'Nasıl ısıtsın?'),
-    ('phone', True, 'en', 'How should it heat?'),
-])
+@pytest.mark.parametrize(
+    ('viewport', 'dark', 'language', 'heading'),
+    [
+        ('desktop', False, 'tr', 'Nasıl ısıtsın?'),
+        ('phone', True, 'en', 'How should it heat?'),
+    ],
+)
 def test_all_tabs_open(ha, viewport, dark, language, heading):
     browser = ha.open_browser(viewport=viewport, dark=dark, language=language)
     assert heading in browser.text()
@@ -75,8 +79,13 @@ def test_outside_changes_reach_the_panel(ha, browser):
     ha.device.set_window_open(True)
     ha.wait_until(lambda: ha.device.thermostat.mode == 'ventilation')
     climate = ha.climate_entity()
-    ha.wait_until(lambda: any(state['state'] == 'on' and 'pencere' in entity
-                              for entity, state in ha.states().items() if entity.startswith('binary_sensor.')))
+    ha.wait_until(
+        lambda: any(
+            state['state'] == 'on' and 'pencere' in entity
+            for entity, state in ha.states().items()
+            if entity.startswith('binary_sensor.')
+        )
+    )
     ha.device.set_window_open(False)
     ha.wait_until(lambda: ha.state(climate)['attributes'].get('temperature') == 23.5)
     assert browser.panel_errors == []
@@ -85,8 +94,11 @@ def test_outside_changes_reach_the_panel(ha, browser):
 @pytest.mark.parametrize('mode', ['station', 'auto'])
 def test_starting_mode(mode):
     with start_instance(thermostat=Thermostat(mode=mode)) as instance:
-        assert any(state['state'] == mode for entity, state in instance.states().items()
-                   if entity.startswith('sensor.cosa_local'))
+        assert any(
+            state['state'] == mode
+            for entity, state in instance.states().items()
+            if entity.startswith('sensor.cosa_local')
+        )
 
 
 def test_simulation_and_history():

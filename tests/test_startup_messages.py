@@ -6,6 +6,7 @@ Only the real thermostat could tell whether another order or content is safe,
 so a difference here must be a deliberate decision. To record, run this file
 with ``COSA_RECORD=<file>`` in a checkout of that commit.
 """
+
 import asyncio
 from datetime import datetime, timezone
 import itertools
@@ -34,8 +35,12 @@ class Device:
         self.reader, self.writer, _ = await self.case.connect(user=endpoint)
         self.packets.append('connected')
         self.task = asyncio.create_task(self.record())
-        topics = {'control': '/endpoint/' + endpoint, 'remote': '/remote/' + endpoint,
-                  'device': '/device/' + receiver, 'subscription': '/subscription/' + receiver}
+        topics = {
+            'control': '/endpoint/' + endpoint,
+            'remote': '/remote/' + endpoint,
+            'device': '/device/' + receiver,
+            'subscription': '/subscription/' + receiver,
+        }
         for names in subscriptions or (tuple(topics),):
             self.writer.write(w.packet(0x82, b'\0\1' + b''.join(w.text_field(topics[name]) + b'\0' for name in names)))
 
@@ -56,7 +61,7 @@ class Device:
     async def until(self, condition):
         async with asyncio.timeout(3):
             while not condition():
-                await asyncio.sleep(.01)
+                await asyncio.sleep(0.01)
 
     async def received(self, action, count=1):
         """The scenario goes on after this message, so the order is reproducible."""
@@ -66,12 +71,20 @@ class Device:
         self.writer.write(w.publish_packet(channel + self.identity.endpoint, json.dumps(message).encode()))
 
     def telemetry(self, **fields):
-        self.publish('/telemetry/', {'action': 'telemetries', 'telemetries': {
-            'endpoint': self.identity.endpoint, **fields}})
+        self.publish(
+            '/telemetry/', {'action': 'telemetries', 'telemetries': {'endpoint': self.identity.endpoint, **fields}}
+        )
 
     def control(self, mode, option):
-        self.telemetry(mode=mode, option=option, operationMode='heating', targetTemperature=auto.PROFILES[option],
-                       rollback={}, rollbackAt='', openWindowState=False)
+        self.telemetry(
+            mode=mode,
+            option=option,
+            operationMode='heating',
+            targetTemperature=auto.PROFILES[option],
+            rollback={},
+            rollbackAt='',
+            openWindowState=False,
+        )
 
     def temperatures(self):
         self.publish('/telemetry/', {'action': 'deviceSetTemp', 'targetTemperatures': auto.PROFILES})
@@ -81,9 +94,16 @@ class Device:
 
     async def report(self, mode, option):
         self.control(mode, option)
-        self.telemetry(openWindowEnable=True, openWindowDuration=30, combiState='off', pairState='connected',
-                       failState='false', combiSettings={'heating': True, 'pidWindowLow': .3, 'pidWindowHigh': .2},
-                       schedule=auto.PROGRAM, schedulePresetType=4)
+        self.telemetry(
+            openWindowEnable=True,
+            openWindowDuration=30,
+            combiState='off',
+            pairState='connected',
+            failState='false',
+            combiSettings={'heating': True, 'pidWindowLow': 0.3, 'pidWindowHigh': 0.2},
+            schedule=auto.PROGRAM,
+            schedulePresetType=4,
+        )
         self.temperatures()
         self.telemetry(node=self.identity.node, temperature=21.4, humidity=50.0)
         await self.until(lambda: self.case.t.controller.snapshot() is not None)
@@ -159,7 +179,7 @@ class StartupMessageTests(unittest.IsolatedAsyncioTestCase):
             case.t.controller.now = lambda: NOON
             device = Device(case)
             await scenario(device)
-            await asyncio.sleep(.6)  # the relay program follows after half a second
+            await asyncio.sleep(0.6)  # the relay program follows after half a second
             await device.disconnect()
             await asyncio.gather(device.task, return_exceptions=True)
             return device.packets
@@ -175,10 +195,21 @@ class StartupMessageTests(unittest.IsolatedAsyncioTestCase):
         case.auto = AutoStartup(template, case.state)
         old = case.t
         await old.close()
-        case.t = type(old)(case.auto.identity, None, old.context, case.pending, auto=case.auto,
-                           pairing_until=asyncio.get_running_loop().time() + 60, on_paired=case.paired.append,
-                           on_state=lambda: None, auto_reconcile=True, packet_timeout=3, connect_timeout=2,
-                           command_timeout=.5, startup_timeout=2)
+        case.t = type(old)(
+            case.auto.identity,
+            None,
+            old.context,
+            case.pending,
+            auto=case.auto,
+            pairing_until=asyncio.get_running_loop().time() + 60,
+            on_paired=case.paired.append,
+            on_state=lambda: None,
+            auto_reconcile=True,
+            packet_timeout=3,
+            connect_timeout=2,
+            command_timeout=0.5,
+            startup_timeout=2,
+        )
         case.port = await case.t.start('127.0.0.1', 0)
 
     async def test_messages_and_their_order(self):
@@ -186,8 +217,11 @@ class StartupMessageTests(unittest.IsolatedAsyncioTestCase):
             import cryptography  # noqa: F401  (ships with HA Core)
         except ImportError as exc:
             self.skipTest('cryptography not installed: ' + str(exc))
-        sent = {f'{scenario.__name__}, {"startup file" if file else "no file"}': await self.packets(scenario, file=file)
-                for scenario in SCENARIOS for file in (True, False)}
+        sent = {
+            f'{scenario.__name__}, {"startup file" if file else "no file"}': await self.packets(scenario, file=file)
+            for scenario in SCENARIOS
+            for file in (True, False)
+        }
         if record := os.environ.get('COSA_RECORD'):
             Path(record).write_text(json.dumps(sent, indent=1) + '\n')
         recorded = json.loads(RECORDED.read_text())

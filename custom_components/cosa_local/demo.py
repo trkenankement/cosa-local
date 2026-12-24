@@ -4,6 +4,7 @@
 adds the flat: the room warms and cools, the burner cycles and the weekly
 program advances. ``past`` gives the statistics a made-up history to show.
 """
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -14,10 +15,10 @@ from .protocol_core import protocol as p
 from .protocol_core.runtime import Controller
 from .statistics import LocalStatistics
 
-HISTORY_DAYS = 62       # this month and the whole last month
-STEP = 60               # s, longest step of the room model
-WORKDAY = '3' * 26 + '2' * 8 + '4' * 34 + '2' * 22 + '3' * 6    # asleep, home, out from 8:30, home from 17:00
-WEEKEND = '3' * 32 + '2' * 60 + '3' * 4                         # home from 8:00 to 23:00
+HISTORY_DAYS = 62  # this month and the whole last month
+STEP = 60  # s, longest step of the room model
+WORKDAY = '3' * 26 + '2' * 8 + '4' * 34 + '2' * 22 + '3' * 6  # asleep, home, out from 8:30, home from 17:00
+WEEKEND = '3' * 32 + '2' * 60 + '3' * 4  # home from 8:00 to 23:00
 PROGRAM = p.WeeklyProgram((WORKDAY,) * 5 + (WEEKEND,) * 2)
 
 
@@ -33,8 +34,9 @@ def scheduled(program: p.WeeklyProgram, local: datetime) -> str:
 
 class House:
     """The heated flat and the thermostat's on/off decision."""
-    HEATING = 2.0       # K/h the radiators add
-    LOSS_HOURS = 30     # time constant of cooling down to the outdoor temperature
+
+    HEATING = 2.0  # K/h the radiators add
+    LOSS_HOURS = 30  # time constant of cooling down to the outdoor temperature
     BELOW, ABOVE = 0.2, 0.1
 
     def __init__(self, room: float = 21.0):
@@ -72,18 +74,19 @@ def past(profiles: dict, now: float, zone) -> tuple[House, LocalStatistics, list
 
 class DemoPeer:
     """Emits fixture telemetry only; exercises the same command controller."""
+
     def __init__(self, store):
-        self.identity = p.DeviceIdentity('a'*24, 'b'*24, 'c'*24)
+        self.identity = p.DeviceIdentity('a' * 24, 'b' * 24, 'c' * 24)
         self.controller = Controller(self.identity, self, store)
         self.profiles = {'home': 22.0, 'sleep': 19.0, 'away': 17.0, 'custom': 23.0}
-        self.program = ','.join(['2'*96]*7)
+        self.program = ','.join(['2' * 96] * 7)
         self.mode, self.option = 'manual', 'home'
         self.enabled, self.duration = True, 15
         self.rollback, self.rollback_at = {}, ''
         self.sid = None
         self._last_fixture = None
         self.room, self.humidity = 23.8, 54.4
-        self.house: House | None = None     # None: nothing moves by itself
+        self.house: House | None = None  # None: nothing moves by itself
         self._local = datetime.now
         self._stepped = 0.0
 
@@ -127,16 +130,37 @@ class DemoPeer:
 
     def _seed(self):
         self._last_fixture = self.controller.clock()
-        self._emit({'endpoint': self.identity.endpoint, 'device': self.identity.receiver,
-            'mode': self.mode, 'option': self.option, 'operationMode': 'heating',
-            'targetTemperature': self.profiles[self.option], 'pairState': 'connected',
-            'failState': 'false', 'combiState': 'on' if self.house is not None and self.house.heating else 'off', 'openWindowState': False,
-            'openWindowEnable': self.enabled, 'openWindowDuration': self.duration,
-            'rollback': self.rollback, 'rollbackAt': self.rollback_at,
-            'schedule': self.program, 'schedulePresetType': 4, 'rssi': -63})
+        self._emit(
+            {
+                'endpoint': self.identity.endpoint,
+                'device': self.identity.receiver,
+                'mode': self.mode,
+                'option': self.option,
+                'operationMode': 'heating',
+                'targetTemperature': self.profiles[self.option],
+                'pairState': 'connected',
+                'failState': 'false',
+                'combiState': 'on' if self.house is not None and self.house.heating else 'off',
+                'openWindowState': False,
+                'openWindowEnable': self.enabled,
+                'openWindowDuration': self.duration,
+                'rollback': self.rollback,
+                'rollbackAt': self.rollback_at,
+                'schedule': self.program,
+                'schedulePresetType': 4,
+                'rssi': -63,
+            }
+        )
         self._emit({'targetTemperatures': self.profiles}, 'deviceSetTemp')
-        self._emit({'endpoint': self.identity.endpoint, 'node': self.identity.node,
-                    'temperature': self.room, 'humidity': self.humidity, 'powerSource': 'battery'})
+        self._emit(
+            {
+                'endpoint': self.identity.endpoint,
+                'node': self.identity.node,
+                'temperature': self.room,
+                'humidity': self.humidity,
+                'powerSource': 'battery',
+            }
+        )
         self._emit({'endpoint': self.identity.endpoint, 'childLock': False})
 
     async def start(self):
@@ -146,7 +170,11 @@ class DemoPeer:
 
     def tick(self):
         if self.sid is not None:
-            if self.mode == 'ventilation' and self.rollback_at and p.parse_timestamp(self.rollback_at) <= self.controller.now():
+            if (
+                self.mode == 'ventilation'
+                and self.rollback_at
+                and p.parse_timestamp(self.rollback_at) <= self.controller.now()
+            ):
                 self.mode, self.option = self.rollback['mode'], self.rollback['option']
                 self.rollback, self.rollback_at = {}, ''
                 self._settle()
@@ -166,8 +194,8 @@ class DemoPeer:
             self.rollback = u.get('rollback') or {}
             self.rollback_at = u.get('rollbackAt') or ''
         for profile in p.PROFILES:
-            if profile+'Temperature' in u:
-                self.profiles[profile] = u[profile+'Temperature']
+            if profile + 'Temperature' in u:
+                self.profiles[profile] = u[profile + 'Temperature']
         self.program = u.get('schedule', self.program)
         self.enabled = u.get('openWindowEnable', self.enabled)
         self.duration = u.get('openWindowDuration', self.duration)

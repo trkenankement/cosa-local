@@ -24,6 +24,7 @@ def test_ventilation_is_shown_as_preset(ha):
 
     def preset():
         return ha.state(climate)['attributes']['preset_mode']
+
     ha.wait_until(lambda: preset() == 'home')
     ha.device.set_mode('ventilation')
     ha.wait_until(lambda: preset() == 'ventilation')

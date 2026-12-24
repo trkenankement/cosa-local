@@ -3,9 +3,12 @@
 Simulation entry only (no sockets). Runs in CI ("ha" job); skips without
 homeassistant.
 """
+
 import pytest
 
-pytest.importorskip('homeassistant', reason='needs homeassistant and pytest-homeassistant-custom-component (CI "ha" job)')
+pytest.importorskip(
+    'homeassistant', reason='needs homeassistant and pytest-homeassistant-custom-component (CI "ha" job)'
+)
 from homeassistant import config_entries  # noqa: E402
 from homeassistant.data_entry_flow import FlowResultType  # noqa: E402
 from homeassistant.exceptions import HomeAssistantError  # noqa: E402
@@ -44,12 +47,13 @@ def entity_id(hass, domain, entry, key):
 
 async def test_simulation_is_named_in_the_language_of_home_assistant(hass):
     from homeassistant.helpers import device_registry as dr
+
     hass.config.language = 'tr'
     result = await hass.config_entries.flow.async_init(DOMAIN, context={'source': config_entries.SOURCE_USER})
     result = await hass.config_entries.flow.async_configure(result['flow_id'], {'next_step_id': 'simulation'})
     await hass.async_block_till_done()
     entry = result['result']
-    device, = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    (device,) = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
     assert device.name == 'Cosa Local (Simülasyon)'
     assert not any('Simulation' in text or 'Synthetic' in text for text in (device.manufacturer, device.model))
     assert entity_id(hass, 'climate', entry, 'climate') == 'climate.cosa_local_simulasyon'
@@ -68,10 +72,13 @@ async def test_ventilation_is_a_visible_preset_only_while_it_runs(hass, simulati
     climate = entity_id(hass, 'climate', simulation, 'climate')
     normal = ['home', 'sleep', 'away', 'custom', 'schedule']
     assert hass.states.get(climate).attributes['preset_modes'] == normal
-    for key, preset, modes in (('ventilation_start', 'ventilation', [*normal, 'ventilation']),
-                               ('ventilation_stop', 'schedule', normal)):
-        await hass.services.async_call('button', 'press', {'entity_id': entity_id(hass, 'button', simulation, key)},
-                                       blocking=True)
+    for key, preset, modes in (
+        ('ventilation_start', 'ventilation', [*normal, 'ventilation']),
+        ('ventilation_stop', 'schedule', normal),
+    ):
+        await hass.services.async_call(
+            'button', 'press', {'entity_id': entity_id(hass, 'button', simulation, key)}, blocking=True
+        )
         await hass.async_block_till_done()
         attributes = hass.states.get(climate).attributes
         assert (attributes['preset_mode'], attributes['preset_modes']) == (preset, modes)
@@ -86,6 +93,7 @@ async def test_whole_panel_can_be_tried_without_a_device(hass, hass_ws_client, s
         answer = await client.receive_json()
         assert answer['success'], answer
         return answer['result']
+
     view = await ask(1, 'program/get')
     assert view['control']['temperature'] and len({code for row in view['rows'] for code in row}) == 3
     assert view['flow']['manual'] and view['boiler_entity'] and view['mode_entity']
@@ -93,8 +101,12 @@ async def test_whole_panel_can_be_tried_without_a_device(hass, hass_ws_client, s
     assert month['simulation'] and month['heat'] > 0 and month['comparison']['heat'] > 0
     assert month['efficiency']['available'] and month['hours_stored'] > 1400
 
-    await hass.services.async_call('number', 'set_value', {'entity_id': view['boiler_entity'], 'value': 65}, blocking=True)
-    await hass.services.async_call('select', 'select_option', {'entity_id': view['mode_entity'], 'option': 'fixed'}, blocking=True)
+    await hass.services.async_call(
+        'number', 'set_value', {'entity_id': view['boiler_entity'], 'value': 65}, blocking=True
+    )
+    await hass.services.async_call(
+        'select', 'select_option', {'entity_id': view['mode_entity'], 'option': 'fixed'}, blocking=True
+    )
     flow = (await ask(3, 'program/get'))['flow']
     assert (flow['boiler_set'], flow['boiler_mode']) == (65, 'fixed')
     assert (await ask(4, 'statistics', days=30, tolerance=0.5))['efficiency']['flow']['saving'] > 0
@@ -109,10 +121,12 @@ async def test_climate_errors_use_translated_messages(hass, simulation, monkeypa
 
     async def refused(*args, **kwargs):
         raise ValueError('synthetic refusal')
+
     monkeypatch.setattr(runtime, 'execute', refused)
     with pytest.raises(HomeAssistantError) as err:
-        await hass.services.async_call('climate', 'set_preset_mode',
-                                       {'entity_id': climate, 'preset_mode': 'sleep'}, blocking=True)
+        await hass.services.async_call(
+            'climate', 'set_preset_mode', {'entity_id': climate, 'preset_mode': 'sleep'}, blocking=True
+        )
     assert err.value.translation_domain == DOMAIN
     assert err.value.translation_key == 'not_confirmed'
     assert 'synthetic' not in str(err.value)
@@ -121,25 +135,33 @@ async def test_climate_errors_use_translated_messages(hass, simulation, monkeypa
     monkeypatch.setattr(runtime.controller, 'pending', True)
     assert not runtime.controller.writable
     with pytest.raises(HomeAssistantError) as err:
-        await hass.services.async_call('climate', 'set_preset_mode',
-                                       {'entity_id': climate, 'preset_mode': 'away'}, blocking=True)
+        await hass.services.async_call(
+            'climate', 'set_preset_mode', {'entity_id': climate, 'preset_mode': 'away'}, blocking=True
+        )
     assert err.value.translation_key == 'review_required'
 
 
 async def test_each_reason_has_its_own_message_and_log_line(hass, simulation, monkeypatch, caplog):
     from custom_components.cosa_local.protocol_core.runtime import StaleState, UncertainWrite, Unavailable
+
     caplog.set_level('DEBUG', logger='custom_components.cosa_local')
     climate = entity_id(hass, 'climate', simulation, 'climate')
-    for error, key in ((StaleState('fixed text'), 'state_changed'), (Unavailable('fixed text'), 'device_unavailable'),
-                       (UncertainWrite('fixed text'), 'write_unconfirmed'), (OSError('/config/private'), 'not_confirmed')):
+    for error, key in (
+        (StaleState('fixed text'), 'state_changed'),
+        (Unavailable('fixed text'), 'device_unavailable'),
+        (UncertainWrite('fixed text'), 'write_unconfirmed'),
+        (OSError('/config/private'), 'not_confirmed'),
+    ):
         caplog.clear()
 
         async def refused(*args, **kwargs):
             raise error
+
         monkeypatch.setattr(simulation.runtime_data, 'execute', refused)
         with pytest.raises(HomeAssistantError) as err:
-            await hass.services.async_call('climate', 'set_preset_mode',
-                                           {'entity_id': climate, 'preset_mode': 'sleep'}, blocking=True)
+            await hass.services.async_call(
+                'climate', 'set_preset_mode', {'entity_id': climate, 'preset_mode': 'sleep'}, blocking=True
+            )
         assert err.value.translation_key == key
         assert type(error).__name__ in caplog.text
         assert ('fixed text' in caplog.text) == (key != 'not_confirmed')
@@ -152,13 +174,16 @@ async def test_requests_that_cannot_be_meant_are_explained(hass, simulation, mon
     from homeassistant.helpers.translation import async_get_translations
     from custom_components.cosa_local.climate import CosaClimate
     from custom_components.cosa_local.select import DurationSelect
+
     climate, duration = CosaClimate(simulation), DurationSelect(simulation)
     english = await async_get_translations(hass, 'en', 'exceptions', [DOMAIN])
     turkish = await async_get_translations(hass, 'tr', 'exceptions', [DOMAIN])
-    for request, key in ((climate.async_set_hvac_mode('off'), 'heating_only'),
-                         (climate.async_set_temperature(hvac_mode='cool'), 'target_needed'),
-                         (climate.async_set_preset_mode('party'), 'unknown_choice'),
-                         (duration.async_select_option('7'), 'unknown_choice')):
+    for request, key in (
+        (climate.async_set_hvac_mode('off'), 'heating_only'),
+        (climate.async_set_temperature(hvac_mode='cool'), 'target_needed'),
+        (climate.async_set_preset_mode('party'), 'unknown_choice'),
+        (duration.async_select_option('7'), 'unknown_choice'),
+    ):
         with pytest.raises(ServiceValidationError) as err:
             await request
         assert err.value.translation_key == key
@@ -180,6 +205,7 @@ async def test_sensor_rejects_values_outside_its_options(hass, simulation):
 
 async def test_panel_websocket_error_codes(hass, hass_ws_client, simulation, monkeypatch):
     import custom_components.cosa_local.panel as panel
+
     client = await hass_ws_client(hass)
     entry_id = simulation.entry_id
 
@@ -199,13 +225,15 @@ async def test_panel_websocket_error_codes(hass, hass_ws_client, simulation, mon
 
     async def type_error(*args, **kwargs):
         raise TypeError('synthetic')
+
     monkeypatch.setattr(panel, 'apply_draft', type_error)
     msg = await call(4, **draft)
     assert not msg['success'] and msg['error']['code'] == 'cosa_unavailable'
     assert 'synthetic' not in msg['error']['message']
 
-    msg = await call(5, type='cosa_local/control', entry_id=entry_id, revision=REVISION,
-                     operation='manual', profile='sleep')
+    msg = await call(
+        5, type='cosa_local/control', entry_id=entry_id, revision=REVISION, operation='manual', profile='sleep'
+    )
     assert not msg['success'] and msg['error']['code'] == 'stale'
 
     msg = await call(6, type='cosa_local/control', entry_id=entry_id, revision=REVISION, operation='bogus')
@@ -218,6 +246,7 @@ async def test_panel_websocket_error_codes(hass, hass_ws_client, simulation, mon
 
     async def lost(session, topic, payload):
         simulation.runtime_data.controller.prepare_wire_send(session, topic, payload)
+
     monkeypatch.setattr(simulation.runtime_data.controller, 'timeout', 0.05)
     monkeypatch.setattr(simulation.runtime_data.backend, 'publish', lost)
     control = {'type': 'cosa_local/control', 'entry_id': entry_id, 'revision': revision}
@@ -262,7 +291,8 @@ async def test_every_panel_command_is_for_administrators(hass, hass_ws_client, h
         'cosa_local/templates/save': {**entry, 'name': 'x', 'rows': ['3' * 96] * 7},
         'cosa_local/templates/delete': {**entry, 'template_id': 'x'},
         'cosa_local/statistics': {**entry, 'days': 7, 'tolerance': 0.5},
-        'cosa_local/statistics/clear': {**entry, 'confirm': True}}
+        'cosa_local/statistics/clear': {**entry, 'confirm': True},
+    }
     registered = {name for name in hass.data['websocket_api'] if name.startswith('cosa_local/')}
     assert registered == commands.keys()  # a new command must be added here
     hass_admin_user.groups = []
@@ -283,6 +313,7 @@ async def test_panel_entries_carry_the_entry_title(hass, hass_ws_client, simulat
 
 async def test_history_ranges_and_explicit_clear(hass, hass_ws_client, simulation):
     from custom_components.cosa_local import statistics_ha
+
     client = await hass_ws_client(hass)
     key = simulation.entry_id
     runtime = FakeRuntime(simulation=False, closed=False, snapshot=lambda: None)
@@ -292,6 +323,7 @@ async def test_history_ranges_and_explicit_clear(hass, hass_ws_client, simulatio
     original = entries[key]
     entries[key] = runtime
     try:
+
         async def request(idx, kind='statistics', **data):
             await client.send_json({'id': idx, 'entry_id': key, 'type': f'cosa_local/{kind}', **data})
             return await client.receive_json()
@@ -313,6 +345,7 @@ async def test_cleared_history_is_not_returned_by_inflight_read(hass, hass_ws_cl
     import asyncio
     import threading
     from custom_components.cosa_local import panel, statistics_ha
+
     client = await hass_ws_client(hass)
     key = simulation.entry_id
     runtime = FakeRuntime(simulation=False, closed=False, snapshot=lambda: None)
@@ -329,8 +362,7 @@ async def test_cleared_history_is_not_returned_by_inflight_read(hass, hass_ws_cl
     monkeypatch.setattr(panel, '_file_size', pending_size)
     entries[key] = runtime
     try:
-        await client.send_json({'id': 1, 'entry_id': key, 'type': 'cosa_local/statistics',
-                                'days': 7, 'tolerance': 0.5})
+        await client.send_json({'id': 1, 'entry_id': key, 'type': 'cosa_local/statistics', 'days': 7, 'tolerance': 0.5})
         await asyncio.wait_for(started.wait(), 3)
         await statistics_ha.clear(runtime)
         release.set()
@@ -351,31 +383,39 @@ async def test_unknown_entry_is_answered_by_every_command(hass, hass_ws_client, 
         'templates/list': {},
         'templates/save': {'name': 'x', 'rows': ['3' * 96] * 7},
         'templates/delete': {'template_id': 'x'},
-        'statistics/clear': {'confirm': True}}
+        'statistics/clear': {'confirm': True},
+    }
     for number, (command, fields) in enumerate(commands.items(), 1):
         await client.send_json({'id': number, 'type': f'cosa_local/{command}', 'entry_id': 'missing', **fields})
         msg = await client.receive_json()
         assert not msg['success'] and msg['error']['code'] == 'not_found', command
-    await client.send_json({'id': 9, 'type': 'cosa_local/statistics', 'entry_id': 'missing', 'days': 7, 'tolerance': 0.5})
+    await client.send_json(
+        {'id': 9, 'type': 'cosa_local/statistics', 'entry_id': 'missing', 'days': 7, 'tolerance': 0.5}
+    )
     assert (await client.receive_json())['result'] == {'available': False, 'simulation': False}
 
 
 async def test_failures_behind_a_command_have_their_own_codes(hass, hass_ws_client, simulation, monkeypatch, caplog):
     from custom_components.cosa_local import efficiency, statistics_ha
     from custom_components.cosa_local.protocol_core.runtime import Unavailable
+
     client = await hass_ws_client(hass)
 
     def failing(error):
         async def fail(*args, **kwargs):
             raise error
+
         return fail
 
     async def call(number, command, **fields):
-        await client.send_json({'id': number, 'type': f'cosa_local/{command}', 'entry_id': simulation.entry_id, **fields})
+        await client.send_json(
+            {'id': number, 'type': f'cosa_local/{command}', 'entry_id': simulation.entry_id, **fields}
+        )
         return await client.receive_json()
 
     def broken(*args, **kwargs):
         raise ZeroDivisionError
+
     monkeypatch.setattr(efficiency, 'for_boiler', broken)
     shown = await call(1, 'statistics', days=7, tolerance=0.5)
     assert shown['success'] and shown['result']['heat'] is not None  # the rest is still shown
@@ -407,11 +447,13 @@ async def test_settings_entities_reach_the_device(hass, simulation):
 async def test_choosing_ventilation_again_while_it_runs_does_nothing(hass, simulation):
     climate = entity_id(hass, 'climate', simulation, 'climate')
     await hass.services.async_call(
-        'button', 'press', {'entity_id': entity_id(hass, 'button', simulation, 'ventilation_start')}, blocking=True)
+        'button', 'press', {'entity_id': entity_id(hass, 'button', simulation, 'ventilation_start')}, blocking=True
+    )
     await hass.async_block_till_done()
     before = hass.states.get(climate)
     await hass.services.async_call(
-        'climate', 'set_preset_mode', {'entity_id': climate, 'preset_mode': 'ventilation'}, blocking=True)
+        'climate', 'set_preset_mode', {'entity_id': climate, 'preset_mode': 'ventilation'}, blocking=True
+    )
     await hass.async_block_till_done()
     assert hass.states.get(climate).attributes == before.attributes
 
@@ -442,8 +484,10 @@ async def test_boiler_advice_of_the_simulation_needs_no_weather_entity(hass, has
 
 
 async def test_the_panel_is_told_why_there_is_no_boiler_advice(
-        hass, hass_ws_client, simulation, like_a_device, monkeypatch):
+    hass, hass_ws_client, simulation, like_a_device, monkeypatch
+):
     from homeassistant.core import CoreState
+
     client = await hass_ws_client(hass)
     like_a_device.flow_report = None
     assert await flow_status(client, 1, simulation) == 'no_outdoor'
@@ -471,13 +515,16 @@ async def test_resync_of_a_hand_approved_entry_says_so(hass, hass_ws_client, sim
 
 async def test_history_of_the_simulation_can_be_cleared(hass, hass_ws_client, simulation):
     from custom_components.cosa_local import statistics_ha
+
     client = await hass_ws_client(hass)
     runtime = simulation.runtime_data
 
     async def clear(number):
-        await client.send_json({'id': number, 'type': 'cosa_local/statistics/clear',
-                                'entry_id': simulation.entry_id, 'confirm': True})
+        await client.send_json(
+            {'id': number, 'type': 'cosa_local/statistics/clear', 'entry_id': simulation.entry_id, 'confirm': True}
+        )
         return await client.receive_json()
+
     assert runtime.statistics.hours
     for number in (1, 2):
         assert (await clear(number))['success'] and not runtime.statistics.hours
@@ -494,6 +541,7 @@ async def test_a_clock_change_does_not_stop_the_simulation(hass, simulation, mon
     from time import monotonic, time
     from homeassistant.helpers import issue_registry as ir
     from custom_components.cosa_local import statistics_ha
+
     runtime = simulation.runtime_data
     statistics_ha.tick(runtime)
     for days in (3, -3):  # the computer slept, or its clock was corrected

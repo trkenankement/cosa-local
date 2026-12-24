@@ -3,6 +3,7 @@
 The entry runs as Home Assistant creates it; the thermostat is the synthetic
 one of the end-to-end tests, in every kind that is possible on the real device.
 """
+
 import asyncio
 from contextlib import suppress
 import itertools
@@ -77,6 +78,7 @@ class Home:
     async def start(self, mode=None):
         """First pairing; afterwards the thermostat holds "home" unless told otherwise."""
         from custom_components.cosa_local.device_store import DeviceStore
+
         token = create_entry_directory(str(self.config))
         self.path = entry_directory(str(self.config), token)
         DeviceStore(self.path).create(self.template, '127.0.0.1', port=self.port)
@@ -87,7 +89,7 @@ class Home:
         self.device = SyntheticDevice('127.0.0.1', '127.0.0.1', Identity(**self.template['identity']), port=self.port)
         self.device.serial = NODE_REQ['serialNo']
         self.device.simulate_heating, self.device.obeys_config = False, True
-        self.device.reply_delay, self.device.retry_seconds = .01, .05
+        self.device.reply_delay, self.device.retry_seconds = 0.01, 0.05
         for option, value in self.kind.items():
             setattr(self.device, option, value)
         self.device.start()
@@ -98,7 +100,7 @@ class Home:
 
     async def load(self):
         self.runtime = await create_runtime(str(self.config), self.data, asyncio.to_thread)
-        self.controller.timeout = .3
+        self.controller.timeout = 0.3
 
     @property
     def controller(self):
@@ -137,7 +139,7 @@ class Home:
         while not condition():
             if time.monotonic() > end:
                 raise AssertionError(f'{what}; device log: {self.device.log[-3:] if self.device else None}')
-            await asyncio.sleep(.02)
+            await asyncio.sleep(0.02)
 
     async def ready(self):
         await self.wait(lambda: self.runtime.snapshot() is not None, 'the entry stays unavailable')
@@ -165,18 +167,32 @@ class Home:
         if snap is None:
             return None
         band = {**self.runtime.auto.combi_settings(), **(self.controller.live.combi or {})}
-        return {'mode': snap.mode, 'option': snap.option, 'target': snap.target, 'profiles': dict(snap.profiles),
-                'program': list(snap.program.rows), 'detection': snap.open_window_enabled,
-                'duration': snap.open_window_duration, 'rollback': dict(snap.rollback or {}),
-                'band': (band['pidWindowLow'], band['pidWindowHigh'])}
+        return {
+            'mode': snap.mode,
+            'option': snap.option,
+            'target': snap.target,
+            'profiles': dict(snap.profiles),
+            'program': list(snap.program.rows),
+            'detection': snap.open_window_enabled,
+            'duration': snap.open_window_duration,
+            'rollback': dict(snap.rollback or {}),
+            'band': (band['pidWindowLow'], band['pidWindowHigh']),
+        }
 
     def running(self):
         device = self.device.thermostat
         control = device.control_fields()
-        return {'mode': control['mode'], 'option': control['option'], 'target': control['targetTemperature'],
-                'profiles': dict(device.profiles), 'program': list(device.program), 'detection': device.window_enabled,
-                'duration': device.window_duration, 'rollback': dict(device.rollback),
-                'band': (device.pid_low, device.pid_high)}
+        return {
+            'mode': control['mode'],
+            'option': control['option'],
+            'target': control['targetTemperature'],
+            'profiles': dict(device.profiles),
+            'program': list(device.program),
+            'detection': device.window_enabled,
+            'duration': device.window_duration,
+            'rollback': dict(device.rollback),
+            'band': (device.pid_low, device.pid_high),
+        }
 
     def configs(self):
         return [message['endpoint'] for message in list(self.device.received) if message['action'] == 'config']
@@ -188,7 +204,7 @@ class StartupCase(unittest.IsolatedAsyncioTestCase):
             import cryptography  # noqa: F401  (ships with HA Core)
         except ImportError as exc:
             self.skipTest('cryptography not installed: ' + str(exc))
-        for name, value in (('REPORT_FIRST_SECONDS', .3), ('COMPLETE_AFTER_SECONDS', .6)):
+        for name, value in (('REPORT_FIRST_SECONDS', 0.3), ('COMPLETE_AFTER_SECONDS', 0.6)):
             patch = mock.patch.object(LocalMQTT, name, value, create=True)
             patch.start()
             self.addCleanup(patch.stop)
@@ -204,17 +220,20 @@ class StartupCase(unittest.IsolatedAsyncioTestCase):
 
     async def for_every_write(self, scenario, **options):
         """All kinds of command at the same time, each in its own entry."""
+
         async def one(write):
             home = await self.home(WRITES[write][2], **options)
             await scenario(home, write)
+
         writes = list(WRITES)
         # The complete settings are the last resort, which only this device needs.
         # On a busy machine the others may take longer than the short time limit.
         limit = LocalMQTT.COMPLETE_AFTER_SECONDS if options.get('temperatures_on_request') else 5
         with mock.patch.object(LocalMQTT, 'COMPLETE_AFTER_SECONDS', limit):
             results = await asyncio.gather(*(one(write) for write in writes), return_exceptions=True)
-        failures = {write: f'{type(result).__name__}: {result}' for write, result in zip(writes, results)
-                    if result is not None}
+        failures = {
+            write: f'{type(result).__name__}: {result}' for write, result in zip(writes, results) if result is not None
+        }
         self.assertEqual(failures, {})
 
 
@@ -233,6 +252,7 @@ class UnconfirmedWriteTests(StartupCase):
             await home.crash_and_restart()
             await home.in_sync()
             self.check(home, write, before)
+
         for name, kind in KINDS_OF_DEVICE.items():
             for file in (True, False):
                 with self.subTest(device=name, bootstrap_file=file):
@@ -247,6 +267,7 @@ class UnconfirmedWriteTests(StartupCase):
             await home.in_sync()
             self.check(home, write, before)
             self.assertEqual(len(home.device.commands), commands)  # nothing is sent again
+
         for name, kind in KINDS_OF_DEVICE.items():
             with self.subTest(device=name):
                 await self.for_every_write(scenario, **kind)
@@ -258,6 +279,7 @@ class UnconfirmedWriteTests(StartupCase):
             await home.crash_and_restart()
             await home.in_sync()
             self.assertEqual(home.running(), before)
+
         for name in ('reports first', 'waits for config, temperatures on request'):
             with self.subTest(device=name):
                 await self.for_every_write(scenario, **KINDS_OF_DEVICE[name])
@@ -273,9 +295,11 @@ class MarkerTests(StartupCase):
 
                 def as_1_1_0(path):
                     state = json.loads((path / 'state.json').read_bytes())
-                    (path / 'state.json').write_text(json.dumps(
-                        {key: state[key] for key in ('version', 'endpoint', 'node') if key in state}))
+                    (path / 'state.json').write_text(
+                        json.dumps({key: state[key] for key in ('version', 'endpoint', 'node') if key in state})
+                    )
                     (path / 'pending.json').write_bytes(MARKED)
+
                 with mock.patch.object(LocalMQTT, 'REPORT_FIRST_SECONDS', 60):
                     await home.crash_and_restart(as_1_1_0)
                     await home.in_sync()
@@ -287,6 +311,7 @@ class MarkerTests(StartupCase):
 
         def look(updates):
             seen.append((home.stored().get('unconfirmed'), home.on_disk('pending.json')))
+
         home.device.on_command = look
         await home.runtime.execute('window_duration', minutes=30)
         self.assertEqual(seen, [(['openWindowDuration'], MARKED)])
@@ -314,10 +339,12 @@ class MarkerTests(StartupCase):
             if not pending:
                 at_clearing.append(home.stored())
             await save(pending)
+
         with mock.patch.object(store, 'save_pending', watch):
             await home.runtime.execute('manual', profile='away')
-        self.assertEqual([(state['endpoint']['option'], 'unconfirmed' in state) for state in at_clearing],
-                         [('away', False)])
+        self.assertEqual(
+            [(state['endpoint']['option'], 'unconfirmed' in state) for state in at_clearing], [('away', False)]
+        )
         await home.crash_and_restart()
         await home.in_sync()
         self.assertEqual(home.configs()[0]['option'], 'away')
@@ -332,19 +359,20 @@ class MarkerTests(StartupCase):
         def slow_first(state):
             calls.append(state)
             if len(calls) == 1:
-                time.sleep(.5)
+                time.sleep(0.5)
             return save(state)
+
         with mock.patch.object(store, 'save_state', slow_first):
             endpoint['openWindowDuration'] = 15
             write = asyncio.create_task(runtime._write_state())
-            await asyncio.sleep(.1)
+            await asyncio.sleep(0.1)
             for _ in range(2):
                 write.cancel()
-                await asyncio.sleep(.05)
+                await asyncio.sleep(0.05)
             self.assertTrue(write.cancelled())
             endpoint['openWindowDuration'] = 60
             await runtime._write_state()
-        await asyncio.sleep(.6)
+        await asyncio.sleep(0.6)
         self.assertEqual(home.stored()['endpoint']['openWindowDuration'], 60)
 
     async def test_only_written_settings_are_left_out(self):
@@ -358,8 +386,10 @@ class MarkerTests(StartupCase):
 
     async def test_program_leaves_the_active_profile_out_only_in_weekly_mode(self):
         """F6"""
-        for write, left_out in (('program in manual mode', set()),
-                                ('program in weekly mode', {'option', 'targetTemperature'})):
+        for write, left_out in (
+            ('program in manual mode', set()),
+            ('program in weekly mode', {'option', 'targetTemperature'}),
+        ):
             with self.subTest(write):
                 home = await self.home(WRITES[write][2])
                 complete = set(home.configs()[0])
@@ -393,8 +423,10 @@ class CompleteSettingsTests(StartupCase):
         thermostat = home.device.thermostat
         await home.lose_answer('band')
         report = type(thermostat).combi_fields
-        with (mock.patch.object(type(thermostat), 'combi_fields', lambda _: {}),
-              mock.patch.object(LocalMQTT, 'COMPLETE_AFTER_SECONDS', 1.5)):
+        with (
+            mock.patch.object(type(thermostat), 'combi_fields', lambda _: {}),
+            mock.patch.object(LocalMQTT, 'COMPLETE_AFTER_SECONDS', 1.5),
+        ):
             self.assertTrue(await home.runtime.resync())
             await home.ready()
             self.assertFalse(home.controller.writable)
@@ -404,7 +436,7 @@ class CompleteSettingsTests(StartupCase):
             configs = home.configs()
             await home.in_sync()
         self.assertEqual([p.BAND_FIELDS[0] in config['combiSettings'] for config in configs[-2:]], [False, True])
-        self.assertEqual(report(thermostat)['combiSettings']['pidWindowLow'], .2)
+        self.assertEqual(report(thermostat)['combiSettings']['pidWindowLow'], 0.2)
 
     async def test_device_that_hangs_up_on_shortened_settings(self):
         """No session lasts long enough for the time limit, so the sessions count."""
@@ -417,6 +449,7 @@ class CompleteSettingsTests(StartupCase):
                 home.device._writer.transport.abort()
                 return
             await take(settings)
+
         with mock.patch.object(home.device, '_take_config', hang_up):
             await home.crash_and_restart()
             await home.in_sync()
@@ -436,11 +469,13 @@ class CompleteSettingsTests(StartupCase):
                         connection, messages = device._writer, len(device.received)
 
                         async def watch():
-                            await asyncio.sleep(.15)  # shorter than REPORT_FIRST_SECONDS
+                            await asyncio.sleep(0.15)  # shorter than REPORT_FIRST_SECONDS
                             if len(device.received) == messages:
                                 hang_ups.append(time.monotonic())
                                 connection.transport.abort()
+
                         device._spawn(watch())
+
                     with mock.patch.object(home.device, '_login', impatient):
                         await home.crash_and_restart()
                         await home.in_sync()
@@ -462,6 +497,7 @@ class CompleteSettingsTests(StartupCase):
                 home.device._writer.transport.abort()
                 return
             await take(settings)
+
         with mock.patch.object(home.device, '_take_config', drop_first):
             await home.crash_and_restart()
             await home.wait(lambda: configs, 'the shortened settings')
@@ -488,7 +524,7 @@ class WaitingTargetTests(StartupCase):
         home = await self.home('schedule')
         await asyncio.to_thread(home.device.set_program, before)
         await home.in_sync()
-        home.device.reply_delay = .1
+        home.device.reply_delay = 0.1
         c = home.controller
         save = asyncio.create_task(c.apply_program_draft(c.program_revision(), after))
         await home.wait(lambda: c._lock.locked(), 'the save does not run')

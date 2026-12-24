@@ -9,6 +9,7 @@ program. Here the ``config`` is rebuilt for each connection from the imported
 template overlaid with the device's own last reported state, so a reconnect
 re-states the device's current settings instead of an old snapshot.
 """
+
 from __future__ import annotations
 
 import time as _time
@@ -65,7 +66,11 @@ def import_bootstrap(raw: bytes) -> dict[str, Any]:
         data = json.loads(raw.decode('utf-8'))
     except (UnicodeDecodeError, json.JSONDecodeError):
         raise TemplateError('bootstrap file is not JSON') from None
-    if not isinstance(data, dict) or data.get('format') != BOOTSTRAP_FORMAT or not isinstance(data.get('messages'), dict):
+    if (
+        not isinstance(data, dict)
+        or data.get('format') != BOOTSTRAP_FORMAT
+        or not isinstance(data.get('messages'), dict)
+    ):
         raise TemplateError('unsupported bootstrap format')
     messages = data['messages']
     config_topic, config = _payload(messages, 'config')
@@ -76,13 +81,21 @@ def import_bootstrap(raw: bytes) -> dict[str, Any]:
     device, endpoint = config.get('device'), config.get('endpoint')
     if not isinstance(node, dict) or not isinstance(device, dict) or not isinstance(endpoint, dict):
         raise TemplateError('startup identity missing')
-    identity: dict[str, Any] = {'endpoint': node.get('endpoint'), 'receiver': node.get('device'), 'node': node.get('id')}
+    identity: dict[str, Any] = {
+        'endpoint': node.get('endpoint'),
+        'receiver': node.get('device'),
+        'node': node.get('id'),
+    }
     if not all(isinstance(v, str) and _ID.fullmatch(v) for v in identity.values()):
         raise TemplateError('invalid device identity')
     ident = p.DeviceIdentity(**identity)
-    if (device.get('id') != ident.receiver or config_topic != ident.control_topic or node_topic != ident.control_topic
-            or (relay and relay[0] != ident.control_topic)
-            or (subscription and subscription[0] != '/subscription/' + ident.receiver)):
+    if (
+        device.get('id') != ident.receiver
+        or config_topic != ident.control_topic
+        or node_topic != ident.control_topic
+        or (relay and relay[0] != ident.control_topic)
+        or (subscription and subscription[0] != '/subscription/' + ident.receiver)
+    ):
         raise TemplateError('startup routes do not match identity')
     if endpoint.get('operationMode') != 'heating':
         raise TemplateError('only heating devices are supported')
@@ -100,8 +113,11 @@ def import_bootstrap(raw: bytes) -> dict[str, Any]:
         'nodeSetup': node_setup,
         'configRelaySchedule': relay[1] if relay else None,
         'subscription': subscription[1] if subscription else None,
-        'versions': {'receiver': str(device.get('version', '')), 'hardware': str(device.get('hardwareVersion', '')),
-                     'node': str(node.get('version', ''))},
+        'versions': {
+            'receiver': str(device.get('version', '')),
+            'hardware': str(device.get('hardwareVersion', '')),
+            'node': str(node.get('version', '')),
+        },
     }
     # Template file itself must stay small (stored in HA private storage).
     if len(_encode(template)) > MAX_TEMPLATE:
@@ -112,7 +128,6 @@ def import_bootstrap(raw: bytes) -> dict[str, Any]:
         if len(w.publish_packet(topic, _encode(obj))) > w.MAX_PACKET - STATE_ROOM:
             raise TemplateError('bootstrap message too large for the device')
     return template
-
 
 
 def fresh_template(time_zone: str, mac: str | None = None, *, token=secrets.token_hex) -> dict[str, Any]:
@@ -131,20 +146,52 @@ def fresh_template(time_zone: str, mac: str | None = None, *, token=secrets.toke
     topic = '/endpoint/' + endpoint_id
     message = lambda payload: {'topic': topic, 'payload': payload, 'payload_b64': ''}
     mac = mac if isinstance(mac, str) and _MAC.fullmatch(mac) else '00:00:00:00:00:00'
-    config = {'action': 'config',
-              'device': {'id': receiver, 'macAddress': mac, 'version': '3.4.0', 'hardwareVersion': 'KKU1_230V'},
-              'endpoint': {'homeTemperature': 21.0, 'sleepTemperature': 18.0, 'awayTemperature': 16.0,
-                           'customTemperature': 23.0, 'targetTemperature': 21.0, 'rollback': {}, 'rollbackAt': None,
-                           'option': 'home', 'mode': 'schedule', 'operationMode': 'heating', 'schedulePresetType': 4,
-                           'openWindowDuration': 15, 'openWindowEnable': True, 'openWindowState': False,
-                           'timeZone': time_zone,
-                           'combiSettings': {'heating': True, 'cooling': False, 'pidWindowHigh': 0.2, 'pidWindowLow': 0.2}}}
-    node = {'endpoint': endpoint_id, 'id': node_id, 'device': receiver, 'macAddress': '00:00:00:00:00:00',
-            'serialNo': 'pending', 'name': 'thermostat', 'version': '3.4.0', 'details': None}
-    raw = json.dumps({'format': BOOTSTRAP_FORMAT, 'messages': {
-        'config': message(config), 'nodeSetup': message({'action': 'nodeSetup', 'node': node}),
-        'subscription': {'topic': '/subscription/' + receiver, 'payload_b64': '',
-                         'payload': {'action': 'subscription', 'updates': {'combi': {'subscriptionLength': -1}}}}}}).encode()
+    config = {
+        'action': 'config',
+        'device': {'id': receiver, 'macAddress': mac, 'version': '3.4.0', 'hardwareVersion': 'KKU1_230V'},
+        'endpoint': {
+            'homeTemperature': 21.0,
+            'sleepTemperature': 18.0,
+            'awayTemperature': 16.0,
+            'customTemperature': 23.0,
+            'targetTemperature': 21.0,
+            'rollback': {},
+            'rollbackAt': None,
+            'option': 'home',
+            'mode': 'schedule',
+            'operationMode': 'heating',
+            'schedulePresetType': 4,
+            'openWindowDuration': 15,
+            'openWindowEnable': True,
+            'openWindowState': False,
+            'timeZone': time_zone,
+            'combiSettings': {'heating': True, 'cooling': False, 'pidWindowHigh': 0.2, 'pidWindowLow': 0.2},
+        },
+    }
+    node = {
+        'endpoint': endpoint_id,
+        'id': node_id,
+        'device': receiver,
+        'macAddress': '00:00:00:00:00:00',
+        'serialNo': 'pending',
+        'name': 'thermostat',
+        'version': '3.4.0',
+        'details': None,
+    }
+    raw = json.dumps(
+        {
+            'format': BOOTSTRAP_FORMAT,
+            'messages': {
+                'config': message(config),
+                'nodeSetup': message({'action': 'nodeSetup', 'node': node}),
+                'subscription': {
+                    'topic': '/subscription/' + receiver,
+                    'payload_b64': '',
+                    'payload': {'action': 'subscription', 'updates': {'combi': {'subscriptionLength': -1}}},
+                },
+            },
+        }
+    ).encode()
     template = import_bootstrap(raw)
     template['learn_node'] = True
     template['versions'] = {'receiver': '', 'hardware': '', 'node': ''}
@@ -152,8 +199,18 @@ def fresh_template(time_zone: str, mac: str | None = None, *, token=secrets.toke
 
 
 # Fields copied from the device's own telemetry into the next ``config``.
-_CONTROL = ('mode', 'option', 'operationMode', 'targetTemperature', 'rollback', 'rollbackAt',
-            'openWindowEnable', 'openWindowDuration', 'openWindowState', 'schedulePresetType')
+_CONTROL = (
+    'mode',
+    'option',
+    'operationMode',
+    'targetTemperature',
+    'rollback',
+    'rollbackAt',
+    'openWindowEnable',
+    'openWindowDuration',
+    'openWindowState',
+    'schedulePresetType',
+)
 _PROFILE_KEYS = {k: k + 'Temperature' for k in p.PROFILES}
 _SMALL_JSON = 512  # bytes; any single stored value larger than this is not replayed
 
@@ -178,7 +235,8 @@ def _valid(key: str, value: Any) -> bool:
         return p.number(value, 0, 5)
     if key == 'combiSettings':
         return isinstance(value, Mapping) and all(
-            _valid(k, v) for k, v in value.items() if k in ('heating', 'cooling', 'pidWindowLow', 'pidWindowHigh'))
+            _valid(k, v) for k, v in value.items() if k in ('heating', 'cooling', 'pidWindowLow', 'pidWindowHigh')
+        )
     try:
         return len(_encode(value)) <= _SMALL_JSON  # rollback, combiSettings members
     except (TypeError, ValueError):
@@ -186,8 +244,13 @@ def _valid(key: str, value: Any) -> bool:
 
 
 def _valid_node(node: Any) -> bool:
-    return (isinstance(node, Mapping) and isinstance(node.get('macAddress'), str) and bool(_MAC.fullmatch(node['macAddress']))
-            and isinstance(node.get('serialNo'), str) and 0 < len(node['serialNo']) <= 64)
+    return (
+        isinstance(node, Mapping)
+        and isinstance(node.get('macAddress'), str)
+        and bool(_MAC.fullmatch(node['macAddress']))
+        and isinstance(node.get('serialNo'), str)
+        and 0 < len(node['serialNo']) <= 64
+    )
 
 
 class DeviceState:
@@ -198,8 +261,7 @@ class DeviceState:
         self.endpoint: dict[str, Any] = {}
         if isinstance(stored, Mapping) and isinstance(stored.get('endpoint'), Mapping):
             for key, value in stored['endpoint'].items():
-                if ((key in _CONTROL or key in _PROFILE_KEYS.values() or key == 'combiSettings')
-                        and _valid(key, value)):
+                if (key in _CONTROL or key in _PROFILE_KEYS.values() or key == 'combiSettings') and _valid(key, value):
                     self.endpoint[key] = deepcopy(value)
         self.extra: dict[str, Any] = {}
         # Thermostat hardware identity learned from its first nodeSetup request (fresh-device setup).
@@ -212,8 +274,11 @@ class DeviceState:
         # Settings that a sent but unconfirmed command may have changed. Older
         # versions ignore this key; the marker itself is in pending.json.
         names = stored.get('unconfirmed') if isinstance(stored, Mapping) else None
-        self.unconfirmed = frozenset(name for name in names if isinstance(name, str)
-                                     ) & p.SETTING_FIELDS if isinstance(names, list) else frozenset()
+        self.unconfirmed = (
+            frozenset(name for name in names if isinstance(name, str)) & p.SETTING_FIELDS
+            if isinstance(names, list)
+            else frozenset()
+        )
 
     def to_json(self) -> dict[str, Any]:
         out: dict[str, Any] = {'version': 1, 'endpoint': deepcopy(self.endpoint)}
@@ -241,8 +306,11 @@ class DeviceState:
             if isinstance(data.get('combiSettings'), Mapping):
                 merged = dict(self.endpoint.get('combiSettings') or {})
                 for key in ('heating', 'cooling', 'pidWindowLow', 'pidWindowHigh'):
-                    if (key in data['combiSettings'] and data['combiSettings'][key] is not None
-                            and _valid(key, data['combiSettings'][key])):
+                    if (
+                        key in data['combiSettings']
+                        and data['combiSettings'][key] is not None
+                        and _valid(key, data['combiSettings'][key])
+                    ):
                         merged[key] = data['combiSettings'][key]
                 self.endpoint['combiSettings'] = merged
             prev_time = self.extra.get('time')
@@ -276,6 +344,7 @@ class AutoStartup:
         self.template, self.state = template, state
         self.learned = False
         self.subscription_topic = '/subscription/' + self.identity.receiver
+
     def combi_settings(self) -> dict[str, Any]:
         """combiSettings exactly as the startup ``config`` gives them to the device."""
         base = self.template['config']['endpoint'].get('combiSettings')
@@ -296,7 +365,11 @@ class AutoStartup:
             # The device ended its own ventilation while we were away: replay the
             # mode it returns to, never the finished ventilation.
             back = stored.get('rollback')
-            if stored.get('mode') == 'ventilation' and isinstance(back, Mapping) and back.get('mode') in ('schedule', 'manual'):
+            if (
+                stored.get('mode') == 'ventilation'
+                and isinstance(back, Mapping)
+                and back.get('mode') in ('schedule', 'manual')
+            ):
                 stored['mode'] = back['mode']
                 if back.get('option') in p.PROFILES:
                     stored['option'] = back['option']
@@ -338,8 +411,13 @@ class AutoStartup:
             if not isinstance(request.get(key), str) or str(request[key]).lower() != str(node.get(key)).lower():
                 return None
         version, thermostat = request.get('version'), self.state.node
-        if (self.template.get('learn_node') is True and thermostat is not None and isinstance(version, str) and _VERSION.fullmatch(version)
-                and thermostat.get('version') != version):
+        if (
+            self.template.get('learn_node') is True
+            and thermostat is not None
+            and isinstance(version, str)
+            and _VERSION.fullmatch(version)
+            and thermostat.get('version') != version
+        ):
             # The thermostat's own firmware version (shown in HA and diagnostics), kept with its identity.
             thermostat['version'] = version
             self.learned = True

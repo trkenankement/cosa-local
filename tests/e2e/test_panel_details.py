@@ -1,4 +1,5 @@
 """Panel faults that depend on the real backend's answers (items of docs/is-listesi.md)."""
+
 import pytest
 
 from .device import DEFAULT_PROGRAM, Thermostat
@@ -129,16 +130,16 @@ def test_own_templates_stay_in_home_assistant(ha, browser):
     browser.page.reload()
     browser.wait_panel()
     browser.page.locator('summary', has_text='Hazır programlar').click()
-    browser.page.wait_for_selector(f"#template-{template['id']}")
+    browser.page.wait_for_selector(f'#template-{template["id"]}')
     browser.click('#template-early')
-    browser.click(f"#template-{template['id']}")
-    browser.click(f"#own-edit-{template['id']}")
+    browser.click(f'#template-{template["id"]}')
+    browser.click(f'#own-edit-{template["id"]}')
     browser.page.fill('#own-name', 'Yaz')
     browser.click('#own-save')
-    assert browser.page.locator(f"#template-{template['id']}").get_attribute('aria-label') == 'Uygula: Yaz'
-    browser.click(f"#own-edit-{template['id']}")
+    assert browser.page.locator(f'#template-{template["id"]}').get_attribute('aria-label') == 'Uygula: Yaz'
+    browser.click(f'#own-edit-{template["id"]}')
     browser.click('#own-remove')
-    assert browser.page.locator(f"#template-{template['id']}").count() == 0
+    assert browser.page.locator(f'#template-{template["id"]}').count() == 0
     assert browser.dialogs[-1] == '“Yaz” şablonu silinsin mi?'
     assert len(ha.device.commands) == sent  # the thermostat knows nothing of it
     assert browser.panel_errors == []

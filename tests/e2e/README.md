@@ -79,7 +79,7 @@ with start_instance(history=True, thermostat=Thermostat(mode='manual')) as ha:
         print(call.message['operation'], call.result, call.seconds, 'sn')
     print(ha.device.commands[-1].updates)
 
-    ha.device.set_profile('home')          # termostattan değiştirildi
+    ha.device.set_profile('home')  # termostattan değiştirildi
     browser.wait_text('22,0°')
     browser.page.screenshot(path='panel.png')  # browser.page: Playwright sayfası
     print(browser.text())

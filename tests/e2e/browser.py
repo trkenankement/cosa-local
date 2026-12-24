@@ -3,6 +3,7 @@
 Tests get it from Instance.open_browser() and do not import this module: it
 needs playwright, and collecting the tests must work without.
 """
+
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -22,8 +23,12 @@ PANEL_PATH = '/cosa-local'
 PANEL_SCRIPT = '/cosa_local_assets/'  # address of the panel's modules
 VIEWPORTS = {
     'desktop': {'viewport': {'width': 1280, 'height': 900}},
-    'phone': {'viewport': {'width': 390, 'height': 844}, 'device_scale_factor': 2,
-              'is_mobile': True, 'has_touch': True},
+    'phone': {
+        'viewport': {'width': 390, 'height': 844},
+        'device_scale_factor': 2,
+        'is_mobile': True,
+        'has_touch': True,
+    },
 }
 LOCALES = {'tr': 'tr-TR', 'en': 'en-GB'}
 # Read by the panel itself every few seconds, not caused by a click.
@@ -115,8 +120,16 @@ class Browser:
     are kept in ``dialogs``.
     """
 
-    def __init__(self, instance: Instance, *, viewport: str = 'desktop', dark: bool = False,
-                 language: str | None = None, path: str | None = None, headless: bool = True) -> None:
+    def __init__(
+        self,
+        instance: Instance,
+        *,
+        viewport: str = 'desktop',
+        dark: bool = False,
+        language: str | None = None,
+        path: str | None = None,
+        headless: bool = True,
+    ) -> None:
         self.instance = instance
         self.errors: list[PageError] = []
         self.calls: list[PanelCall] = []
@@ -125,11 +138,16 @@ class Browser:
         playwright = SharedPlaywright.acquire()
         try:
             self._browser = playwright.chromium.launch(
-                executable_path=harness.chromium_path(), headless=headless, args=['--no-proxy-server'])
+                executable_path=harness.chromium_path(), headless=headless, args=['--no-proxy-server']
+            )
             language = language or instance.language
             self._context = self._browser.new_context(
-                **VIEWPORTS[viewport], color_scheme='dark' if dark else 'light', locale=LOCALES[language],
-                timezone_id='Europe/Istanbul', accept_downloads=True)
+                **VIEWPORTS[viewport],
+                color_scheme='dark' if dark else 'light',
+                locale=LOCALES[language],
+                timezone_id='Europe/Istanbul',
+                accept_downloads=True,
+            )
             self._context.add_init_script(login_script(instance, language))
             self.page = self.new_page()
             self.open(path or PANEL_PATH)
@@ -167,9 +185,13 @@ class Browser:
     @property
     def panel_errors(self) -> list[PageError]:
         """Errors of the Cosa panel, without those of Home Assistant itself."""
-        return [error for error in self.errors
-                if PANEL_SCRIPT in error.source or PANEL_SCRIPT in error.text
-                or any(error.rejected_with(call.answer) for call in self.calls)]
+        return [
+            error
+            for error in self.errors
+            if PANEL_SCRIPT in error.source
+            or PANEL_SCRIPT in error.text
+            or any(error.rejected_with(call.answer) for call in self.calls)
+        ]
 
     def open(self, path: str = PANEL_PATH) -> None:
         self.page.goto(self.instance.url + path, wait_until='domcontentloaded')
@@ -179,8 +201,10 @@ class Browser:
         try:
             self.page.wait_for_selector('#tab-general', timeout=30000)
         except Error as error:
-            raise RuntimeError(f'the panel did not open: {self.page.url}, errors {self.errors}, '
-                               f'page text {self.visible_text()[:500]!r}') from error
+            raise RuntimeError(
+                f'the panel did not open: {self.page.url}, errors {self.errors}, '
+                f'page text {self.visible_text()[:500]!r}'
+            ) from error
         entry = self.instance.entry_id or self.instance.simulation_entry_id
         if entry:
             self.select_entry(entry)
@@ -190,8 +214,12 @@ class Browser:
         selector = self.panel.locator('.entrySelector select')
         if selector.count() and selector.input_value() != entry_id:
             selector.select_option(entry_id)
-        self.wait_until(lambda: any(call.type == 'cosa_local/program/get' and call.answer
-                                    and call.message['entry_id'] == entry_id for call in self.calls))
+        self.wait_until(
+            lambda: any(
+                call.type == 'cosa_local/program/get' and call.answer and call.message['entry_id'] == entry_id
+                for call in self.calls
+            )
+        )
         self.page.wait_for_timeout(100)  # one more frame to draw it
 
     def open_tab(self, name: str) -> None:
@@ -245,10 +273,11 @@ class Browser:
     def call_ws(self, message: dict[str, Any]) -> Any:
         """Send any Home Assistant WebSocket command as the logged-in user."""
         try:
-            return self.page.evaluate("message => document.querySelector('home-assistant').hass.callWS(message)",
-                                      message)
+            return self.page.evaluate(
+                "message => document.querySelector('home-assistant').hass.callWS(message)", message
+            )
         except Error as error:
-            raise RuntimeError(f"{message['type']}: {error.message}") from None
+            raise RuntimeError(f'{message["type"]}: {error.message}') from None
 
     # ---- recording --------------------------------------------------------
 
@@ -275,6 +304,7 @@ class Browser:
                     call = waiting.pop(message['id'])
                     call.answer = message
                     call.seconds = round(time.monotonic() - call.sent_at, 2)
+
         socket.on('framesent', sent)
         socket.on('framereceived', received)
 

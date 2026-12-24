@@ -3,6 +3,7 @@
 Same keys and placeholders in both languages: test_release_consistency.py.
 Whether every dialog a test opens has its texts: tests/ha/conftest.py.
 """
+
 import ast
 import json
 from pathlib import Path
@@ -11,8 +12,13 @@ import unittest
 
 COMPONENT = Path(__file__).resolve().parents[1] / 'custom_components' / 'cosa_local'
 SOURCES = sorted(COMPONENT.glob('*.py'))
-ERROR_CLASSES = ('HomeAssistantError', 'ServiceValidationError', 'ConfigEntryError', 'ConfigEntryNotReady',
-                 'ConfigEntryAuthFailed')
+ERROR_CLASSES = (
+    'HomeAssistantError',
+    'ServiceValidationError',
+    'ConfigEntryError',
+    'ConfigEntryNotReady',
+    'ConfigEntryAuthFailed',
+)
 # English texts still written in the code (E12). Do not add any.
 # Words that mean nothing to someone who only wants to heat their home.
 TECHNICAL = {
@@ -52,9 +58,16 @@ def flow_ranges():
 class TranslationTests(unittest.TestCase):
     def test_no_dialog_text_is_left_over(self):
         """A text nothing refers to is one that was forgotten when a dialog changed."""
-        used = constants(module('config_flow.py')) | constants(module('flow_options.py')) | constants(module('network_preflight.py'))
-        steps = {node.name.removeprefix('async_step_') for node in ast.walk(module('config_flow.py'))
-                 if isinstance(node, ast.AsyncFunctionDef) and node.name.startswith('async_step_')}
+        used = (
+            constants(module('config_flow.py'))
+            | constants(module('flow_options.py'))
+            | constants(module('network_preflight.py'))
+        )
+        steps = {
+            node.name.removeprefix('async_step_')
+            for node in ast.walk(module('config_flow.py'))
+            if isinstance(node, ast.AsyncFunctionDef) and node.name.startswith('async_step_')
+        }
         composed = re.compile(r'native_\w+|bootstrap_\w+|flow_\w+_range')  # f'native_{result}' and so on
         from_home_assistant = {'already_configured', 'already_in_progress'}
         for part in ('config', 'options'):
@@ -69,14 +82,21 @@ class TranslationTests(unittest.TestCase):
         entities = {key for platform in texts('en')['entity'].values() for key in platform}
         for path in SOURCES:
             for node in ast.walk(ast.parse(path.read_text('utf-8'))):
-                if isinstance(node, ast.keyword) and node.arg == 'translation_key' and isinstance(node.value, ast.Constant):
+                if (
+                    isinstance(node, ast.keyword)
+                    and node.arg == 'translation_key'
+                    and isinstance(node.value, ast.Constant)
+                ):
                     self.assertIn(node.value.value, known | entities, path.name)
 
     def test_no_english_errors_in_the_code(self):
         found = set()
         for path in SOURCES:
             for node in ast.walk(ast.parse(path.read_text('utf-8'))):
-                if isinstance(node, ast.Call) and getattr(node.func, 'id', getattr(node.func, 'attr', '')) in ERROR_CLASSES:
+                if (
+                    isinstance(node, ast.Call)
+                    and getattr(node.func, 'id', getattr(node.func, 'attr', '')) in ERROR_CLASSES
+                ):
                     found |= {arg.value if isinstance(arg, ast.Constant) else ast.unparse(arg) for arg in node.args}
         self.assertEqual(found, set())
 
@@ -104,7 +124,10 @@ class TranslationTests(unittest.TestCase):
 
     def test_turkish_speaks_politely(self):
         """Always "siz": no singular imperative at the end of a sentence."""
-        informal = re.compile(r'\b(senin|sana|seni|yapabilirsin|istersen|emin misin|kontrol et|tekrar dene|seç|gir|bekle|yaz|kapat)\s*[.!?]', re.I)
+        informal = re.compile(
+            r'\b(senin|sana|seni|yapabilirsin|istersen|emin misin|kontrol et|tekrar dene|seç|gir|bekle|yaz|kapat)\s*[.!?]',
+            re.I,
+        )
         data = texts('tr')
         for part in ('config', 'options', 'issues', 'exceptions'):
             for path, text in leaves(data[part], (part,)):

@@ -15,6 +15,7 @@ command path. Nothing new is ever sent to the device: every correction is the sa
 
 Never acts during open-window, ventilation or rollback states.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -37,7 +38,7 @@ class LocalControl:
         self.entry = entry
         self._monotonic = monotonic
         self._last_action: float | None = None
-        self._intent: str | None = None            # manual profile to hold/restore
+        self._intent: str | None = None  # manual profile to hold/restore
         self._applied: str | None = None  # last scheduled profile the device reached
         self._slot_seen = None
         self._was_scheduled = self.ha_schedule  # a restart is not a switch-on
@@ -71,6 +72,7 @@ class LocalControl:
             self.entry.async_on_unload(self.entry.add_update_listener(self._options_changed))
         if hasattr(store, 'hass'):
             from .verified_storage import blocked
+
             if blocked(store, 'guard_storage'):
                 self._saved = object()
                 await self._persist()
@@ -80,11 +82,12 @@ class LocalControl:
         except Exception as err:
             if hasattr(store, 'hass'):
                 from .verified_storage import report
+
                 report(store, 'guard_storage', True)
                 self._saved = object()
-            _LOGGER.warning("Manual profile could not be loaded (%s)", type(err).__name__)
+            _LOGGER.warning('Manual profile could not be loaded (%s)', type(err).__name__)
             return
-        profile = data.get("profile") if isinstance(data, dict) else None
+        profile = data.get('profile') if isinstance(data, dict) else None
         if isinstance(profile, str) and profile in p.PROFILES:
             self._saved = profile
             if self.active and not self.ha_schedule:
@@ -94,6 +97,7 @@ class LocalControl:
     async def _options_changed(self, _hass, _entry):
         """Act on a changed option now instead of at the next timer tick."""
         from homeassistant.util import dt as dt_util  # this module also runs without HA
+
         await self.tick(dt_util.now())
 
     async def _persist(self):
@@ -103,12 +107,13 @@ class LocalControl:
         try:
             if hasattr(self.store, 'hass') and isinstance(self.store.key, str):
                 from .verified_storage import save_checked
+
                 await save_checked(self.store, 'guard_storage', {'profile': profile})
             else:
                 await self.store.async_save({'profile': profile})
             self._saved = profile
         except Exception as err:
-            _LOGGER.warning("Manual profile could not be saved (%s)", type(err).__name__)
+            _LOGGER.warning('Manual profile could not be saved (%s)', type(err).__name__)
 
     def _crossed_transition(self, program, local_dt, prof):
         day, slot = self._slot(local_dt)
@@ -209,15 +214,20 @@ class LocalControl:
             if guarded is None:
                 result = await self.runtime.execute('manual', profile=want)
             else:
-                result = await guarded(want, lambda: not self._closing and self.active and self.ha_schedule == scheduled)
+                result = await guarded(
+                    want, lambda: not self._closing and self.active and self.ha_schedule == scheduled
+                )
             if getattr(result, 'result', None) == 'confirmed':
-                self.last_action = dict(at=local_dt.timestamp(), previous=snap.option,
-                                        profile=want, scheduled=scheduled)
+                self.last_action = dict(
+                    at=local_dt.timestamp(), previous=snap.option, profile=want, scheduled=scheduled
+                )
             if scheduled:
                 self._slot_seen = local_dt.toordinal() * 96 + self._slot(local_dt)[1]
                 self._applied = want  # a failed write leaves the transition pending
                 self._apply_slot = False
-            _LOGGER.info('Cosa Local: HA control set manual profile %s',
-                         want if isinstance(want, str) and want.isalnum() else '?')
+            _LOGGER.info(
+                'Cosa Local: HA control set manual profile %s',
+                want if isinstance(want, str) and want.isalnum() else '?',
+            )
         except Exception as err:  # never raise into the timer
             _LOGGER.debug('Cosa Local: HA control correction deferred (%s)', describe(err))

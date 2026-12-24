@@ -6,6 +6,7 @@ non-retained device-originated messages. No network or filesystem I/O here.
 The journal interface stores only a durable boolean; no raw packets or IDs.
 All methods run on the same asyncio event loop (HA's loop).
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -78,6 +79,7 @@ class Result:
 @dataclass(frozen=True, repr=False)
 class _Request:
     """The state a queued service call was made in."""
+
     session: str | None
     snapshot: p.Snapshot
     band: tuple[Any, Any]
@@ -87,6 +89,7 @@ class _Request:
 @dataclass(frozen=True, repr=False)
 class _ProgramSave:
     """Our own program save; ``conflict``: another program was reported meanwhile."""
+
     session: str | None
     before: p.WeeklyProgram
     after: p.WeeklyProgram
@@ -124,16 +127,32 @@ class LiveState:
         ident = self.identity
 
         def role(value):
-            return ('absent' if value is None else 'receiver' if value == ident.receiver
-                    else 'node' if value == ident.node else 'other')
-        accepted = (action == 'telemetries' and ident.node_or_receiver(d)
-                    and (d.get('node') == ident.node or ident.receiver_echo(d))
-                    and type(d['childLock']) is bool)
+            return (
+                'absent'
+                if value is None
+                else 'receiver'
+                if value == ident.receiver
+                else 'node'
+                if value == ident.node
+                else 'other'
+            )
+
+        accepted = (
+            action == 'telemetries'
+            and ident.node_or_receiver(d)
+            and (d.get('node') == ident.node or ident.receiver_echo(d))
+            and type(d['childLock']) is bool
+        )
         _LOGGER.debug(
             'Cosa Local: childLock report %s (action=%s, type=%s, device=%s, node=%s, master=%s, endpoint=%s)',
-            'accepted' if accepted else 'ignored', action if action.isalnum() else '?',
-            type(d['childLock']).__name__, role(d.get('device')), role(d.get('node')),
-            role(d.get('currentMaster')), 'own' if d.get('endpoint') == ident.endpoint else 'absent/other')
+            'accepted' if accepted else 'ignored',
+            action if action.isalnum() else '?',
+            type(d['childLock']).__name__,
+            role(d.get('device')),
+            role(d.get('node')),
+            role(d.get('currentMaster')),
+            'own' if d.get('endpoint') == ident.endpoint else 'absent/other',
+        )
 
     def ingest(self, event: p.Telemetry) -> bool:
         """True only for a recognized, identity-scoped message."""
@@ -143,15 +162,21 @@ class LiveState:
         if isinstance(d, Mapping) and 'childLock' in d:
             self._child_lock_evidence(event.action, d)
         if event.action == 'deviceSetTemp':
-            if ('endpoint' in d and d['endpoint'] != self.identity.endpoint
-                or 'node' in d or d.get('device', self.identity.receiver) != self.identity.receiver
-                or d.get('currentMaster', self.identity.receiver) != self.identity.receiver):
+            if (
+                'endpoint' in d
+                and d['endpoint'] != self.identity.endpoint
+                or 'node' in d
+                or d.get('device', self.identity.receiver) != self.identity.receiver
+                or d.get('currentMaster', self.identity.receiver) != self.identity.receiver
+            ):
                 return False
             q = d.get('targetTemperatures')
             self._snapshot_dirty = True
-            self.profiles = ({k: q[k] for k in p.PROFILES}
-                             if isinstance(q, Mapping) and all(p.number(q.get(k), p.MIN_TEMP, p.MAX_TEMP) for k in p.PROFILES)
-                             else None)
+            self.profiles = (
+                {k: q[k] for k in p.PROFILES}
+                if isinstance(q, Mapping) and all(p.number(q.get(k), p.MIN_TEMP, p.MAX_TEMP) for k in p.PROFILES)
+                else None
+            )
             return True
         if event.action != 'telemetries' or not self.identity.node_or_receiver(d):
             return False
@@ -217,18 +242,27 @@ class LiveState:
 
     def _build_snapshot(self) -> p.Snapshot | None:
         """Never fill missing live state with cached or default settings."""
-        if (not self.node_confirmed or self.partial_control or self.program is None
-            or self.profiles is None or not p.CONTROL_FIELDS <= self.control.keys()
+        if (
+            not self.node_confirmed
+            or self.partial_control
+            or self.program is None
+            or self.profiles is None
+            or not p.CONTROL_FIELDS <= self.control.keys()
             or self.health.get('pairState') != 'connected'
             or not (self.health.get('failState') is False or self.health.get('failState') == 'false')
-            or self.health.get('combiState') not in ('on', 'off')):
+            or self.health.get('combiState') not in ('on', 'off')
+        ):
             return None
         s, c = self.settings, self.control
         if not {'rollback', 'rollbackAt', 'openWindowEnable', 'openWindowDuration', 'openWindowState'} <= s.keys():
             return None
         rollback, at = s['rollback'], s['rollbackAt']
-        if rollback not in (None, {}) and (not isinstance(rollback, dict) or set(rollback) != {'mode','option'}
-            or rollback.get('mode') not in p.TESTED_MODES or rollback.get('option') not in p.PROFILES):
+        if rollback not in (None, {}) and (
+            not isinstance(rollback, dict)
+            or set(rollback) != {'mode', 'option'}
+            or rollback.get('mode') not in p.TESTED_MODES
+            or rollback.get('option') not in p.PROFILES
+        ):
             return None
         if at not in (None, ''):
             try:
@@ -236,9 +270,20 @@ class LiveState:
             except (ValueError, TypeError):
                 return None
         try:
-            return p.Snapshot(c['mode'], c['option'], c['operationMode'], c['targetTemperature'],
-                self.profiles, self.program, s['openWindowEnable'], s['openWindowDuration'],
-                s['openWindowState'], self.sensors.get('childLock'), rollback or None, at or None)
+            return p.Snapshot(
+                c['mode'],
+                c['option'],
+                c['operationMode'],
+                c['targetTemperature'],
+                self.profiles,
+                self.program,
+                s['openWindowEnable'],
+                s['openWindowDuration'],
+                s['openWindowState'],
+                self.sensors.get('childLock'),
+                rollback or None,
+                at or None,
+            )
         except (ValueError, TypeError, KeyError):
             return None
 
@@ -249,34 +294,57 @@ def matches(s: p.Snapshot, command: p.Command, combi: Mapping[str, Any] | None =
     if command.kind == 'combi':
         return p.combi_matches(combi, e)
     if command.kind in ('mode', 'profiles'):
-        return (s.mode == e['mode'] and (e['option'] is None or s.option == e['option'])
-                and all(p.same_temp(s.profiles[k], e['profiles'][k]) for k in p.PROFILES)
-                and not s.open_window_state and not s.rollback and not s.rollback_at)
+        return (
+            s.mode == e['mode']
+            and (e['option'] is None or s.option == e['option'])
+            and all(p.same_temp(s.profiles[k], e['profiles'][k]) for k in p.PROFILES)
+            and not s.open_window_state
+            and not s.rollback
+            and not s.rollback_at
+        )
     if command.kind == 'program':
         return s.program.encode() == e['schedule']
     if command.kind == 'setting':
-        return all({'openWindowEnable': s.open_window_enabled, 'openWindowDuration': s.open_window_duration}[k] == v for k, v in e.items())
+        return all(
+            {'openWindowEnable': s.open_window_enabled, 'openWindowDuration': s.open_window_duration}[k] == v
+            for k, v in e.items()
+        )
     if command.kind == 'ventilation_on':
-        return s.mode == 'ventilation' and s.option == e['option'] and s.rollback == e['rollback'] and bool(s.rollback_at)
+        return (
+            s.mode == 'ventilation' and s.option == e['option'] and s.rollback == e['rollback'] and bool(s.rollback_at)
+        )
     if command.kind == 'ventilation_off':
-        return (s.mode == e['mode'] and p.ventilation_return_matches(e, s.option, s.target)
-                and all(p.same_temp(s.profiles[k], e['profiles'][k]) for k in p.PROFILES)
-                and s.program.encode() == e['schedule']
-                and not s.open_window_state and not s.rollback and not s.rollback_at)
+        return (
+            s.mode == e['mode']
+            and p.ventilation_return_matches(e, s.option, s.target)
+            and all(p.same_temp(s.profiles[k], e['profiles'][k]) for k in p.PROFILES)
+            and s.program.encode() == e['schedule']
+            and not s.open_window_state
+            and not s.rollback
+            and not s.rollback_at
+        )
     return False
 
 
 class Controller:
     """HA-owned session/state runtime; no raw publish service or extra HTTP API."""
+
     SETTLE_SECONDS = 30.0
 
-    def __init__(self, identity: p.DeviceIdentity, transport: LocalTransport, store: PendingStore,
-                 *, timeout: float = 8, stale_after: float = 120,
-                 telemetry_stale_after: float = 21600,
-                 ready_check: Callable[[], bool] = lambda: True,
-                 clock: Callable[[], float] = monotonic,
-                 now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
-                 auto_reconcile: bool = False):
+    def __init__(
+        self,
+        identity: p.DeviceIdentity,
+        transport: LocalTransport,
+        store: PendingStore,
+        *,
+        timeout: float = 8,
+        stale_after: float = 120,
+        telemetry_stale_after: float = 21600,
+        ready_check: Callable[[], bool] = lambda: True,
+        clock: Callable[[], float] = monotonic,
+        now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+        auto_reconcile: bool = False,
+    ):
         if timeout <= 0 or stale_after <= 0 or telemetry_stale_after <= 0:
             raise ValueError('invalid timing')
         self.identity, self.transport, self.store = identity, transport, store
@@ -361,17 +429,24 @@ class Controller:
         now = self.clock()
         while self.disconnects and now - self.disconnects[0] >= 86400:
             self.disconnects.popleft()
-        return dict(connected_at=self.connected_at,
-                    uptime=int(max(0, now-self.connected_clock)) if self.session else None,
-                    disconnects=len(self.disconnects), last_confirmed_at=self.last_confirmed_at,
-                    latency_ms=self.last_latency_ms, problem=self.last_problem, problem_at=self.problem_at)
+        return dict(
+            connected_at=self.connected_at,
+            uptime=int(max(0, now - self.connected_clock)) if self.session else None,
+            disconnects=len(self.disconnects),
+            last_confirmed_at=self.last_confirmed_at,
+            latency_ms=self.last_latency_ms,
+            problem=self.last_problem,
+            problem_at=self.problem_at,
+        )
 
     def touch(self, session: str) -> None:
         """Authenticated transport heartbeat, not a source of control data."""
         if self.session == session:
             self.last_seen = self.clock()
 
-    def receive(self, session: str, topic: str, action: str, data: Mapping[str, Any], *, retained: bool = False) -> bool:
+    def receive(
+        self, session: str, topic: str, action: str, data: Mapping[str, Any], *, retained: bool = False
+    ) -> bool:
         if session != self.session or self.session is None or retained or not isinstance(data, Mapping):
             return False
         self.sequence += 1
@@ -385,7 +460,7 @@ class Controller:
             if data.get('node') == self.identity.node:
                 for key, lo, hi in (('temperature', -30, 60), ('humidity', 0, 100)):
                     if key in data:
-                        setattr(self, 'last_'+key+'_seen', self.clock() if p.number(data[key], lo, hi) else None)
+                        setattr(self, 'last_' + key + '_seen', self.clock() if p.number(data[key], lo, hi) else None)
                         if not p.number(data[key], lo, hi):
                             self.live.sensors.pop(key, None)
         self._note_report(action, data)
@@ -407,8 +482,13 @@ class Controller:
         """The active target states the active profile's temperature, if both agree."""
         control, profiles = self.live.control, self.live.profiles
         option = control.get('option')
-        if ('targetTemperature' not in reported or profiles is None or control.get('mode') not in p.TESTED_MODES
-                or option not in p.PROFILES or not p.same_temp(control['targetTemperature'], profiles[option])):
+        if (
+            'targetTemperature' not in reported
+            or profiles is None
+            or control.get('mode') not in p.TESTED_MODES
+            or option not in p.PROFILES
+            or not p.same_temp(control['targetTemperature'], profiles[option])
+        ):
             return frozenset()
         return frozenset((p.TEMPERATURE_FIELDS[option],))
 
@@ -419,13 +499,20 @@ class Controller:
         any echoes collected while the transport awaited its send lock.
         """
         c = self._confirmation
-        if ((self._permit is not None and not self._permit())
-            or c is None or not self.pending or self._wire_sent or self.session != session
-            or c.session != session or topic != self.identity.control_topic
-            or payload != c.command.payload or _lockless(self.snapshot()) != _lockless(self._wire_base)
-            or not self._combi_flags_current(c.command)):
+        if (
+            (self._permit is not None and not self._permit())
+            or c is None
+            or not self.pending
+            or self._wire_sent
+            or self.session != session
+            or c.session != session
+            or topic != self.identity.control_topic
+            or payload != c.command.payload
+            or _lockless(self.snapshot()) != _lockless(self._wire_base)
+            or not self._combi_flags_current(c.command)
+        ):
             raise UncertainWrite('outbound command or state no longer matches')
-        self._confirmation = p.Confirmation(self.identity,c.command,session,self.sequence)
+        self._confirmation = p.Confirmation(self.identity, c.command, session, self.sequence)
         self._wire_sent = True
 
     def _combi_flags_current(self, command: p.Command) -> bool:
@@ -434,12 +521,19 @@ class Controller:
             return True
         sent = command.updates()['combiSettings']
         live = self.live.combi or {}
-        return all(live.get(k) == sent[k] for k in ('heating', 'cooling') if type(live.get(k)) is bool) and type(live.get('heating')) is bool
+        return (
+            all(live.get(k) == sent[k] for k in ('heating', 'cooling') if type(live.get(k)) is bool)
+            and type(live.get('heating')) is bool
+        )
 
     def session_alive(self) -> bool:
         """Authenticated session with a recent packet or MQTT keepalive ping."""
-        return (self.session is not None and self.ready_check() and self.last_seen is not None
-                and self.clock()-self.last_seen <= self.stale_after)
+        return (
+            self.session is not None
+            and self.ready_check()
+            and self.last_seen is not None
+            and self.clock() - self.last_seen <= self.stale_after
+        )
 
     def snapshot(self) -> p.Snapshot | None:
         """Coherent control state for the current live session.
@@ -461,8 +555,8 @@ class Controller:
         bounds = {'temperature': (-30, 60), 'humidity': (0, 100)}.get(key)
         if bounds is None or not self.session_alive():
             return None
-        seen, value = getattr(self, 'last_'+key+'_seen'), self.live.sensors.get(key)
-        if seen is None or self.clock()-seen > self.telemetry_stale_after or not p.number(value, *bounds):
+        seen, value = getattr(self, 'last_' + key + '_seen'), self.live.sensors.get(key)
+        if seen is None or self.clock() - seen > self.telemetry_stale_after or not p.number(value, *bounds):
             return None
         return value
 
@@ -473,8 +567,13 @@ class Controller:
         return not self._unreported
 
     def _can_auto_clear(self) -> bool:
-        return (self.loaded and self.pending and self.auto_reconcile and self.snapshot() is not None
-                and self._write_reported())
+        return (
+            self.loaded
+            and self.pending
+            and self.auto_reconcile
+            and self.snapshot() is not None
+            and self._write_reported()
+        )
 
     async def _journal(self, fields: frozenset[str]) -> None:
         if self.save_unconfirmed is not None:
@@ -558,8 +657,12 @@ class Controller:
 
     def diagnostics(self) -> dict[str, bool]:
         """Deliberately excludes schedules, occupancy, IPs, IDs, tokens, temperatures."""
-        return {'initialized': self.loaded, 'connected': self.session is not None,
-                'live_ready': self.snapshot() is not None, 'pending_write': self.review_required}
+        return {
+            'initialized': self.loaded,
+            'connected': self.session is not None,
+            'live_ready': self.snapshot() is not None,
+            'pending_write': self.review_required,
+        }
 
     async def mark_startup_pending(self, session: str) -> None:
         """State-bearing bootstrap is also a write, not a connection heartbeat."""
@@ -579,6 +682,7 @@ class Controller:
                 raise Unavailable('fresh live state required')
             if not self.pending:
                 return
+
             async def finish_review():
                 await self._journal(frozenset())
                 await self.store.save_pending(False)
@@ -607,7 +711,7 @@ class Controller:
             return p.mode_command(s, 'manual', parameters['profile'])
         if operation == 'schedule' and not parameters:
             return p.mode_command(s, 'schedule')
-        if operation == 'temperature' and set(parameters) == {'profile','value'}:
+        if operation == 'temperature' and set(parameters) == {'profile', 'value'}:
             return p.temperature_command(s, parameters['profile'], parameters['value'], self.now())
         if operation == 'program' and set(parameters) == {'schedule'}:
             return p.program_command(s, p.WeeklyProgram.decode(parameters['schedule']))
@@ -629,10 +733,20 @@ class Controller:
         snap = self.snapshot()
         if snap is None or self.session is None:
             return None
-        value = [self.session, snap.program.encode(), snap.mode, snap.option,
-                 dict(snap.profiles), snap.target, snap.open_window_enabled,
-                 snap.open_window_duration, snap.open_window_state,
-                 dict(snap.rollback or {}), snap.rollback_at, *self._band()]
+        value = [
+            self.session,
+            snap.program.encode(),
+            snap.mode,
+            snap.option,
+            dict(snap.profiles),
+            snap.target,
+            snap.open_window_enabled,
+            snap.open_window_duration,
+            snap.open_window_state,
+            dict(snap.rollback or {}),
+            snap.rollback_at,
+            *self._band(),
+        ]
         return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
     def program_revision(self) -> str | None:
@@ -683,8 +797,13 @@ class Controller:
         if confirmed and not save.conflict:
             self._last_save = save
             self._confirmed_saves += 1
-        return {'result': 'confirmed' if confirmed else 'interrupted', 'confirmed': requested if confirmed else 0,
-                'requested': requested, 'pending': self.pending, 'conflict': save.conflict}
+        return {
+            'result': 'confirmed' if confirmed else 'interrupted',
+            'confirmed': requested if confirmed else 0,
+            'requested': requested,
+            'pending': self.pending,
+            'conflict': save.conflict,
+        }
 
     async def execute(self, operation: str, **parameters: Any) -> Result:
         async with self._lock:
@@ -740,21 +859,28 @@ class Controller:
         """A saved program can turn "Custom and manual" into a permanent change of
         a profile, or point to another profile. That is not what was asked for."""
         now = self.snapshot()
-        return (now is not None and asked is not None
-                and p.target_profile(now) == p.target_profile(asked.snapshot))
+        return now is not None and asked is not None and p.target_profile(now) == p.target_profile(asked.snapshot)
 
     def _only_program_saved(self, asked: _Request, now: _Request) -> bool:
         save = self._last_save
-        if (save is None or now.saves == asked.saves or save.session != now.session
-                or asked.snapshot.program not in (save.before, save.after) or now.snapshot.program != save.after):
+        if (
+            save is None
+            or now.saves == asked.saves
+            or save.session != now.session
+            or asked.snapshot.program not in (save.before, save.after)
+            or now.snapshot.program != save.after
+        ):
             return False
         expected = replace(asked.snapshot, program=save.after)
         if now.snapshot == expected:
             return True
         # In weekly mode the active profile moves with the running slot.
         option = now.snapshot.option
-        return (expected.mode == 'schedule' and _option_follows_program(expected.option, option, save)
-                and now.snapshot == replace(expected, option=option, target=expected.profiles[option]))
+        return (
+            expected.mode == 'schedule'
+            and _option_follows_program(expected.option, option, save)
+            and now.snapshot == replace(expected, option=option, target=expected.profiles[option])
+        )
 
     async def _target_locked(self, base: p.Snapshot, session: str, parameters: dict[str, Any]) -> Result:
         """A new target temperature; see protocol.target_profile."""
@@ -774,8 +900,12 @@ class Controller:
             return Result('already_set')
         updated = await self._execute_locked('temperature', profile='custom', value=target)
         current = self.snapshot()
-        expected = replace(base, profiles=profiles, target=target if base.option == 'custom' else base.target,
-                           child_lock=current.child_lock if current else None)
+        expected = replace(
+            base,
+            profiles=profiles,
+            target=target if base.option == 'custom' else base.target,
+            child_lock=current.child_lock if current else None,
+        )
         if self.session != session or current != expected:
             raise UncertainWrite('Custom saved but state changed; no automatic mode switch')
         if base.mode == 'manual' and base.option == 'custom':
@@ -786,8 +916,9 @@ class Controller:
             # Half of the request was sent, so this is not "nothing was sent".
             raise UncertainWrite('Custom saved but manual mode was not sent') from None
         current = self.snapshot()
-        expected = replace(expected, mode='manual', option='custom', target=target,
-                           child_lock=current.child_lock if current else None)
+        expected = replace(
+            expected, mode='manual', option='custom', target=target, child_lock=current.child_lock if current else None
+        )
         if self.session != session or current != expected:
             raise UncertainWrite('Manual Custom outcome changed; review current state')
         return Result('confirmed')
@@ -823,7 +954,7 @@ class Controller:
                 if isinstance(exc, UncertainWrite):
                     raise StaleState('state changed before send') from None
                 raise Unavailable('command not sent') from None
-            self.last_problem, self.problem_at = "unconfirmed", int(time())
+            self.last_problem, self.problem_at = 'unconfirmed', int(time())
             if isinstance(exc, UncertainWrite):
                 raise
             raise UncertainWrite('write not confirmed or journal failed; no retry') from None
@@ -844,8 +975,12 @@ class Controller:
         # What the write may change is on disk before it can be sent.
         await self._journal(self._unreported)
         await self.store.save_pending(True)
-        if ((self._permit is not None and not self._permit()) or session != self.session
-                or _lockless(self.snapshot()) != _lockless(base) or not self._combi_flags_current(command)):
+        if (
+            (self._permit is not None and not self._permit())
+            or session != self.session
+            or _lockless(self.snapshot()) != _lockless(base)
+            or not self._combi_flags_current(command)
+        ):
             raise UncertainWrite('state changed before send; review current state')
         self._confirmation = p.Confirmation(self.identity, command, session, self.sequence)
         self._changed.clear()

@@ -13,6 +13,7 @@ Loopback (127.0.0.0/8) is rejected unless ``allow_loopback`` is set. The
 protocol layer allows it so its servers can be tested on 127.0.0.1; addresses
 a user types are always validated without it.
 """
+
 from __future__ import annotations
 
 import ipaddress

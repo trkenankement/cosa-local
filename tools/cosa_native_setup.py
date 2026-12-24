@@ -10,6 +10,7 @@ Put the device in Wi-Fi setup mode first (press the Wi-Fi button on the boiler c
 
 The Wi-Fi password is read interactively and never written anywhere.
 """
+
 import argparse
 import asyncio
 import getpass

@@ -1,4 +1,5 @@
 """Heating-only climate control. No off/cooling command is invented."""
+
 from homeassistant.components.climate import ClimateEntity, ClimateEntityFeature, HVACMode, HVACAction
 from homeassistant.const import UnitOfTemperature, ATTR_TEMPERATURE
 from homeassistant.helpers.temperature import display_temp
@@ -10,6 +11,7 @@ PARALLEL_UPDATES = 0  # the controller sends one command at a time
 
 async def async_setup_entry(hass, entry, async_add_entities):
     async_add_entities([CosaClimate(entry)])
+
 
 class CosaClimate(CosaEntity, ClimateEntity):
     # native_* temperature properties (Home Assistant 2026.11+, the old names
@@ -29,9 +31,11 @@ class CosaClimate(CosaEntity, ClimateEntity):
     def supported_features(self):
         snap = self.snap
         controller = self.runtime.controller
-        return (ClimateEntityFeature.PRESET_MODE | ClimateEntityFeature.TARGET_TEMPERATURE
-                if snap is not None and controller.writable and p.can_adjust_manual_target(snap)
-                else ClimateEntityFeature.PRESET_MODE)
+        return (
+            ClimateEntityFeature.PRESET_MODE | ClimateEntityFeature.TARGET_TEMPERATURE
+            if snap is not None and controller.writable and p.can_adjust_manual_target(snap)
+            else ClimateEntityFeature.PRESET_MODE
+        )
 
     @property
     def extra_state_attributes(self):

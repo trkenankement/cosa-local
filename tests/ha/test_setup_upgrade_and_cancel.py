@@ -3,6 +3,7 @@
 Real entries here: private files, listener and pairing window are the real ones,
 only on free loopback ports.
 """
+
 import asyncio
 import json
 import os
@@ -11,7 +12,9 @@ from pathlib import Path
 
 import pytest
 
-pytest.importorskip('homeassistant', reason='needs homeassistant and pytest-homeassistant-custom-component (CI "ha" job)')
+pytest.importorskip(
+    'homeassistant', reason='needs homeassistant and pytest-homeassistant-custom-component (CI "ha" job)'
+)
 from homeassistant import config_entries  # noqa: E402
 from homeassistant.data_entry_flow import FlowResultType  # noqa: E402
 
@@ -22,13 +25,34 @@ WIFI = {'ssid': 'Home', 'password': 'pw', 'bssid': '00:11:22:33:44:55', 'confirm
 
 # Everything the options dialogs of 1.1.0 could store, in the types they stored.
 OPTIONS_1_1_0 = {
-    'flow_method': 'viessmann', 'flow_emitter': 'radiator', 'flow_design_outdoor': -6.0, 'flow_design_flow': 65.0,
-    'flow_design_return': 50.0, 'flow_slope': 1.2, 'flow_level': 2.0, 'flow_min_flow': 40.0, 'flow_max_flow': 70.0,
-    'flow_room_gain': 1.5, 'flow_gains': 1.0, 'flow_learn': False, 'flow_modulation_entity': 'sensor.modulation',
-    'flow_output_entity': 'number.boiler', 'outdoor_entity': 'weather.home', 'manual_guard': True, 'ha_schedule': False,
-    'history_enabled': True, 'history_outdoor': False, 'history_minutes': 30, 'history_days': 90}
+    'flow_method': 'viessmann',
+    'flow_emitter': 'radiator',
+    'flow_design_outdoor': -6.0,
+    'flow_design_flow': 65.0,
+    'flow_design_return': 50.0,
+    'flow_slope': 1.2,
+    'flow_level': 2.0,
+    'flow_min_flow': 40.0,
+    'flow_max_flow': 70.0,
+    'flow_room_gain': 1.5,
+    'flow_gains': 1.0,
+    'flow_learn': False,
+    'flow_modulation_entity': 'sensor.modulation',
+    'flow_output_entity': 'number.boiler',
+    'outdoor_entity': 'weather.home',
+    'manual_guard': True,
+    'ha_schedule': False,
+    'history_enabled': True,
+    'history_outdoor': False,
+    'history_minutes': 30,
+    'history_days': 90,
+}
 # 1.1.0 asked for nothing: an entry nobody ever configured.
-OPTION_SETS = {'all': OPTIONS_1_1_0, 'none': {}, 'some': {'flow_min_flow': 30.0, 'flow_max_flow': 65.0, 'history_days': 30}}
+OPTION_SETS = {
+    'all': OPTIONS_1_1_0,
+    'none': {},
+    'some': {'flow_min_flow': 30.0, 'flow_max_flow': 65.0, 'history_days': 30},
+}
 
 
 @pytest.fixture(autouse=True)
@@ -41,15 +65,18 @@ def loopback(monkeypatch, socket_enabled):
     """Entries listen on 127.0.0.1 and free ports instead of the LAN address and 8883."""
     import custom_components.cosa_local.config_flow as cf
     import custom_components.cosa_local.device_store as ds
+
     port, original = free_port(), ds.validate_profile
 
     def other_port(profile):
         profile['port'] = port if profile.get('port') == 8883 else profile['port']
         return original(profile)
+
     monkeypatch.setattr(ds, 'validate_profile', other_port)
     monkeypatch.setattr(cf, '_private_ipv4', lambda value: value)
-    monkeypatch.setattr(cf, 'check_ports', lambda host, device=None: dict.fromkeys(
-        ('mqtt', 'dns_udp', 'dns_tcp', 'clock'), 'available'))
+    monkeypatch.setattr(
+        cf, 'check_ports', lambda host, device=None: dict.fromkeys(('mqtt', 'dns_udp', 'dns_tcp', 'clock'), 'available')
+    )
     return port
 
 
@@ -97,6 +124,7 @@ def exact(options):
 
 # ---- upgrade --------------------------------------------------------------
 
+
 @pytest.mark.parametrize('stored', OPTION_SETS.values(), ids=OPTION_SETS)
 async def test_options_of_1_1_0_survive_opening_saving_and_reloading(hass, loopback, stored):
     entry = await add_entry(hass, '127.0.0.2')
@@ -123,7 +151,9 @@ async def test_options_of_1_1_0_survive_opening_saving_and_reloading(hass, loopb
     # Saving every page untouched: stored values stay, only defaults that were never stored are added.
     for step in ('services', 'outdoor', 'flow', 'control', 'history'):
         form = await open_step(hass, entry, step)
-        result = await hass.config_entries.options.async_configure(form['flow_id'], unchanged_input(form['data_schema']))
+        result = await hass.config_entries.options.async_configure(
+            form['flow_id'], unchanged_input(form['data_schema'])
+        )
         assert result['type'] is FlowResultType.CREATE_ENTRY, result
         await hass.async_block_till_done()
         assert exact({key: entry.options[key] for key in stored}) == exact(stored), step
@@ -137,6 +167,7 @@ async def test_options_of_1_1_0_survive_opening_saving_and_reloading(hass, loopb
 @pytest.mark.parametrize('stored', OPTION_SETS.values(), ids=OPTION_SETS)
 async def test_defaults_added_by_saving_mean_the_same_as_before(hass, loopback, stored):
     from custom_components.cosa_local import flow
+
     entry = await add_entry(hass)
     hass.config_entries.async_update_entry(entry, options=stored)
     before = flow.settings(entry.options)
@@ -147,12 +178,20 @@ async def test_defaults_added_by_saving_mean_the_same_as_before(hass, loopback, 
 
 # ---- cancel and failure ---------------------------------------------------
 
+
 def running(hass):
     """Background work of the dialogs, and dialogs that are still open."""
-    tasks = [task.get_name() for task in asyncio.all_tasks() if task.get_name().startswith('cosa_local_wi')
-             or task.get_name() == 'cosa_local_wait_for_device']
-    return (tasks, hass.data.get(DOMAIN, {}).get('wifi_setup', {}), hass.config_entries.options.async_progress(),
-            hass.config_entries.flow.async_progress())
+    tasks = [
+        task.get_name()
+        for task in asyncio.all_tasks()
+        if task.get_name().startswith('cosa_local_wi') or task.get_name() == 'cosa_local_wait_for_device'
+    ]
+    return (
+        tasks,
+        hass.data.get(DOMAIN, {}).get('wifi_setup', {}),
+        hass.config_entries.options.async_progress(),
+        hass.config_entries.flow.async_progress(),
+    )
 
 
 def sockets():
@@ -169,7 +208,7 @@ def sockets():
 
 
 async def settle(hass):
-    await asyncio.sleep(.05)
+    await asyncio.sleep(0.05)
     await hass.async_block_till_done()
 
 
@@ -181,7 +220,7 @@ async def test_closing_the_dialog_stops_the_wifi_setup(hass, loopback, device_ip
     form = await open_step(hass, entry, 'native')
     progress = await hass.config_entries.options.async_configure(form['flow_id'], WIFI)
     assert progress['type'] is FlowResultType.SHOW_PROGRESS
-    await asyncio.sleep(.3)
+    await asyncio.sleep(0.3)
     assert sockets() > before and backend.pairing
     hass.config_entries.options.async_abort(progress['flow_id'])
     await settle(hass)
@@ -193,11 +232,13 @@ async def test_closing_the_dialog_stops_the_wifi_setup(hass, loopback, device_ip
 @pytest.mark.parametrize('device_ip', ['', '127.0.0.2'], ids=['unknown address', 'known address'])
 async def test_closing_the_dialog_after_a_failed_wifi_setup(hass, loopback, monkeypatch, device_ip):
     from custom_components.cosa_local.protocol_core import esptouch
+
     entry = await add_entry(hass, device_ip)
     entry.runtime_data.backend.close_pairing()
 
     async def nobody(*_args, **_kwargs):
         return None
+
     monkeypatch.setattr(esptouch, 'provision', nobody)
     form = await open_step(hass, entry, 'native')
     progress = await hass.config_entries.options.async_configure(form['flow_id'], WIFI)
@@ -225,6 +266,7 @@ async def test_device_that_was_told_the_address_may_still_connect(hass, loopback
     """The Wi-Fi details arrived; closing the dialog now must not shut the device out."""
     from types import SimpleNamespace
     from custom_components.cosa_local.protocol_core import esptouch, native_config
+
     entry = await add_entry(hass)
 
     async def found(*_args, **_kwargs):
@@ -232,6 +274,7 @@ async def test_device_that_was_told_the_address_may_still_connect(hass, loopback
 
     async def accepted(*_args, **_kwargs):
         return True
+
     monkeypatch.setattr(esptouch, 'provision', found)
     monkeypatch.setattr(native_config, 'configure', accepted)
     form = await open_step(hass, entry, 'native')
@@ -251,7 +294,7 @@ async def test_entry_going_away_stops_its_wifi_setup(hass, loopback, action):
     before = sockets()
     form = await open_step(hass, entry, 'native')
     progress = await hass.config_entries.options.async_configure(form['flow_id'], WIFI)
-    await asyncio.sleep(.3)
+    await asyncio.sleep(0.3)
     await getattr(hass.config_entries, action)(entry.entry_id)
     await settle(hass)
     tasks, registered, *_dialogs = running(hass)
@@ -268,6 +311,7 @@ async def test_failed_setup_leaves_no_files_and_no_entry(hass, loopback, monkeyp
 
     async def disk_full(*_args):
         raise OSError(28, 'No space left on device')
+
     monkeypatch.setattr(FilePendingStore, broken, disk_full)
     flows = hass.config_entries.flow
     menu = await flows.async_init(DOMAIN, context={'source': config_entries.SOURCE_USER})

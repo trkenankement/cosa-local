@@ -1,4 +1,5 @@
 """A factory-reset device is set up from locally generated identities (no account, no file)."""
+
 import json
 import unittest
 
@@ -75,6 +76,7 @@ class FreshTemplateTests(unittest.TestCase):
     def test_imported_template_never_learns(self):
         from tests.test_local_auto import bootstrap, NODE_REQ
         from custom_components.cosa_local.protocol_core.bootstrap import import_bootstrap
+
         template = import_bootstrap(bootstrap())
         identity = p.DeviceIdentity(**template['identity'])
         auto = AutoStartup(template, DeviceState(identity))
@@ -89,7 +91,14 @@ if __name__ == '__main__':
 class FinishedVentilationTests(unittest.TestCase):
     def endpoint_after(self, rollback_at):
         _, auto, _ = build()
-        auto.state.endpoint.update({'mode': 'ventilation', 'option': 'home', 'rollback': {'mode': 'manual', 'option': 'sleep'}, 'rollbackAt': rollback_at})
+        auto.state.endpoint.update(
+            {
+                'mode': 'ventilation',
+                'option': 'home',
+                'rollback': {'mode': 'manual', 'option': 'sleep'},
+                'rollbackAt': rollback_at,
+            }
+        )
         return json.loads(auto.config())['endpoint']
 
     def test_elapsed_ventilation_is_not_replayed(self):

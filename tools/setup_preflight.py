@@ -5,6 +5,7 @@ Run from the source root with Python 3.11+. Never print imported values,
 exceptions, paths, identities, credentials or packet contents. Does not enroll,
 create certificates, copy files, approve a startup, or claim live compatibility.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -32,8 +33,7 @@ def read_private_backup(path: Path) -> dict:
         os.close(dfd)
     # The wrapper includes both encoded and decoded payloads, so it can exceed
     # the MQTT frame limit. Apply the same duplicate-key and nonfinite checks.
-    obj = json.loads(raw.decode('utf-8'), object_pairs_hook=wire._unique,
-                     parse_constant=wire._constant)
+    obj = json.loads(raw.decode('utf-8'), object_pairs_hook=wire._unique, parse_constant=wire._constant)
     if not isinstance(obj, dict):
         raise ValueError('backup object required')
     return obj
@@ -58,28 +58,47 @@ def inspect_backup(obj: dict) -> dict:
     config, node = decoded['config'], decoded['nodeSetup']['node']
     identity = p.DeviceIdentity(node['endpoint'], config['device']['id'], node['id'])
     plan = StartupPlan(identity, raw['config'], raw['nodeSetup'])
-    topics = {identity.control_topic, '/remote/'+identity.endpoint,
-              '/device/'+identity.receiver, '/subscription/'+identity.receiver}
-    if (not isinstance(obj['topics'], list) or len(obj['topics']) != 4
-            or set(obj['topics']) != topics
-            or obj['node_request_topic'] != '/node/'+identity.endpoint
-            or obj['telemetry_topic'] != identity.telemetry_topic
-            or any(messages[k]['topic'] != identity.control_topic for k in BOOT_ACTIONS if k != 'subscription')
-            or messages['subscription']['topic'] != '/subscription/'+identity.receiver
-            or not plan.matches_request(obj['node_request'])):
+    topics = {
+        identity.control_topic,
+        '/remote/' + identity.endpoint,
+        '/device/' + identity.receiver,
+        '/subscription/' + identity.receiver,
+    }
+    if (
+        not isinstance(obj['topics'], list)
+        or len(obj['topics']) != 4
+        or set(obj['topics']) != topics
+        or obj['node_request_topic'] != '/node/' + identity.endpoint
+        or obj['telemetry_topic'] != identity.telemetry_topic
+        or any(messages[k]['topic'] != identity.control_topic for k in BOOT_ACTIONS if k != 'subscription')
+        or messages['subscription']['topic'] != '/subscription/' + identity.receiver
+        or not plan.matches_request(obj['node_request'])
+    ):
         raise ValueError('identity or route mismatch')
     program = p.WeeklyProgram.decode(decoded['configSchedule']['schedule'])
     p.WeeklyProgram.decode(decoded['configRelaySchedule']['relaySchedule'])
     endpoint = config['endpoint']
-    profiles = {key: endpoint[key+'Temperature'] for key in p.PROFILES}
-    if not isinstance(obj['profiles'], dict) or set(obj['profiles']) != set(p.PROFILES) or any(
-        not p.same_temp(obj['profiles'][k], profiles[k]) for k in p.PROFILES
+    profiles = {key: endpoint[key + 'Temperature'] for key in p.PROFILES}
+    if (
+        not isinstance(obj['profiles'], dict)
+        or set(obj['profiles']) != set(p.PROFILES)
+        or any(not p.same_temp(obj['profiles'][k], profiles[k]) for k in p.PROFILES)
     ):
         raise ValueError('profile mismatch')
-    state = p.Snapshot(endpoint['mode'], endpoint['option'], endpoint['operationMode'],
-                       endpoint['targetTemperature'], profiles, program,
-                       endpoint['openWindowEnable'], endpoint['openWindowDuration'],
-                       endpoint['openWindowState'], None, endpoint.get('rollback'), endpoint.get('rollbackAt'))
+    state = p.Snapshot(
+        endpoint['mode'],
+        endpoint['option'],
+        endpoint['operationMode'],
+        endpoint['targetTemperature'],
+        profiles,
+        program,
+        endpoint['openWindowEnable'],
+        endpoint['openWindowDuration'],
+        endpoint['openWindowState'],
+        None,
+        endpoint.get('rollback'),
+        endpoint.get('rollbackAt'),
+    )
     # Inspect only; station is readable but not a tested writable normal mode.
     return {
         'archive_valid': True,
@@ -88,7 +107,8 @@ def inspect_backup(obj: dict) -> dict:
         'two_startup_messages_valid': True,
         'program_shape_valid': True,
         'historical_state_consistent': True,
-        'historical_normal_write_scope': state.mode in p.TESTED_MODES and not (state.open_window_state or state.rollback or state.rollback_at),
+        'historical_normal_write_scope': state.mode in p.TESTED_MODES
+        and not (state.open_window_state or state.rollback or state.rollback_at),
         'program_codes_supported': not bool(set(program.encode().replace(',', '')) - set(p.CODE_PROFILES)),
         'contains_private_location_fields': 'latitude' in config or 'longitude' in config,
         'contains_private_owner_field': 'owner' in endpoint,
@@ -112,7 +132,7 @@ def inspect_enrollment(config: str, profile: str) -> dict:
         'mqtt_credential_check_configured': enrollment.auth.credentials_sha256 is not None,
         'client_certificate_check_configured': enrollment.auth.certificate_sha256 is not None,
         'discovery_only': enrollment.plan is None,
-        'contains_private_location_fields': any(k in config_message for k in ('latitude','longitude')),
+        'contains_private_location_fields': any(k in config_message for k in ('latitude', 'longitude')),
         'contains_private_owner_field': 'owner' in ep,
         'live_freshness_verified': False,
         'device_authentication_verified': False,
@@ -132,7 +152,11 @@ def main(argv=None) -> int:
     e.add_argument('--profile', required=True)
     args = parser.parse_args(argv)
     try:
-        result = inspect_backup(read_private_backup(args.path)) if args.command == 'backup' else inspect_enrollment(args.config, args.profile)
+        result = (
+            inspect_backup(read_private_backup(args.path))
+            if args.command == 'backup'
+            else inspect_enrollment(args.config, args.profile)
+        )
     except (OSError, ValueError, KeyError, TypeError, OverflowError, RecursionError, AttributeError):
         print(json.dumps({'valid': False, 'startup_approved': False, 'error': 'private_input_invalid_or_unsupported'}))
         return 1

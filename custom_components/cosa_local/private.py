@@ -1,4 +1,5 @@
 """Private file enrollment and entry-bound pending storage. No credential logging."""
+
 from __future__ import annotations
 
 import os
@@ -10,8 +11,13 @@ from dataclasses import dataclass, field
 
 from .protocol_core import mqtt_wire as wire
 from .protocol_core import protocol as p
-from .protocol_core.private_files import (open_private_dir, open_private_file, private_tree_state,
-                                          read_private_file, repair_private_tree)
+from .protocol_core.private_files import (
+    open_private_dir,
+    open_private_file,
+    private_tree_state,
+    read_private_file,
+    repair_private_tree,
+)
 from .protocol_core.transport import LocalMQTT, PeerAuth, StartupPlan, server_context
 
 
@@ -19,15 +25,21 @@ class EnrollmentError(ValueError):
     """Generic error, safe to present without private file contents."""
 
 
-def _directory(path: Path, *, dir_fd: int | None = None,
-               message: str = 'Private directory must be owned by HA and mode 0700') -> int:
+def _directory(
+    path: Path, *, dir_fd: int | None = None, message: str = 'Private directory must be owned by HA and mode 0700'
+) -> int:
     return open_private_dir(path, dir_fd=dir_fd, error=EnrollmentError, message=message)
 
 
 def _read_private(dfd: int, name: str, limit: int) -> bytes:
-    raw = read_private_file(dfd, name, limit=limit, error=EnrollmentError,
-                            message='Private file must be owned by HA and mode 0600',
-                            size_message='Private file size invalid')
+    raw = read_private_file(
+        dfd,
+        name,
+        limit=limit,
+        error=EnrollmentError,
+        message='Private file must be owned by HA and mode 0600',
+        size_message='Private file size invalid',
+    )
     if not raw:
         raise EnrollmentError('Private file size invalid')
     return raw
@@ -137,12 +149,22 @@ def load_enrollment(config: str, profile: str) -> Enrollment:
         if version == 2:
             required |= {'startup_policy'}
             allowed |= {'startup_policy'}
-        if not required <= obj.keys() or obj.keys() - allowed or (version == 2 and obj['startup_policy'] != 'discovery_only'):
+        if (
+            not required <= obj.keys()
+            or obj.keys() - allowed
+            or (version == 2 and obj['startup_policy'] != 'discovery_only')
+        ):
             raise EnrollmentError('Invalid enrollment schema')
         host, port = obj['host'], obj['port']
-        if not isinstance(host, str) or not LocalMQTT._local_host(host) or type(port) is not int or not 1 <= port <= 65535:
+        if (
+            not isinstance(host, str)
+            or not LocalMQTT._local_host(host)
+            or type(port) is not int
+            or not 1 <= port <= 65535
+        ):
             raise EnrollmentError('Explicit private IP and port required')
         identity = p.DeviceIdentity(**obj['identity'])
+
         def digest(key):
             if key not in obj:
                 return None
@@ -150,17 +172,34 @@ def load_enrollment(config: str, profile: str) -> Enrollment:
             if not isinstance(val, str) or not re.fullmatch(r'[0-9a-f]{64}', val):
                 raise EnrollmentError('Invalid digest')
             return bytes.fromhex(val)
-        auth = PeerAuth(obj['client_id'], certificate_sha256=digest('client_cert_sha256'), credentials_sha256=digest('credential_digest_sha256'))
+
+        auth = PeerAuth(
+            obj['client_id'],
+            certificate_sha256=digest('client_cert_sha256'),
+            credentials_sha256=digest('credential_digest_sha256'),
+        )
         # Version 2 is explicitly read-only: never load a mutable startup archive.
-        plan = (StartupPlan(identity, _read_private(dfd, 'config.json', wire.MAX_PACKET),
-                            _read_private(dfd, 'node_setup.json', wire.MAX_PACKET))
-                if version == 1 else None)
+        plan = (
+            StartupPlan(
+                identity,
+                _read_private(dfd, 'config.json', wire.MAX_PACKET),
+                _read_private(dfd, 'node_setup.json', wire.MAX_PACKET),
+            )
+            if version == 1
+            else None
+        )
         # TLS reads via procfd paths referring to already checked file descriptors.
         files = []
         try:
             for filename in ('server.pem', 'server.key') + (('client_ca.pem',) if auth.certificate_sha256 else ()):
-                fd = open_private_file(dfd, filename, limit=65536, error=EnrollmentError,
-                                       message='Invalid private TLS file', size_message='Invalid private TLS file')
+                fd = open_private_file(
+                    dfd,
+                    filename,
+                    limit=65536,
+                    error=EnrollmentError,
+                    message='Invalid private TLS file',
+                    size_message='Invalid private TLS file',
+                )
                 files.append(fd)
                 if os.fstat(fd).st_size == 0:
                     raise EnrollmentError('Invalid private TLS file')

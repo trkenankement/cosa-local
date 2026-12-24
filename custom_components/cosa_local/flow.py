@@ -3,6 +3,7 @@
 Pure arithmetic, no Home Assistant imports. Sources and reasoning:
 docs/petek-suyu-sicakligi.md
 """
+
 from __future__ import annotations
 
 import math
@@ -16,10 +17,18 @@ UNDERFLOOR_MAX = 45.0
 CONDENSING_RETURN = 54.0
 
 DEFAULTS = {
-    'method': 'radiator', 'emitter': 'radiator',
-    'design_outdoor': -3.0, 'design_flow': 60.0, 'design_return': 45.0,
-    'slope': 1.4, 'level': 0.0, 'min_flow': 38.0, 'max_flow': 65.0,
-    'room_gain': 2.0, 'gains': 0.0, 'learn': True,
+    'method': 'radiator',
+    'emitter': 'radiator',
+    'design_outdoor': -3.0,
+    'design_flow': 60.0,
+    'design_return': 45.0,
+    'slope': 1.4,
+    'level': 0.0,
+    'min_flow': 38.0,
+    'max_flow': 65.0,
+    'room_gain': 2.0,
+    'gains': 0.0,
+    'learn': True,
 }
 
 
@@ -112,11 +121,17 @@ def calculate(cfg, room_target, outdoor, room=None, trim=0.0) -> dict:
     wanted = base + correction + trim
     flow = clamp(wanted, low, high)
     spread = (cfg['design_flow'] - cfg['design_return']) * load_ratio(
-        room_target, outdoor, cfg['design_outdoor'], cfg['gains'])
+        room_target, outdoor, cfg['design_outdoor'], cfg['gains']
+    )
     return {
-        'flow': round(flow, 1), 'curve': round(base, 1), 'room_correction': round(correction, 1),
-        'trim': round(trim, 1), 'outdoor': round(outdoor, 1), 'method': cfg['method'],
-        'return_estimate': round(flow - spread, 1), 'condensing': flow - spread < CONDENSING_RETURN,
+        'flow': round(flow, 1),
+        'curve': round(base, 1),
+        'room_correction': round(correction, 1),
+        'trim': round(trim, 1),
+        'outdoor': round(outdoor, 1),
+        'method': cfg['method'],
+        'return_estimate': round(flow - spread, 1),
+        'condensing': flow - spread < CONDENSING_RETURN,
         'limit': 'high' if wanted > high else 'low' if wanted < low else None,
     }
 
@@ -254,6 +269,7 @@ class BoundTrim:
             v = stored.get(key)
             ok = stored_number(v)
             return float(v) if ok else default
+
         self.value = clamp(num('value', 0.0), -self.LIMIT, self.LIMIT)
         self.low = num('low', -math.inf)
         self.high = num('high', math.inf)
@@ -263,8 +279,11 @@ class BoundTrim:
         self.reset()
 
     def to_json(self) -> dict:
-        return {'value': self.value, 'low': self.low if math.isfinite(self.low) else None,
-                'high': self.high if math.isfinite(self.high) else None}
+        return {
+            'value': self.value,
+            'low': self.low if math.isfinite(self.low) else None,
+            'high': self.high if math.isfinite(self.high) else None,
+        }
 
     def reset(self):
         self.start = self.last = None

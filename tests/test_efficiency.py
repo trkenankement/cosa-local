@@ -1,4 +1,5 @@
 """Efficiency and savings estimate: physics checked against published values."""
+
 import unittest
 
 from custom_components.cosa_local import efficiency as e, flow
@@ -29,7 +30,7 @@ class CombustionTests(unittest.TestCase):
 
 class DemandTests(unittest.TestCase):
     def test_setpoint_saving_is_one_over_mean_difference(self):
-        hours = [(21.0, 5.0, 3600)] * 10       # 16 K - 3 K gains = 13 K
+        hours = [(21.0, 5.0, 3600)] * 10  # 16 K - 3 K gains = 13 K
         self.assertAlmostEqual(e.setpoint_saving(hours, 3.0), 1 / 13)
 
     def test_schedule_saving_uses_measured_room(self):
@@ -126,7 +127,7 @@ class StatisticsOutdoorTests(unittest.TestCase):
         old = {'version': 1, 'hours': {str(t): [60.0, 60.0] + [0.0] * 19}}
         restored = LocalStatistics(old, now=t + 120)
         self.assertEqual(len(restored.hours[t]), len(s.hours[t]))
-        self.assertEqual(restored.hourly(1, 'UTC', now=t + 120), [])   # no outdoor before v2
+        self.assertEqual(restored.hourly(1, 'UTC', now=t + 120), [])  # no outdoor before v2
 
     def test_unknown_outdoor_keeps_indoor_sample(self):
         t = 1796601600

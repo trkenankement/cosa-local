@@ -1,4 +1,5 @@
 """icons.json and quality_scale.yaml stay in step with the entities and translations."""
+
 import json
 from pathlib import Path
 import re
@@ -6,8 +7,13 @@ import unittest
 
 ROOT = Path(__file__).parents[1] / 'custom_components' / 'cosa_local'
 # Home Assistant picks a fitting icon for these from the device class.
-BY_DEVICE_CLASS = {('sensor', 'temperature'), ('sensor', 'humidity'), ('sensor', 'rssi'),
-                   ('binary_sensor', 'connected'), ('binary_sensor', 'pending')}
+BY_DEVICE_CLASS = {
+    ('sensor', 'temperature'),
+    ('sensor', 'humidity'),
+    ('sensor', 'rssi'),
+    ('binary_sensor', 'connected'),
+    ('binary_sensor', 'pending'),
+}
 
 
 class EntityFilesTests(unittest.TestCase):
@@ -24,6 +30,7 @@ class EntityFilesTests(unittest.TestCase):
         def names(value):
             for item in value.values():
                 yield from names(item) if isinstance(item, dict) else [item]
+
         for icon in names(self.icons):
             self.assertRegex(icon, r'^mdi:[a-z0-9-]+$')
 

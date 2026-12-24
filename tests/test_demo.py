@@ -1,4 +1,5 @@
 """The simulation behaves like a heated flat, so the whole panel can be tried without a device."""
+
 from datetime import datetime, timedelta, timezone
 import unittest
 
@@ -23,8 +24,9 @@ class LiveSimulationTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.elapsed = 0.0
         self.peer = demo.DemoPeer(Journal())
-        self.peer.controller = Controller(self.peer.identity, self.peer, Journal(), timeout=1,
-                                          clock=lambda: self.elapsed, now=self.now)
+        self.peer.controller = Controller(
+            self.peer.identity, self.peer, Journal(), timeout=1, clock=lambda: self.elapsed, now=self.now
+        )
         self.controller = self.peer.controller
         await self.peer.start()
         self.peer.live(demo.House(21.9), self.now)
@@ -39,8 +41,14 @@ class LiveSimulationTests(unittest.IsolatedAsyncioTestCase):
             self.elapsed += 60
             self.peer.tick()
             snap = self.controller.snapshot()
-            seen.append((snap.option, snap.target, self.controller.reading('temperature'),
-                         self.controller.live.health['combiState'] == 'on'))
+            seen.append(
+                (
+                    snap.option,
+                    snap.target,
+                    self.controller.reading('temperature'),
+                    self.controller.live.health['combiState'] == 'on',
+                )
+            )
         return seen
 
     def test_room_follows_the_burner_and_the_burner_follows_the_target(self):
@@ -59,12 +67,12 @@ class LiveSimulationTests(unittest.IsolatedAsyncioTestCase):
     async def test_commands_change_the_flat(self):
         self.run_for(0.5)
         self.assertEqual((await self.controller.execute('manual', profile='custom')).result, 'confirmed')
-        self.assertEqual(self.controller.live.health['combiState'], 'on')     # 23 °C asked: heats at once
+        self.assertEqual(self.controller.live.health['combiState'], 'on')  # 23 °C asked: heats at once
         self.assertGreater(self.run_for(1)[-1][2], 22.4)
         await self.controller.execute('ventilation_on')
-        self.assertEqual({row[3] for row in self.run_for(0.2)}, {False})      # heating rests
+        self.assertEqual({row[3] for row in self.run_for(0.2)}, {False})  # heating rests
         self.run_for(0.1)
-        self.assertEqual(self.controller.snapshot().mode, 'manual')           # over after 15 minutes
+        self.assertEqual(self.controller.snapshot().mode, 'manual')  # over after 15 minutes
 
     def test_past_fills_every_part_of_the_statistics(self):
         house, stats, cold = demo.past(PROFILES, MONDAY.timestamp(), timezone.utc)

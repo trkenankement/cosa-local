@@ -1,4 +1,5 @@
 """Regression checks for command ownership, revision and cancellation."""
+
 import asyncio
 from types import SimpleNamespace
 import unittest
@@ -13,7 +14,9 @@ class ControlRaces(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         t = self.device = fixture.RuntimeTests()
         await t.asyncSetUp()
-        self.runtime = EntryRuntime(SimpleNamespace(controller=t.c, connection_status=lambda: {}, expire_pairing=lambda: None), 'device')
+        self.runtime = EntryRuntime(
+            SimpleNamespace(controller=t.c, connection_status=lambda: {}, expire_pairing=lambda: None), 'device'
+        )
         self.runtime.refresh = lambda: None
         self.entry = SimpleNamespace(options={'ha_schedule': True})
         self.control = LocalControl(self.runtime, self.entry)
@@ -28,7 +31,7 @@ class ControlRaces(unittest.IsolatedAsyncioTestCase):
             t.receive({'targetTemperatures': fixture.PROFILES}, action='deviceSetTemp')
 
         t.transport.publish = publish
-        t.receiver(schedule=','.join(['3'*96]*7), schedulePresetType=4)
+        t.receiver(schedule=','.join(['3' * 96] * 7), schedulePresetType=4)
         t.control(mode='schedule')
 
     async def test_allowed_schedule(self):
@@ -68,9 +71,9 @@ class ControlRaces(unittest.IsolatedAsyncioTestCase):
     async def test_pid_edit_during_send_lock_is_not_overwritten(self):
         t = self.device
         t.control()
-        old = {'heating': True, 'cooling': False, 'pidWindowLow': .2, 'pidWindowHigh': .2}
+        old = {'heating': True, 'cooling': False, 'pidWindowLow': 0.2, 'pidWindowHigh': 0.2}
         t.receiver(combiSettings=old)
-        self.before_wire = lambda: t.receiver(combiSettings={**old, 'pidWindowHigh': .7})
+        self.before_wire = lambda: t.receiver(combiSettings={**old, 'pidWindowHigh': 0.7})
         with self.assertRaises(StaleState):
-            await t.c.execute_if_revision(t.c.control_revision(), 'pid_window', low=.3, high=.2)
+            await t.c.execute_if_revision(t.c.control_revision(), 'pid_window', low=0.3, high=0.2)
         self.assertFalse(t.transport.sent)

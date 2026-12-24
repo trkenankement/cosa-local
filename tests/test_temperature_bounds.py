@@ -1,4 +1,5 @@
 """Device write bounds for profile temperatures (5.0-32.0 C, 0.1 C step)."""
+
 from datetime import datetime, timezone
 import unittest
 
@@ -16,7 +17,7 @@ class TemperatureBoundTests(unittest.TestCase):
     def test_exact_bounds_are_accepted(self):
         self.assertEqual(written(5.0), 5.0)
         self.assertEqual(written(32.0), 32.0)
-        self.assertEqual(written(5), 5.0)      # int input
+        self.assertEqual(written(5), 5.0)  # int input
         self.assertEqual(written(32), 32.0)
 
     def test_outside_bounds_are_refused(self):

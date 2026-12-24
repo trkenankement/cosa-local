@@ -2,6 +2,7 @@
 
 The test modules here skip (pytest.importorskip) when homeassistant is missing.
 """
+
 import json
 import re
 import sys
@@ -29,8 +30,10 @@ def hass_config_dir(hass_tmp_config_dir):
 
 # ---- every dialog shown by any test has its texts (D09) --------------------
 
-TRANSLATIONS = {language: json.loads(Path(ROOT, 'custom_components/cosa_local/translations', f'{language}.json').read_text('utf-8'))
-                for language in ('en', 'tr')}
+TRANSLATIONS = {
+    language: json.loads(Path(ROOT, 'custom_components/cosa_local/translations', f'{language}.json').read_text('utf-8'))
+    for language in ('en', 'tr')
+}
 
 
 def _placeholders(text):
@@ -40,13 +43,17 @@ def _placeholders(text):
 def _texts(flow, language):
     """The part of the translation file that this dialog uses."""
     from homeassistant.config_entries import ConfigFlow, OptionsFlow
+
     texts = TRANSLATIONS[language]
     if isinstance(flow, ConfigFlow):
         return texts['config']
     if isinstance(flow, OptionsFlow):
         return texts['options']
-    issue = {'BootstrapFileFlow': 'bootstrap_file_left', 'StatisticsClockFlow': 'statistics_clock',
-             'StorePermissionsFlow': 'store_permissions'}[type(flow).__name__]
+    issue = {
+        'BootstrapFileFlow': 'bootstrap_file_left',
+        'StatisticsClockFlow': 'statistics_clock',
+        'StorePermissionsFlow': 'store_permissions',
+    }[type(flow).__name__]
     return texts['issues'][issue]['fix_flow']
 
 
@@ -91,6 +98,7 @@ def missing_texts(texts, result):
 @pytest.fixture(autouse=True)
 def dialogs_have_texts(monkeypatch):
     from homeassistant.data_entry_flow import FlowHandler
+
     problems = []
 
     def checked(show):
@@ -100,7 +108,9 @@ def dialogs_have_texts(monkeypatch):
                 for language in TRANSLATIONS:
                     problems.extend((language, text) for text in missing_texts(_texts(self, language), result))
             return result
+
         return wrapper
+
     for name in ('async_show_form', 'async_show_menu', 'async_show_progress', 'async_abort'):
         monkeypatch.setattr(FlowHandler, name, checked(getattr(FlowHandler, name)))
     yield

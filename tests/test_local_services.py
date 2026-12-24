@@ -1,4 +1,5 @@
 """Local DNS and clock service: foreign, broken and excessive requests."""
+
 import asyncio
 import socket
 import struct
@@ -17,8 +18,14 @@ def query(name=KNOWN, qtype=1):
 class BrokenQueryTests(unittest.TestCase):
     def test_unreadable_names_are_dropped(self):
         head = struct.pack('!6H', 7, 0x0100, 1, 0, 0, 0)
-        for body in (b'\x05abc', b'\xc0\x0c\0\x01\0\x01', b'\x01a' * 17 + b'\0\0\x01\0\x01',
-                     b'\x01\xff\0\0\x01\0\x01', b'\x01a', b'\x01a\0\0'):
+        for body in (
+            b'\x05abc',
+            b'\xc0\x0c\0\x01\0\x01',
+            b'\x01a' * 17 + b'\0\0\x01\0\x01',
+            b'\x01\xff\0\0\x01\0\x01',
+            b'\x01a',
+            b'\x01a\0\0',
+        ):
             with self.subTest(body=body):
                 self.assertIsNone(ls.dns_answer(head + body, '192.168.0.10'))
         self.assertIsNone(ls.dns_answer(b'short', '192.168.0.10'))
@@ -26,7 +33,9 @@ class BrokenQueryTests(unittest.TestCase):
 
 class ServiceTests(unittest.IsolatedAsyncioTestCase):
     async def start(self, **options):
-        service = ls.LocalServices('127.0.0.1', **{'dns': True, 'clock': True, 'dns_port': 0, 'clock_port': 0, **options})
+        service = ls.LocalServices(
+            '127.0.0.1', **{'dns': True, 'clock': True, 'dns_port': 0, 'clock_port': 0, **options}
+        )
         self.addAsyncCleanup(service.close)
         return service, await service.start()
 
@@ -79,7 +88,9 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
             port = taken.getsockname()[1]
             with self.assertLogs(ls.__name__, 'ERROR') as log:
                 service, status = await self.start(clock_port=port)
-            self.assertEqual((status['dns_running'], status['clock_running'], status['clock_error']), (True, False, True))
+            self.assertEqual(
+                (status['dns_running'], status['clock_running'], status['clock_error']), (True, False, True)
+            )
             with self.assertLogs(ls.__name__, 'ERROR'):
                 _, status = await self.start(dns_port=port)
             self.assertEqual((status['dns_running'], status['clock_running'], status['dns_error']), (False, True, True))

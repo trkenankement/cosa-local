@@ -9,6 +9,7 @@ Clock: answers ``GET``/``HEAD`` on any path, like the real server, with
 UTC ISO-8601 milliseconds (``YYYY-MM-DDTHH:MM:SS.sssZ``) plus an HTTP Date
 header. The time comes from the HA host clock; no NTP/HTTP request is made.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -56,7 +57,7 @@ def _qname(packet: bytes, pos: int) -> tuple[str, int]:
             return '.'.join(labels).lower(), pos + 1
         if n & 0xC0 or n > 63 or pos + 1 + n > len(packet):
             raise ValueError('unsupported name')
-        labels.append(packet[pos + 1:pos + 1 + n].decode('ascii', 'strict'))
+        labels.append(packet[pos + 1 : pos + 1 + n].decode('ascii', 'strict'))
         pos += 1 + n
         if len(labels) > 16:
             raise ValueError('name too long')
@@ -71,10 +72,10 @@ def dns_answer(query: bytes, answer_ip: str) -> tuple[bytes, str | None] | None:
         return None
     try:
         name, pos = _qname(query, 12)
-        qtype, qclass = struct.unpack('!2H', query[pos:pos + 4])
+        qtype, qclass = struct.unpack('!2H', query[pos : pos + 4])
     except (ValueError, struct.error, UnicodeDecodeError):
         return None
-    question = query[12:pos + 4]
+    question = query[12 : pos + 4]
     rd = flags & 0x0100
     known = name in SERVICE_NAMES and qclass == 1
     if known and qtype == 1:
@@ -101,7 +102,7 @@ class _DnsUdp(asyncio.DatagramProtocol):
 
 
 MAX_DNS_TCP = 8
-MAX_CLOCK = 8          # concurrent clock connections
+MAX_CLOCK = 8  # concurrent clock connections
 SOURCE_RATE, SOURCE_BURST = 2.0, 10.0  # per LAN client (the device asks a few names at boot)
 MAX_SOURCES = 64
 _METHOD = re.compile(r'[A-Z]{1,8}')
@@ -110,9 +111,18 @@ _METHOD = re.compile(r'[A-Z]{1,8}')
 class LocalServices:
     """Lifecycle owned by the HA config entry. Failures are reported, not hidden."""
 
-    def __init__(self, host: str, *, dns: bool, clock: bool, clients: Iterable[str] = (),
-                 now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
-                 dns_port: int = 53, clock_port: int = 80, rate_per_second: int = 50):
+    def __init__(
+        self,
+        host: str,
+        *,
+        dns: bool,
+        clock: bool,
+        clients: Iterable[str] = (),
+        now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+        dns_port: int = 53,
+        clock_port: int = 80,
+        rate_per_second: int = 50,
+    ):
         self.host, self.dns_enabled, self.clock_enabled = lan_ipv4(host, allow_loopback=True), dns, clock
         self.clients = frozenset(str(ipaddress.ip_address(c)) for c in clients)
         self.now, self.dns_port, self.clock_port = now, dns_port, clock_port
@@ -125,9 +135,16 @@ class LocalServices:
         self._tcp_open = 0  # concurrent DNS-over-TCP connections
         self._clock_open = 0  # concurrent clock (HTTP) connections
         self._sources: dict[str, tuple[float, float]] = {}  # client -> (tokens, stamp)
-        self.status = {'dns_running': False, 'clock_running': False, 'dns_error': False, 'clock_error': False,
-                       'dns_queries': 0, 'dns_unknown_queries': 0, 'clock_requests': 0,
-                       'clock_host_requests': 0}
+        self.status = {
+            'dns_running': False,
+            'clock_running': False,
+            'dns_error': False,
+            'clock_error': False,
+            'dns_queries': 0,
+            'dns_unknown_queries': 0,
+            'clock_requests': 0,
+            'clock_host_requests': 0,
+        }
         self.last_names: dict[str, str] = {}
         self.last_clock_request: str | None = None
 
@@ -156,7 +173,8 @@ class LocalServices:
         # The configured device is never rate limited: a flood spoofing its address
         # must not starve its real queries (answers only go back to the device).
         if not _client_ok(client, self.clients) or (
-                client not in self.clients and (not self._allow_source(client) or not self._allow())):
+            client not in self.clients and (not self._allow_source(client) or not self._allow())
+        ):
             return None
         result = dns_answer(data, self.host)
         if result is None:
@@ -195,16 +213,23 @@ class LocalServices:
         self._clock_open += 1
         try:
             peer = writer.get_extra_info('peername')
-            if (self._clock_open > MAX_CLOCK or not peer or not _client_ok(peer[0], self.clients)
-                    or not self._allow_source(peer[0]) or not self._allow('clock')):
+            if (
+                self._clock_open > MAX_CLOCK
+                or not peer
+                or not _client_ok(peer[0], self.clients)
+                or not self._allow_source(peer[0])
+                or not self._allow('clock')
+            ):
                 return
             raw = await asyncio.wait_for(reader.readuntil(b'\r\n\r\n'), 3)
             if len(raw) > 4096:
                 return
             lines = raw.decode('ascii').split('\r\n')
             parts = lines[0].split()
-            host = next((x.split(':', 1)[1].strip().split(':')[0].lower() for x in lines[1:]
-                         if x.lower().startswith('host:')), '')
+            host = next(
+                (x.split(':', 1)[1].strip().split(':')[0].lower() for x in lines[1:] if x.lower().startswith('host:')),
+                '',
+            )
             # The real server (Express) answers GET/HEAD on every path and Host
             # header with the time and only rejects other methods; the request
             # the firmware sends is not known exactly, so mirror that behaviour.
@@ -219,22 +244,31 @@ class LocalServices:
                 # Any LAN client can reach this port: only the first request is
                 # logged at info level, later changes at debug.
                 (_LOGGER.info if self.last_clock_request is None else _LOGGER.debug)(
-                    'Cosa Local clock request: %s (host %s)', request,
-                    'clock' if host == CLOCK_HOST else 'other')
+                    'Cosa Local clock request: %s (host %s)', request, 'clock' if host == CLOCK_HOST else 'other'
+                )
                 self.last_clock_request = request
             if parts[0] not in ('GET', 'HEAD'):
                 writer.write(b'HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n')
                 return
             now = self.now()
             body = utc_body(now)
-            head = (f'HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {len(body)}\r\n'
-                    f'Date: {formatdate(now.timestamp(), usegmt=True)}\r\nConnection: close\r\n\r\n').encode()
+            head = (
+                f'HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {len(body)}\r\n'
+                f'Date: {formatdate(now.timestamp(), usegmt=True)}\r\nConnection: close\r\n\r\n'
+            ).encode()
             writer.write(head if parts[0] == 'HEAD' else head + body)
             await asyncio.wait_for(writer.drain(), 3)
             self.status['clock_requests'] += 1
             if host == CLOCK_HOST:
                 self.status['clock_host_requests'] += 1
-        except (OSError, UnicodeError, ValueError, asyncio.TimeoutError, asyncio.IncompleteReadError, asyncio.LimitOverrunError):
+        except (
+            OSError,
+            UnicodeError,
+            ValueError,
+            asyncio.TimeoutError,
+            asyncio.IncompleteReadError,
+            asyncio.LimitOverrunError,
+        ):
             pass
         finally:
             self._clock_open -= 1
@@ -245,7 +279,9 @@ class LocalServices:
         self._stamp = dict.fromkeys(self._stamp, loop.time())
         if self.dns_enabled:
             try:
-                udp, _ = await loop.create_datagram_endpoint(lambda: _DnsUdp(self), local_addr=(self.host, self.dns_port))
+                udp, _ = await loop.create_datagram_endpoint(
+                    lambda: _DnsUdp(self), local_addr=(self.host, self.dns_port)
+                )
                 self._servers.append(udp)
                 tcp = await asyncio.start_server(self._dns_tcp, self.host, self.dns_port, limit=MAX_QUERY + 2)
                 self._servers.append(tcp)

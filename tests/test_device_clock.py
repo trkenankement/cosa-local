@@ -1,4 +1,5 @@
 """Device clock offset is measured at reception, not when HA reads the sensor."""
+
 import time
 import unittest
 from datetime import datetime, timezone
@@ -10,8 +11,9 @@ from custom_components.cosa_local.ha_runtime import EntryRuntime
 
 def stub(extra, zone='Europe/Istanbul'):
     endpoint = {} if zone is None else {'timeZone': zone}
-    s = SimpleNamespace(auto=SimpleNamespace(state=SimpleNamespace(extra=extra),
-                        template={'config': {'endpoint': endpoint}}))
+    s = SimpleNamespace(
+        auto=SimpleNamespace(state=SimpleNamespace(extra=extra), template={'config': {'endpoint': endpoint}})
+    )
     s._tz_offset = lambda now: EntryRuntime._tz_offset(s, now)
     return s
 
@@ -21,7 +23,9 @@ class DeviceClockTests(unittest.TestCase):
         received = time.time() - 600  # report arrived 10 minutes ago
         local = datetime.fromtimestamp(received, timezone.utc).astimezone(ZoneInfo('Europe/Istanbul'))
         wall = received + local.utcoffset().total_seconds() + 25
-        source, offset = EntryRuntime.device_clock(stub({'hasTime': 'boot', 'time': int(wall), 'time_received': received}))
+        source, offset = EntryRuntime.device_clock(
+            stub({'hasTime': 'boot', 'time': int(wall), 'time_received': received})
+        )
         self.assertEqual(source, 'boot')
         self.assertLessEqual(abs(offset - 25), 1)
 
@@ -45,7 +49,9 @@ class TimeZoneEdgeTests(unittest.TestCase):
     def offset_at(self, received, zone='Europe/Berlin', ahead=25):
         local = datetime.fromtimestamp(received, timezone.utc).astimezone(ZoneInfo(zone))
         wall = received + local.utcoffset().total_seconds() + ahead
-        return EntryRuntime.device_clock(stub({'hasTime': 'boot', 'time': int(wall), 'time_received': received}, zone))[1]
+        return EntryRuntime.device_clock(stub({'hasTime': 'boot', 'time': int(wall), 'time_received': received}, zone))[
+            1
+        ]
 
     def test_berlin_spring_forward(self):
         switch = datetime(2026, 3, 29, 1, 0, tzinfo=timezone.utc).timestamp()  # 02:00 CET -> 03:00 CEST
@@ -90,15 +96,21 @@ class TimeZoneEdgeTests(unittest.TestCase):
 class ClockHealthTests(unittest.TestCase):
     def test_missing_needs_ten_minutes_and_clears(self):
         from custom_components.cosa_local.clock_health import ClockHealth
-        t = [0.0]; h = ClockHealth(clock=lambda: t[0])
+
+        t = [0.0]
+        h = ClockHealth(clock=lambda: t[0])
         self.assertIsNone(h.problem('na', None))
-        t[0] = 599; self.assertIsNone(h.problem('na', None))
-        t[0] = 600; self.assertEqual(h.problem('na', None), 'missing')
+        t[0] = 599
+        self.assertIsNone(h.problem('na', None))
+        t[0] = 600
+        self.assertEqual(h.problem('na', None), 'missing')
         self.assertIsNone(h.problem('boot', 25))
-        t[0] = 700; self.assertIsNone(h.problem('na', None))
+        t[0] = 700
+        self.assertIsNone(h.problem('na', None))
 
     def test_drift(self):
         from custom_components.cosa_local.clock_health import ClockHealth
+
         h = ClockHealth(clock=lambda: 0.0)
         self.assertIsNone(h.problem('boot', 300))
         self.assertEqual(h.problem('boot', -301), 'drift')
@@ -106,18 +118,20 @@ class ClockHealthTests(unittest.TestCase):
 
     def test_unknown_offset_is_not_drift(self):
         from custom_components.cosa_local.clock_health import ClockHealth
+
         h = ClockHealth(clock=lambda: 0.0)
         for source in ('boot', 'nuvia'):
             self.assertIsNone(h.problem(source, None))
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     unittest.main()
 
 
 class ClockJumpTests(unittest.TestCase):
     def test_update_check_interval_reveals_clock_step(self):
         from custom_components.cosa_local.protocol_core.transport import LocalMQTT
+
         fake = SimpleNamespace(clock_jumps=[])
         session = SimpleNamespace(update_check_at=None)
         check = lambda at: LocalMQTT._update_check(fake, session, at)

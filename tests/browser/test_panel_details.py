@@ -1,4 +1,5 @@
 """Smaller faults of the panel: each test names the item of docs/is-listesi.md it belongs to."""
+
 import json
 
 import pytest
@@ -10,10 +11,37 @@ from panel_page import commands, paint, poll, save, status, tab  # noqa: E402
 
 THREE = """entries=[{entry_id:'sim',simulation:true,title:'Simülasyon'},{entry_id:'fixture-entry',simulation:false,title:'Salon'},
   {entry_id:'second',simulation:false,title:'Ofis'}];"""
-DAY = {'available': True, 'valid': 80000, 'expected': 86400, 'heat': 30000, 'ratio': .35, 'coverage': .95, 'comfort': .9,
-       'eligible': 70000, 'mae': .2, 'cold': .1, 'hot': .1, 'starts': 40, 'cycle': 300, 'room': 21, 'target': 21, 'series': []}
-FLOW = {'flow': 50, 'curve': 48, 'room_correction': 2, 'trim': 0, 'outdoor': 3, 'condensing': True, 'manual': 52,
-        'boiler_set': 48, 'boiler_mode': 'fixed', 'adequacy': 'short', 'raise_to': 51}
+DAY = {
+    'available': True,
+    'valid': 80000,
+    'expected': 86400,
+    'heat': 30000,
+    'ratio': 0.35,
+    'coverage': 0.95,
+    'comfort': 0.9,
+    'eligible': 70000,
+    'mae': 0.2,
+    'cold': 0.1,
+    'hot': 0.1,
+    'starts': 40,
+    'cycle': 300,
+    'room': 21,
+    'target': 21,
+    'series': [],
+}
+FLOW = {
+    'flow': 50,
+    'curve': 48,
+    'room_correction': 2,
+    'trim': 0,
+    'outdoor': 3,
+    'condensing': True,
+    'manual': 52,
+    'boiler_set': 48,
+    'boiler_mode': 'fixed',
+    'adequacy': 'short',
+    'raise_to': 51,
+}
 
 
 def text(page):
@@ -37,7 +65,8 @@ def statistics(page, answer):
 
 def with_flow(page, **values):
     """The device tab with a boiler card; the values are saved in entities of Home Assistant."""
-    page.evaluate("""flow => {
+    page.evaluate(
+        """flow => {
       window.flow = flow; window.services = [];
       const get = fakeHass.callWS;
       fakeHass.callWS = async msg => {
@@ -46,7 +75,9 @@ def with_flow(page, **values):
         return result;
       };
       fakeHass.callService = async (domain, service, data) => { services.push(data.value); flow.boiler_set = data.value; };
-    }""", {**FLOW, **values})
+    }""",
+        {**FLOW, **values},
+    )
     tab(page, 'device')
     poll(page)
 
@@ -56,6 +87,7 @@ def undo_steps(page):
 
 
 # ---- A07: the right device and the last place ------------------------------
+
 
 def test_a07_real_device_comes_before_the_simulation(open_panel):
     page = open_panel(setup=THREE)
@@ -76,6 +108,7 @@ def test_a07_last_device_and_tab_after_closing_the_browser_tab(open_panel):
 
 
 # ---- A10, A16, A47: selecting and copying ----------------------------------
+
 
 def test_a10_no_day_chosen_says_so(page):
     tab(page, 'program')
@@ -130,46 +163,70 @@ def test_a47_copying_an_equal_day_changes_nothing(page):
 
 # ---- A11, A12, A13: statistics ---------------------------------------------
 
-@pytest.mark.parametrize(('start', 'end', 'message'), [
-    ('2026-05-10', '2026-05-01', 'Bitiş, başlangıçtan önce olamaz.'),
-    ('2024-01-01', '2026-01-01', 'Bir seferde en fazla 367 gün seçebilirsiniz.'),
-    ('2026-05-01', '2999-01-01', 'Bitiş bugünden sonra olamaz.'),
-    ('', '2026-05-01', 'Başlangıç ve bitiş tarihini seçin.'),
-])
+
+@pytest.mark.parametrize(
+    ('start', 'end', 'message'),
+    [
+        ('2026-05-10', '2026-05-01', 'Bitiş, başlangıçtan önce olamaz.'),
+        ('2024-01-01', '2026-01-01', 'Bir seferde en fazla 367 gün seçebilirsiniz.'),
+        ('2026-05-01', '2999-01-01', 'Bitiş bugünden sonra olamaz.'),
+        ('', '2026-05-01', 'Başlangıç ve bitiş tarihini seçin.'),
+    ],
+)
 def test_a11_date_range_names_the_real_problem(page, start, end, message):
     statistics(page, DAY)
     page.locator('#stats-dates').click()
-    page.evaluate("d=>{d.forEach(([k,v])=>{const e=ui().shadowRoot.getElementById(k);e.value=v;e.dispatchEvent(new Event('input'))})}",
-                  [['stats-start', start], ['stats-end', end]])
+    page.evaluate(
+        "d=>{d.forEach(([k,v])=>{const e=ui().shadowRoot.getElementById(k);e.value=v;e.dispatchEvent(new Event('input'))})}",
+        [['stats-start', start], ['stats-end', end]],
+    )
     page.locator('#stats-custom').click()
     expect(status(page).locator('.statusText')).to_have_text(message)
     expect(page.get_by_role('alert')).to_have_text(message)
-    page.evaluate("d=>{d.forEach(([k,v])=>{const e=ui().shadowRoot.getElementById(k);e.value=v;e.dispatchEvent(new Event('input'))})}",
-                  [['stats-start', '2026-05-01'], ['stats-end', '2026-05-10']])
+    page.evaluate(
+        "d=>{d.forEach(([k,v])=>{const e=ui().shadowRoot.getElementById(k);e.value=v;e.dispatchEvent(new Event('input'))})}",
+        [['stats-start', '2026-05-01'], ['stats-end', '2026-05-10']],
+    )
     page.locator('#stats-custom').click()
     expect(status(page)).to_have_count(0)
     page.wait_for_function("sent('statistics').at(-1).start==='2026-05-01'")
 
 
-@pytest.mark.parametrize(('saving', 'expected', 'unexpected'), [
-    (-0.2, 'Kombi ayarınız zaten uygun', '%−0,2'),
-    (0.3, 'Kombi ayarınız zaten uygun', 'kazandırır'),
-    (-3.1, 'gazı yaklaşık %3,1 artırır', 'kazandırır'),
-    (2.1, 'gazın yaklaşık %2,1 kadarını kazandırır', 'zaten uygun'),
-])
+@pytest.mark.parametrize(
+    ('saving', 'expected', 'unexpected'),
+    [
+        (-0.2, 'Kombi ayarınız zaten uygun', '%−0,2'),
+        (0.3, 'Kombi ayarınız zaten uygun', 'kazandırır'),
+        (-3.1, 'gazı yaklaşık %3,1 artırır', 'kazandırır'),
+        (2.1, 'gazın yaklaşık %2,1 kadarını kazandırır', 'zaten uygun'),
+    ],
+)
 def test_a12_saving_is_only_called_a_saving_when_it_is_one(page, saving, expected, unexpected):
-    estimate = {'available': True, 'hours': 100, 'gains': 2.8, 'gains_source': 'assumed', 'signature': None, 'degree_hours': 633,
-                'outdoor': 5, 'per_kelvin': 7.6, 'flow': {'saving': saving, 'efficiency_now': 87, 'efficiency_recommended': 88}}
+    estimate = {
+        'available': True,
+        'hours': 100,
+        'gains': 2.8,
+        'gains_source': 'assumed',
+        'signature': None,
+        'degree_hours': 633,
+        'outdoor': 5,
+        'per_kelvin': 7.6,
+        'flow': {'saving': saving, 'efficiency_now': 87, 'efficiency_recommended': 88},
+    }
     statistics(page, {**DAY, 'efficiency': estimate})
     card = page.locator('#stats-efficiency').inner_text()
     assert expected in card
     assert unexpected not in card
 
 
-@pytest.mark.parametrize('answer', [
-    {'valid': 300, 'heat': 60, 'ratio': .2, 'coverage': .0005, 'comfort': 0, 'eligible': 300, 'starts': 1},
-    {'valid': 0, 'heat': None, 'ratio': None, 'coverage': 0, 'comfort': None, 'eligible': 0, 'starts': None},
-], ids=['five minutes', 'nothing'])
+@pytest.mark.parametrize(
+    'answer',
+    [
+        {'valid': 300, 'heat': 60, 'ratio': 0.2, 'coverage': 0.0005, 'comfort': 0, 'eligible': 300, 'starts': 1},
+        {'valid': 0, 'heat': None, 'ratio': None, 'coverage': 0, 'comfort': None, 'eligible': 0, 'starts': None},
+    ],
+    ids=['five minutes', 'nothing'],
+)
 def test_a13_no_shares_from_a_few_minutes(page, answer):
     statistics(page, {**DAY, **answer})
     shown = text(page)
@@ -178,7 +235,7 @@ def test_a13_no_shares_from_a_few_minutes(page, answer):
 
 
 def test_a13_a_finished_period_does_not_collect_any_more(page):
-    page.evaluate(f"window.stats={json.dumps({**DAY, 'valid': 300, 'coverage': .003, 'eligible': 300, 'comfort': 0})}")
+    page.evaluate(f'window.stats={json.dumps({**DAY, "valid": 300, "coverage": 0.003, "eligible": 300, "comfort": 0})}')
     tab(page, 'statistics')
     page.locator('#stats-yesterday').click()
     page.wait_for_function('ui().stats.current')
@@ -187,7 +244,7 @@ def test_a13_a_finished_period_does_not_collect_any_more(page):
 
 
 def test_a13_little_of_a_long_period_is_given_as_time(page):
-    statistics(page, {**DAY, 'valid': 7200, 'coverage': .002, 'eligible': 7000})
+    statistics(page, {**DAY, 'valid': 7200, 'coverage': 0.002, 'eligible': 7000})
     assert 'Bu dönemin yalnız 2 sa 0 dk kadarı kayıtlı' in text(page)
     assert '%0' not in page.locator('#stats-coverage').inner_text()
 
@@ -198,6 +255,7 @@ def test_a38_unreadable_statistics_file_is_named(page):
 
 
 # ---- A27, A28, A32, A33, A35, A36: overview and boiler ---------------------
+
 
 def test_a27_says_why_ventilation_is_not_possible(page):
     page.evaluate('detection=false')
@@ -252,7 +310,9 @@ def test_a33_half_of_the_target_change_is_said(page):
     page.locator('#resync-here').click()
     expect(status(page).locator('.statusText')).to_have_text(
         'Özel profilinin sıcaklığı 22,1 °C oldu ama termostat bu profile geçmedi; hâlâ önceki hedefle çalışıyor. '
-        'Geçmek için “Özel”i seçin.', timeout=8000)
+        'Geçmek için “Özel”i seçin.',
+        timeout=8000,
+    )
     assert commands(page) == ['manual_target']
     page.locator('#profile-custom').click()
     expect(status(page)).to_have_text('Cihaz değişikliği doğruladı.')
@@ -290,6 +350,7 @@ def test_a36_the_first_press_starts_at_the_recommended_value(page):
 
 # ---- A44: the program was changed in both places ---------------------------
 
+
 def conflicting(page):
     """Slots 200 and 201 painted here; the thermostat changed 201 and 300 meanwhile."""
     paint(page, 200)
@@ -305,7 +366,9 @@ def test_a44_conflicting_slots_are_shown(page):
     conflicting(page)
     expect(page.locator('.cell.conflict')).to_have_count(1)
     expect(page.locator('[data-cell="201"]')).to_have_class('cell segment away changed conflict')
-    expect(page.locator('[data-cell="201"]')).to_have_attribute('aria-label', 'Çarşamba 02:15–02:30 · Dışarıda · termostatta: Özel')
+    expect(page.locator('[data-cell="201"]')).to_have_attribute(
+        'aria-label', 'Çarşamba 02:15–02:30 · Dışarıda · termostatta: Özel'
+    )
     expect(page.locator('#conflict')).to_contain_text('Çar 02:15–02:30')
 
 
@@ -329,6 +392,7 @@ def test_a44_changes_in_different_slots_need_no_decision(page):
 
 
 # ---- A46: the timetable with the keyboard -----------------------------------
+
 
 def focused_cell(page):
     return page.evaluate('Number(ui().shadowRoot.activeElement?.dataset.cell)')
@@ -367,6 +431,7 @@ def test_a46_shift_and_arrows_select_a_block_and_painting_returns(page):
 
 # ---- A57, E03: failures have their real reason -----------------------------
 
+
 def test_a57_an_entry_that_cannot_reconnect_by_itself(page):
     page.evaluate("""() => {
       const answer = fakeHass.callWS;
@@ -385,8 +450,14 @@ def test_a57_an_entry_that_cannot_reconnect_by_itself(page):
 
 READ_FAILURES = [
     ('Promise.reject(3)', 'Home Assistant bağlantısı koptu'),
-    ("Promise.reject({type:'result',success:false,error:{code:3,message:'Connection lost'}})", 'Home Assistant bağlantısı koptu'),
-    ("Promise.reject({code:'not_found',message:'Cosa entry unavailable'})", 'Bu cihaz şu anda Home Assistant’ta yüklü değil'),
+    (
+        "Promise.reject({type:'result',success:false,error:{code:3,message:'Connection lost'}})",
+        'Home Assistant bağlantısı koptu',
+    ),
+    (
+        "Promise.reject({code:'not_found',message:'Cosa entry unavailable'})",
+        'Bu cihaz şu anda Home Assistant’ta yüklü değil',
+    ),
     ("Promise.resolve({available:true,rows:['x']})", 'Beklenmeyen bir yanıt geldi'),
     ("Promise.reject({code:'unknown_error',message:'secret-id-123'})", 'Güncel cihaz durumu alınamadı.'),
 ]
@@ -429,6 +500,7 @@ def test_e03_statistics_say_why_they_failed(page):
 
 # ---- E10: only what changed is drawn ----------------------------------------
 
+
 def test_e10_a_poll_changes_only_what_is_different(page):
     tab(page, 'program')
     page.locator('#grid-day-0').click()  # the list beside the timetable shows another day than the one that changes
@@ -444,14 +516,19 @@ def test_e10_a_poll_changes_only_what_is_different(page):
     page.evaluate("rows=rows.map((row,day)=>day===3?'4'+row.slice(1):row);rev='c'.repeat(64)")
     poll(page)
     assert page.evaluate('changes') < 20
-    assert page.evaluate("cells.length===672&&cells.every((cell,i)=>cell===ui().shadowRoot.querySelector(`[data-cell=\"${i}\"]`))")
+    assert page.evaluate(
+        'cells.length===672&&cells.every((cell,i)=>cell===ui().shadowRoot.querySelector(`[data-cell="${i}"]`))'
+    )
 
 
 # ---- F01: the made-up history of the simulation -----------------------------
 
+
 def test_f01_history_of_the_simulation_is_marked_as_an_example(page):
     statistics(page, {**DAY, 'simulation': True})
-    expect(page.locator('#exampleNote')).to_have_text('Örnek kayıtlar: simülasyonun geçmişi uydurmadır, gerçek ölçüm değildir.')
+    expect(page.locator('#exampleNote')).to_have_text(
+        'Örnek kayıtlar: simülasyonun geçmişi uydurmadır, gerçek ölçüm değildir.'
+    )
     open_section(page, 'Kayıtları indir ya da sil')
     expect(page.locator('#stats-csv')).to_be_visible()
     expect(page.locator('#stats-clear')).to_have_count(0)

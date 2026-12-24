@@ -1,4 +1,5 @@
 """Fixtures of the end-to-end tests; everything is skipped unless COSA_E2E=1."""
+
 from pathlib import Path
 import os
 

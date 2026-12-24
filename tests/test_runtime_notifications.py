@@ -1,4 +1,5 @@
 """Independent telemetry changes must reach non-polling HA entities."""
+
 import unittest
 from types import SimpleNamespace
 
@@ -8,8 +9,7 @@ from custom_components.cosa_local.ha_runtime import EntryRuntime
 class RuntimeNotificationTests(unittest.TestCase):
     def setUp(self):
         self.live = SimpleNamespace(sensors={'temperature': 21.0}, health={'combiState': 'off'})
-        controller = SimpleNamespace(live=self.live, snapshot=lambda: None,
-                                     diagnostics=lambda: {'connected': True})
+        controller = SimpleNamespace(live=self.live, snapshot=lambda: None, diagnostics=lambda: {'connected': True})
         backend = SimpleNamespace(controller=controller, connection_status=lambda: {}, expire_pairing=lambda: None)
         auto = SimpleNamespace(state=SimpleNamespace(extra={}), template={})
         self.runtime = EntryRuntime(backend, 'device', auto=auto)

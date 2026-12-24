@@ -4,13 +4,14 @@ The device's weather answer (``__init__``), the flow advisor and, through it,
 the statistics and the efficiency estimate all read the source here. Pure
 Python, so it is tested without Home Assistant.
 """
+
 from __future__ import annotations
 
 import math
 from typing import Any, Mapping
 
 CELSIUS, FAHRENHEIT, KELVIN = '°C', '°F', 'K'
-LOW, HIGH = -50.0, 45.0     # plausible outdoor range in C; anything else is no reading
+LOW, HIGH = -50.0, 45.0  # plausible outdoor range in C; anything else is no reading
 
 
 def pick_source(wanted: str | None, get_state, weather_states):
@@ -34,8 +35,9 @@ def to_celsius(value: float, unit: str) -> float | None:
     return None
 
 
-def read_state(domain: str, state: str, attrs: Mapping[str, Any], *,
-               default_unit: str | None, ha_unit: str) -> float | None:
+def read_state(
+    domain: str, state: str, attrs: Mapping[str, Any], *, default_unit: str | None, ha_unit: str
+) -> float | None:
     """Celsius from a ``weather`` entity or a temperature sensor, else None.
 
     ``default_unit`` is assumed for a sensor that reports none (None: such a

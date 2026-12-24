@@ -5,6 +5,7 @@ device does (docs/protokol.md), and never talks to anything else. The network
 part runs in its own thread, so a test can call every method directly while
 Home Assistant and the browser keep working.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -58,7 +59,8 @@ class Thermostat:
     mode: str = 'schedule'
     option: str = 'home'
     profiles: dict[str, float] = field(
-        default_factory=lambda: {'home': 22.0, 'sleep': 19.0, 'away': 17.0, 'custom': 23.0})
+        default_factory=lambda: {'home': 22.0, 'sleep': 19.0, 'away': 17.0, 'custom': 23.0}
+    )
     program: list[str] = field(default_factory=lambda: list(DEFAULT_PROGRAM))
     window_enabled: bool = True
     window_duration: int = 15
@@ -87,9 +89,15 @@ class Thermostat:
 
     def control_fields(self) -> dict[str, Any]:
         self.follow_program()
-        return {'mode': self.mode, 'option': self.option, 'operationMode': 'heating',
-                'targetTemperature': self.profiles[self.option], 'openWindowState': self.window_open,
-                'rollback': self.rollback, 'rollbackAt': self.rollback_at}
+        return {
+            'mode': self.mode,
+            'option': self.option,
+            'operationMode': 'heating',
+            'targetTemperature': self.profiles[self.option],
+            'openWindowState': self.window_open,
+            'rollback': self.rollback,
+            'rollbackAt': self.rollback_at,
+        }
 
     def window_fields(self) -> dict[str, Any]:
         return {'openWindowEnable': self.window_enabled, 'openWindowDuration': self.window_duration}
@@ -108,8 +116,13 @@ class Thermostat:
 
     def full(self) -> dict[str, Any]:
         """Everything, as sent once after each connection."""
-        return {**self.control_fields(), **self.window_fields(), **self.program_fields(),
-                **self.combi_fields(), **self.health_fields()}
+        return {
+            **self.control_fields(),
+            **self.window_fields(),
+            **self.program_fields(),
+            **self.combi_fields(),
+            **self.health_fields(),
+        }
 
     def apply(self, updates: dict[str, Any]) -> dict[str, Any]:
         """Take over a command; return the fields the device reports back."""
@@ -191,8 +204,9 @@ class SyntheticDevice:
     PING_SECONDS = 20
     ROOM_SECONDS = 15
 
-    def __init__(self, host: str, source_ip: str, identity: Identity, thermostat: Thermostat | None = None,
-                 *, port: int = PORT):
+    def __init__(
+        self, host: str, source_ip: str, identity: Identity, thermostat: Thermostat | None = None, *, port: int = PORT
+    ):
         self.host, self.source_ip, self.identity, self.port = host, source_ip, identity, port
         self.thermostat = thermostat or Thermostat()
         self.password = secrets.token_hex(16).encode()  # synthetic, new for every device
@@ -225,8 +239,9 @@ class SyntheticDevice:
         if self._thread is not None:
             raise RuntimeError('device already started')
         started = threading.Event()
-        self._thread = threading.Thread(target=lambda: asyncio.run(self._main(started)),
-                                        name='synthetic-cosa', daemon=True)
+        self._thread = threading.Thread(
+            target=lambda: asyncio.run(self._main(started)), name='synthetic-cosa', daemon=True
+        )
         self._thread.start()
         started.wait(5)
 
@@ -255,14 +270,17 @@ class SyntheticDevice:
 
     # ---- commands from Home Assistant -------------------------------------
 
-    def wait_command(self, matches: Callable[[dict[str, Any]], bool] = lambda updates: True,
-                     *, after: int = 0, timeout: float = 10) -> Command:
+    def wait_command(
+        self, matches: Callable[[dict[str, Any]], bool] = lambda updates: True, *, after: int = 0, timeout: float = 10
+    ) -> Command:
         """First command from index ``after`` on whose ``updates`` match.
 
         Take ``after = len(device.commands)`` before the action under test.
         """
+
         def find() -> Command | None:
             return next((c for c in self.commands[after:] if matches(c.updates)), None)
+
         with self._changed:
             if not self._changed.wait_for(find, timeout):
                 raise TimeoutError(f'no matching command; got {[c.updates for c in self.commands[after:]]}')
@@ -281,6 +299,7 @@ class SyntheticDevice:
             else:
                 thermostat.end_ventilation()
                 thermostat.mode, thermostat.option = mode, option or thermostat.option
+
         self._change(change, Thermostat.control_fields, temperatures=True)
 
     def set_profile(self, profile: str) -> None:
@@ -290,23 +309,30 @@ class SyntheticDevice:
     def set_temperature(self, profile: str, value: float) -> None:
         if profile not in PROFILE_CODES:
             raise ValueError('unknown profile')
-        self._change(lambda thermostat: thermostat.profiles.__setitem__(profile, value),
-                     Thermostat.control_fields, temperatures=True)
+        self._change(
+            lambda thermostat: thermostat.profiles.__setitem__(profile, value),
+            Thermostat.control_fields,
+            temperatures=True,
+        )
 
     def set_program(self, rows: list[str]) -> None:
         """Seven rows (Monday first) of 96 profile codes, see PROFILE_CODES."""
         if len(rows) != 7 or any(len(row) != SLOTS_PER_DAY or set(row) - set(CODE_PROFILES) for row in rows):
             raise ValueError('seven rows of 96 profile codes required')
-        self._change(lambda thermostat: setattr(thermostat, 'program', list(rows)),
-                     lambda thermostat: {**thermostat.program_fields(), **thermostat.control_fields()})
+        self._change(
+            lambda thermostat: setattr(thermostat, 'program', list(rows)),
+            lambda thermostat: {**thermostat.program_fields(), **thermostat.control_fields()},
+        )
 
     def set_window_open(self, is_open: bool) -> None:
         """Open window detected (starts ventilation) or closed again."""
+
         def change(thermostat: Thermostat) -> None:
             if is_open:
                 thermostat.start_ventilation(window_open=True)
             else:
                 thermostat.end_ventilation()
+
         self._change(change, Thermostat.control_fields)
 
     def set_heating(self, on: bool | None) -> None:
@@ -317,14 +343,19 @@ class SyntheticDevice:
 
     def set_room(self, temperature: float, humidity: float | None = None) -> None:
         """Report a new room reading; use set_heating() first to keep it fixed."""
+
         def change(thermostat: Thermostat) -> None:
             thermostat.room = temperature
             thermostat.humidity = thermostat.humidity if humidity is None else humidity
+
         self._change(change, None, room=True)
 
     def set_child_lock(self, locked: bool) -> None:
-        self._change(lambda thermostat: setattr(thermostat, 'child_lock', locked),
-                     lambda thermostat: {'childLock': thermostat.child_lock}, device=False)
+        self._change(
+            lambda thermostat: setattr(thermostat, 'child_lock', locked),
+            lambda thermostat: {'childLock': thermostat.child_lock},
+            device=False,
+        )
 
     # ---- thread and connection --------------------------------------------
 
@@ -382,8 +413,9 @@ class SyntheticDevice:
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         context.check_hostname = False  # the device accepts the self-signed certificate
         context.verify_mode = ssl.CERT_NONE
-        reader, self._writer = await asyncio.wait_for(asyncio.open_connection(
-            self.host, self.port, ssl=context, local_addr=(self.source_ip, 0)), 10)
+        reader, self._writer = await asyncio.wait_for(
+            asyncio.open_connection(self.host, self.port, ssl=context, local_addr=(self.source_ip, 0)), 10
+        )
         self._server_messages: asyncio.Queue[str] = asyncio.Queue()
         try:
             await self._login(reader)
@@ -399,14 +431,23 @@ class SyntheticDevice:
     async def _login(self, reader: asyncio.StreamReader) -> None:
         clean_session_with_credentials = 0xC2
         keepalive = 60
-        await self._send(0x10, wire.text_field('MQTT') + bytes((4, clean_session_with_credentials, 0, keepalive))
-                         + wire.text_field('synthetic') + wire.text_field(self.identity.endpoint)
-                         + wire.field_bytes(self.password))
+        await self._send(
+            0x10,
+            wire.text_field('MQTT')
+            + bytes((4, clean_session_with_credentials, 0, keepalive))
+            + wire.text_field('synthetic')
+            + wire.text_field(self.identity.endpoint)
+            + wire.field_bytes(self.password),
+        )
         head, body = await asyncio.wait_for(wire.read_packet(reader), 10)
         if head != 0x20 or body[1] != 0:
             raise ConnectionRefusedError('login refused')
-        topics = ('/endpoint/' + self.identity.endpoint, '/remote/' + self.identity.endpoint,
-                  '/device/' + self.identity.receiver, '/subscription/' + self.identity.receiver)
+        topics = (
+            '/endpoint/' + self.identity.endpoint,
+            '/remote/' + self.identity.endpoint,
+            '/device/' + self.identity.receiver,
+            '/subscription/' + self.identity.receiver,
+        )
         await self._send(0x82, b'\0\1' + b''.join(wire.text_field(topic) + b'\0' for topic in topics))
 
     async def _boot(self) -> None:
@@ -417,9 +458,19 @@ class SyntheticDevice:
             await self._wait_server_message('config')
         event = 'boot' if self.sessions == 0 else 'reconnect'
         await self._publish('/event/', {'action': 'event', 'event': {'event': event, 'details': {}}})
-        await self._publish('/node/', {'action': 'nodeSetup', 'node': {
-            'device': self.identity.receiver, 'macAddress': '02:00:00:00:00:01', 'name': 'thermostat',
-            'version': '3.4.0', 'serialNo': self.serial}})
+        await self._publish(
+            '/node/',
+            {
+                'action': 'nodeSetup',
+                'node': {
+                    'device': self.identity.receiver,
+                    'macAddress': '02:00:00:00:00:01',
+                    'name': 'thermostat',
+                    'version': '3.4.0',
+                    'serialNo': self.serial,
+                },
+            },
+        )
         await self._wait_server_message('nodeSetup')
         if not self.reports_first:
             await self._send_state()
@@ -518,13 +569,20 @@ class SyntheticDevice:
         await self._publish('/telemetry/', {'action': 'telemetries', 'telemetries': {**head, **fields}})
 
     async def _send_temperatures(self) -> None:
-        await self._publish('/telemetry/', {'action': 'deviceSetTemp',
-                                            'targetTemperatures': self.thermostat.profiles})
+        await self._publish('/telemetry/', {'action': 'deviceSetTemp', 'targetTemperatures': self.thermostat.profiles})
 
     async def _send_room(self) -> None:
-        await self._telemetry({'node': self.identity.node, 'temperature': round(self.thermostat.room, 1),
-                               'humidity': self.thermostat.humidity, 'powerSource': 'battery',
-                               'batteryVoltage': 2.9, 'batteryChargeRatio': 80}, device=False)
+        await self._telemetry(
+            {
+                'node': self.identity.node,
+                'temperature': round(self.thermostat.room, 1),
+                'humidity': self.thermostat.humidity,
+                'powerSource': 'battery',
+                'batteryVoltage': 2.9,
+                'batteryChargeRatio': 80,
+            },
+            device=False,
+        )
 
     async def _publish(self, channel: str, message: dict[str, Any]) -> None:
         payload = json.dumps(message, separators=(',', ':')).encode()

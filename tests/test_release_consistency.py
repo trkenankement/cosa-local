@@ -1,4 +1,5 @@
 """Translations and release metadata stay consistent (no Home Assistant needed)."""
+
 import json
 from pathlib import Path
 import re

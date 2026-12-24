@@ -1,11 +1,14 @@
 """The user's own program templates: kept by Home Assistant, never sent to the thermostat."""
+
 import asyncio
 import json
 from pathlib import Path
 
 import pytest
 
-pytest.importorskip('homeassistant', reason='needs homeassistant and pytest-homeassistant-custom-component (CI "ha" job)')
+pytest.importorskip(
+    'homeassistant', reason='needs homeassistant and pytest-homeassistant-custom-component (CI "ha" job)'
+)
 from homeassistant import config_entries  # noqa: E402
 from homeassistant.helpers.storage import Store  # noqa: E402
 from tests.ha.test_ha_errors import auto_enable_custom_integrations, simulation  # noqa: E402, F401
@@ -22,11 +25,14 @@ def storage_file(hass, entry_id):
 @pytest.fixture(autouse=True)
 def real_template_files(hass):
     """The templates go to a real file; everything else stays with the harness."""
+
     def choose(name, harness):
         async def call(store, *args):
             is_ours = store.key.startswith('cosa_local_templates.')
             return await (REAL[name] if is_ours else harness)(store, *args)
+
         return call
+
     with pytest.MonkeyPatch.context() as patch:  # undone before the harness takes its own away
         for name in REAL:
             patch.setattr(Store, name, choose(name, getattr(Store, name)))
@@ -39,17 +45,19 @@ async def ask(hass, hass_ws_client, simulation):  # noqa: F811
     numbers = iter(range(1, 1000))
 
     async def call(command, **fields):
-        await client.send_json({'id': next(numbers), 'type': f'cosa_local/templates/{command}',
-                                'entry_id': simulation.entry_id, **fields})
+        await client.send_json(
+            {'id': next(numbers), 'type': f'cosa_local/templates/{command}', 'entry_id': simulation.entry_id, **fields}
+        )
         answer = await client.receive_json()
         return answer['result']['templates'] if answer['success'] else answer['error']['code']
+
     return call
 
 
 async def test_save_change_and_delete(hass, ask, simulation):  # noqa: F811
     sent = simulation.runtime_data.controller.sequence
     assert await ask('list') == []
-    first, = await ask('save', name='  Tatil 🏖  ', rows=HOME)
+    (first,) = await ask('save', name='  Tatil 🏖  ', rows=HOME)
     assert (first['name'], first['rows']) == ('Tatil 🏖', HOME) and set(first) == {'id', 'name', 'rows'}
     both = await ask('save', name='Tatil 🏖', rows=SLEEP)  # the same name is allowed, the id tells them apart
     assert [item['rows'] for item in both] == [HOME, SLEEP] and both[1]['id'] != first['id']
@@ -85,9 +93,21 @@ async def test_templates_are_removed_with_the_entry(hass):
 async def test_invalid_requests_change_nothing(ask):
     saved = await ask('save', name='a' * 40, rows=HOME)
     good = {'name': 'Kış', 'rows': HOME}
-    for wrong in ({'name': ''}, {'name': '   '}, {'name': 'a' * 41}, {'name': 5}, {'name': 'a\nb'}, {'name': None},
-                  {'rows': HOME[:6]}, {'rows': [*HOME[:6], '2' * 95]}, {'rows': [*HOME[:6], '2' * 95 + '6']},
-                  {'rows': [*HOME[:6], '2' * 96 + '\n']}, {'rows': [*HOME[:6], 2]}, {'rows': 'x'}, {'template_id': 5}):
+    for wrong in (
+        {'name': ''},
+        {'name': '   '},
+        {'name': 'a' * 41},
+        {'name': 5},
+        {'name': 'a\nb'},
+        {'name': None},
+        {'rows': HOME[:6]},
+        {'rows': [*HOME[:6], '2' * 95]},
+        {'rows': [*HOME[:6], '2' * 95 + '6']},
+        {'rows': [*HOME[:6], '2' * 96 + '\n']},
+        {'rows': [*HOME[:6], 2]},
+        {'rows': 'x'},
+        {'template_id': 5},
+    ):
         assert await ask('save', **{**good, **wrong}) == 'invalid', wrong
     assert await ask('save', name='Kış') == 'invalid'
     assert await ask('delete') == 'invalid'
@@ -115,6 +135,7 @@ async def test_a_save_that_failed_is_reported_and_not_shown(hass, ask, simulatio
 
     async def lost(store, data):
         """Home Assistant logs a write error and returns as if nothing happened."""
+
     with monkeypatch.context() as patch:
         patch.setattr(Store, 'async_save', lost)
         assert await ask('save', name='Yaz', rows=HOME) == 'storage'
@@ -132,9 +153,14 @@ async def test_unreadable_file_is_reported_and_never_overwritten(hass, ask, simu
     assert await hass.async_add_executor_job(path.read_text) == newer
 
 
-@pytest.mark.parametrize('content', [
-    '{broken', json.dumps({'version': 1, 'minor_version': 1, 'key': 'k', 'data': 'text'}),
-    json.dumps({'version': 1, 'minor_version': 1, 'key': 'k', 'data': {'templates': 7}})])
+@pytest.mark.parametrize(
+    'content',
+    [
+        '{broken',
+        json.dumps({'version': 1, 'minor_version': 1, 'key': 'k', 'data': 'text'}),
+        json.dumps({'version': 1, 'minor_version': 1, 'key': 'k', 'data': {'templates': 7}}),
+    ],
+)
 async def test_a_damaged_file_does_not_stop_the_entry(hass, ask, simulation, content):  # noqa: F811
     path = storage_file(hass, simulation.entry_id)
     await hass.async_add_executor_job(path.write_text, content)
@@ -155,6 +181,7 @@ async def test_damaged_templates_are_left_out(hass, ask, simulation):  # noqa: F
 
 async def test_a_save_waiting_at_unload_does_not_bring_the_file_back(hass, simulation):  # noqa: F811
     from custom_components.cosa_local.templates import TemplateError
+
     templates = simulation.runtime_data.templates
     async with templates.lock:
         waiting = asyncio.create_task(templates.save('Kış', HOME))

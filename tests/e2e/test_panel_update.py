@@ -1,4 +1,5 @@
 """The panel's modules load in a real Home Assistant, also after an update of the integration."""
+
 import json
 
 import pytest
@@ -20,7 +21,9 @@ def ha():
 def requested_modules(browser, reload=True):
     """Addresses of the panel's modules in one visit, with their status."""
     seen = {}
-    browser.page.on('response', lambda answer: seen.update({answer.url: answer.status}) if ASSETS in answer.url else None)
+    browser.page.on(
+        'response', lambda answer: seen.update({answer.url: answer.status}) if ASSETS in answer.url else None
+    )
     if reload:
         browser.page.reload()
     browser.wait_panel()

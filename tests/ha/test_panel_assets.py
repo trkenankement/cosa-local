@@ -1,11 +1,14 @@
 """The panel's modules are served by Home Assistant below one address that changes with their content."""
+
 from pathlib import Path
 import re
 import shutil
 
 import pytest
 
-pytest.importorskip('homeassistant', reason='needs homeassistant and pytest-homeassistant-custom-component (CI "ha" job)')
+pytest.importorskip(
+    'homeassistant', reason='needs homeassistant and pytest-homeassistant-custom-component (CI "ha" job)'
+)
 from homeassistant.setup import async_setup_component  # noqa: E402
 
 from custom_components.cosa_local import panel  # noqa: E402

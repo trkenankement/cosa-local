@@ -13,6 +13,7 @@ PARALLEL_UPDATES = 0  # the controller sends one command at a time
 async def async_setup_entry(hass, entry, async_add_entities):
     async_add_entities([DurationSelect(entry), BoilerModeSelect(entry)])
 
+
 class DurationSelect(CosaEntity, SelectEntity):
     _attr_options = [str(x) for x in p.DURATIONS]
 
@@ -33,12 +34,13 @@ BOILER_MODES = ('follow', 'fixed')
 
 
 class BoilerModeSelect(CosaEntity, SelectEntity, RestoreEntity):
-    """"Petek suyu ayarı": follow the recommendation, or keep the boiler fixed.
+    """ "Petek suyu ayarı": follow the recommendation, or keep the boiler fixed.
 
     Fixed: the user keeps the boiler on their own value on purpose. Curve
     advice is then informational only; a warning appears only when the room
     measurably does not get warm enough. Stored in HA, nothing is sent.
     """
+
     _attr_options = list(BOILER_MODES)
     _attr_entity_category = EntityCategory.CONFIG
 
@@ -82,5 +84,5 @@ class BoilerModeSelect(CosaEntity, SelectEntity, RestoreEntity):
         self.async_write_ha_state()
         advisor = self.runtime.flow_advisor
         if advisor is not None:
-            await advisor.tick(write=False)   # the panel sees the new advice at once
+            await advisor.tick(write=False)  # the panel sees the new advice at once
         self.runtime.refresh()

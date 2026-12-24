@@ -1,4 +1,5 @@
 """Feed the flow temperature model from HA and optionally drive a boiler entity."""
+
 from __future__ import annotations
 
 import asyncio
@@ -18,17 +19,17 @@ from .verified_storage import blocked, report, save_checked
 _LOGGER = logging.getLogger(__name__)
 WRITE_INTERVAL = 600
 WRITE_STEP = 1.0
-COLD_SPAN = 7 * 24 * 3600      # hand setting covers the coldest hour of a week
-ADVICE_K = 2.0                 # raise only when the week needs this much more
-SET_STEP = 5                   # hand values in round steps: 40, 45, 50, ...
-LOWER_MARGIN = 6.0             # lower only when the value is this much too high
-ADVICE_LOWER_AFTER = 24 * 3600 # a lower setting is suggested after it held a day
+COLD_SPAN = 7 * 24 * 3600  # hand setting covers the coldest hour of a week
+ADVICE_K = 2.0  # raise only when the week needs this much more
+SET_STEP = 5  # hand values in round steps: 40, 45, 50, ...
+LOWER_MARGIN = 6.0  # lower only when the value is this much too high
+ADVICE_LOWER_AFTER = 24 * 3600  # a lower setting is suggested after it held a day
 MAX_WEATHER_AGE = 3 * 3600
 MAX_SENSOR_AGE = 12 * 3600
-LOWER_COVERAGE = 3 * 24 * 3600 # 'lower' needs this much weather history
-EVIDENCE_SPAN = 3 * 3600       # adequacy is judged on the last three hours
-SHORT_DUTY, SHORT_GAP = 0.95, 0.5   # heat nearly always on, room clearly cold
-AMPLE_DUTY, AMPLE_GAP = 0.5, 0.2    # heat on half the time or less, room warm
+LOWER_COVERAGE = 3 * 24 * 3600  # 'lower' needs this much weather history
+EVIDENCE_SPAN = 3 * 3600  # adequacy is judged on the last three hours
+SHORT_DUTY, SHORT_GAP = 0.95, 0.5  # heat nearly always on, room clearly cold
+AMPLE_DUTY, AMPLE_GAP = 0.5, 0.2  # heat on half the time or less, room warm
 
 
 def outdoor_observation(hass, entry, now):
@@ -42,8 +43,9 @@ def outdoor_observation(hass, entry, now):
     max_age = MAX_WEATHER_AGE if state.domain == 'weather' else MAX_SENSOR_AGE
     if not 0 <= now - state.last_reported.timestamp() <= max_age:
         return None
-    return outdoor.read_state(state.domain, state.state, state.attributes, default_unit=None,
-                              ha_unit=hass.config.units.temperature_unit)
+    return outdoor.read_state(
+        state.domain, state.state, state.attributes, default_unit=None, ha_unit=hass.config.units.temperature_unit
+    )
 
 
 def _number(hass, entity_id):
@@ -59,11 +61,15 @@ def _hours(stored):
     """Validated hourly history from storage; anything odd is dropped."""
     out = []
     for item in stored if isinstance(stored, list) else []:
-        if (isinstance(item, list) and len(item) == 3
-                and all(flow.stored_number(v) for v in item)
-                and -50 <= item[1] <= 45 and 5 <= item[2] <= 35):
+        if (
+            isinstance(item, list)
+            and len(item) == 3
+            and all(flow.stored_number(v) for v in item)
+            and -50 <= item[1] <= 45
+            and 5 <= item[2] <= 35
+        ):
             out.append(tuple(float(v) for v in item))
-    return sorted(out)[-(7 * 24 + 2):]
+    return sorted(out)[-(7 * 24 + 2) :]
 
 
 def _hand_value(cfg, need, applied):
@@ -88,6 +94,7 @@ def _hand_value(cfg, need, applied):
 @dataclass(frozen=True)
 class _Moment:
     """What one tick of the advisor sees."""
+
     now: float
     cfg: dict
     target: float
@@ -96,12 +103,12 @@ class _Moment:
     room: float | None
     heating: bool | None
     modulation: float | None
-    disturbed: bool            # window open or ventilation: teaches nothing
-    automatic: bool            # a boiler entity is set by Home Assistant
-    fixed: bool                # the user keeps the boiler on their own value on purpose
-    out: tuple | None          # (value, low, high, step) of that entity
-    applied: float | None      # value set by hand on the boiler
-    water: float | None        # the boiler's one known value, if it has one
+    disturbed: bool  # window open or ventilation: teaches nothing
+    automatic: bool  # a boiler entity is set by Home Assistant
+    fixed: bool  # the user keeps the boiler on their own value on purpose
+    out: tuple | None  # (value, low, high, step) of that entity
+    applied: float | None  # value set by hand on the boiler
+    water: float | None  # the boiler's one known value, if it has one
 
 
 class FlowAdvisor:
@@ -134,19 +141,24 @@ class FlowAdvisor:
         if self.has_stored_mode:
             runtime.boiler_mode = stored['mode']
         self._saved_mode = runtime.boiler_mode
-        self.last_report = None      # (time, report) shown stale during a weather gap
+        self.last_report = None  # (time, report) shown stale during a weather gap
         self._lock = asyncio.Lock()
         self._history_dirty = False
         self._saved_at = monotonic()
         self._learned_at = None
-        self.advice_since = None     # when the hand value first differed by >= 2 K
+        self.advice_since = None  # when the hand value first differed by >= 2 K
         self.advice_sign = 0
         advice = stored.get('advice')
-        if (isinstance(advice, list) and len(advice) == 2 and advice[0] in (-1, 1)
-                and type(advice[0]) is int and flow.stored_number(advice[1])):
+        if (
+            isinstance(advice, list)
+            and len(advice) == 2
+            and advice[0] in (-1, 1)
+            and type(advice[0]) is int
+            and flow.stored_number(advice[1])
+        ):
             # The 'lower' wait survives a restart instead of starting over.
             self.advice_sign, self.advice_since = int(advice[0]), float(advice[1])
-        self.evidence = deque()      # (time, heating, target - room), undisturbed only
+        self.evidence = deque()  # (time, heating, target - room), undisturbed only
         self.evidence_target = self.evidence_water = None
         self.written_at = None
         last_sample = stored.get('advice_checked')
@@ -167,8 +179,9 @@ class FlowAdvisor:
         changed = source and self._source and source != self._source
         changed = changed or options.get('outdoor_entity') != previous.get('outdoor_entity')
         self._source = source or self._source
-        if not changed and not any(previous.get(k) != options.get(k)
-                                   for k in set(previous) | set(options) if k.startswith('flow_')):
+        if not changed and not any(
+            previous.get(k) != options.get(k) for k in set(previous) | set(options) if k.startswith('flow_')
+        ):
             return
         self.last_report = self.last_flow = self.written_value = self.limit = None
         self.evidence.clear()
@@ -221,8 +234,7 @@ class FlowAdvisor:
             self._saved_mode = mode
             self._save()
         snap = runtime.snapshot()
-        sample = (runtime.backend.outdoor() if runtime.simulation
-                  else outdoor_observation(self.hass, self.entry, now))
+        sample = runtime.backend.outdoor() if runtime.simulation else outdoor_observation(self.hass, self.entry, now)
         if snap is None or sample is None or snap.operation_mode != 'heating':
             self._pause(now, snap, mode)
             return
@@ -245,8 +257,9 @@ class FlowAdvisor:
         self.last_flow = report['flow']
         # The boiler entity may have a narrower range than the curve limits.
         bounded = report['flow'] if m.out is None else self._bounded(report['flow'], m.out)
-        self.limit = report['limit'] or ('high' if bounded < report['flow'] else
-                                         'low' if bounded > report['flow'] else None)
+        self.limit = report['limit'] or (
+            'high' if bounded < report['flow'] else 'low' if bounded > report['flow'] else None
+        )
         if write and not m.disturbed and not m.fixed:
             await self._write(report['flow'])
 
@@ -274,8 +287,12 @@ class FlowAdvisor:
         """No weather or no heating: nothing to compute, nothing to learn."""
         self.trim.reset()
         self.bound.reset()
-        if (snap is not None and snap.operation_mode == 'heating'
-                and self.last_report is not None and 0 <= now - self.last_report[0] <= MAX_WEATHER_AGE):
+        if (
+            snap is not None
+            and snap.operation_mode == 'heating'
+            and self.last_report is not None
+            and 0 <= now - self.last_report[0] <= MAX_WEATHER_AGE
+        ):
             # Weather briefly missing: keep the last result, marked stale.
             blocked = bool(self.entry.options.get('flow_output_entity')) and self._output() is None
             report = {**self.last_report[1], 'stale': True, 'boiler_mode': mode, 'advice': None, 'adequacy': None}
@@ -310,18 +327,25 @@ class FlowAdvisor:
         out = self._output() if automatic else None
         applied = None if automatic else runtime.boiler_set
         return _Moment(
-            now=now, cfg=flow.settings(options), target=snap.target, outdoor=outdoor, learn=learn,
+            now=now,
+            cfg=flow.settings(options),
+            target=snap.target,
+            outdoor=outdoor,
+            learn=learn,
             room=runtime.sensor('temperature'),
             heating=heat == 'on' if heat in ('on', 'off') else None,
             modulation=_number(self.hass, options.get('flow_modulation_entity')),
             # Same blockers as the panel, the program editor and local control: an unfinished
             # ventilation rollback is still ventilation even when the mode has already switched back.
-            disturbed=bool(snap.open_window_state or snap.mode == 'ventilation'
-                           or snap.rollback or snap.rollback_at),
-            automatic=automatic, fixed=fixed, out=out, applied=applied,
+            disturbed=bool(snap.open_window_state or snap.mode == 'ventilation' or snap.rollback or snap.rollback_at),
+            automatic=automatic,
+            fixed=fixed,
+            out=out,
+            applied=applied,
             # A value kept on purpose is judged on the time since it was set. In
             # follow mode it moves with the weather, so there is no single value.
-            water=applied if not automatic else out[0] if fixed and out is not None else None)
+            water=applied if not automatic else out[0] if fixed and out is not None else None,
+        )
 
     def _learn(self, m) -> float:
         """Feed the learners; the correction (K) of the curve that applies now.
@@ -334,13 +358,15 @@ class FlowAdvisor:
         uses_bound = m.cfg['learn'] and m.applied is not None
         if not (uses_trim and self._following(m.out)):
             self.trim.reset()
-        elif m.learn and self.trim.observe(m.now, None if m.disturbed else m.target, m.room, m.heating,
-                                           m.modulation, self.limit):
+        elif m.learn and self.trim.observe(
+            m.now, None if m.disturbed else m.target, m.room, m.heating, m.modulation, self.limit
+        ):
             self._save()
         if not uses_bound or m.disturbed:
             self.bound.reset()
-        elif m.learn and self.bound.observe(m.now, m.target, m.room, m.heating, m.applied,
-                                            flow.curve(m.cfg, m.target, m.outdoor), m.modulation):
+        elif m.learn and self.bound.observe(
+            m.now, m.target, m.room, m.heating, m.applied, flow.curve(m.cfg, m.target, m.outdoor), m.modulation
+        ):
             self._save()
         return self.trim.value if uses_trim else self.bound.value if uses_bound else 0.0
 
@@ -349,8 +375,9 @@ class FlowAdvisor:
         hand change converged back) sits on the recommendation."""
         if out is None:
             return False
-        return ((self.written_value is not None and abs(out[0] - self.written_value) <= 0.5)
-                or (self.last_flow is not None and abs(out[0] - self._bounded(self.last_flow, out)) < WRITE_STEP))
+        return (self.written_value is not None and abs(out[0] - self.written_value) <= 0.5) or (
+            self.last_flow is not None and abs(out[0] - self._bounded(self.last_flow, out)) < WRITE_STEP
+        )
 
     def _by_hand(self, m, offset) -> dict:
         """What to set on the boiler by hand. That happens now and then, not
@@ -365,19 +392,25 @@ class FlowAdvisor:
             self.advice_since, self.advice_sign = None, 0
         else:
             advice = self._advice(m.now, delta)
-        report = {'manual': manual, 'need': need, 'boiler_set': m.applied, 'manual_delta': delta,
-                  'advice': advice, 'cold_outdoor': round(cold, 1)}
+        report = {
+            'manual': manual,
+            'need': need,
+            'boiler_set': m.applied,
+            'manual_delta': delta,
+            'advice': advice,
+            'cold_outdoor': round(cold, 1),
+        }
         return {'hand_blocked': True, **report} if manual is None else report
 
     def _ask_for_more(self, m, report) -> None:
         """The kept value measurably does not warm the room: name a higher one."""
         applied = m.applied
         if applied is None and m.automatic:
-            applied = m.out[0] if m.out else None    # what the boiler entity really holds
+            applied = m.out[0] if m.out else None  # what the boiler entity really holds
         base = applied if applied is not None else report['flow']
         top = math.floor(min(flow._limits(m.cfg)[1], 80))
         raise_to = round(min(top, max(report.get('manual', report['flow']), base + 3)))
-        if raise_to > base:                          # else already at the top of the range
+        if raise_to > base:  # else already at the top of the range
             report['raise_to'] = raise_to
 
     def _advice(self, now, delta):
@@ -386,8 +419,7 @@ class FlowAdvisor:
         # A long absence is not evidence that the boiler stayed too hot.
         previous = self._last_advice_sample
         self._last_advice_sample = now
-        if sign == -1 and self.advice_sign == -1 and (
-                previous is None or not 0 <= now - previous <= 3600):
+        if sign == -1 and self.advice_sign == -1 and (previous is None or not 0 <= now - previous <= 3600):
             self.advice_since = now
         if sign != self.advice_sign:
             self.advice_sign = sign
@@ -399,8 +431,9 @@ class FlowAdvisor:
             return 'raise'
         # A fresh restart knows only a few hours of weather: never lower on that.
         hour = now - now % 3600
-        covered = 3600 * len({stamp for stamp, _, _ in self.cold
-                              if hour - COLD_SPAN <= stamp < hour and stamp % 3600 == 0})
+        covered = 3600 * len(
+            {stamp for stamp, _, _ in self.cold if hour - COLD_SPAN <= stamp < hour and stamp % 3600 == 0}
+        )
         if now - self.advice_since < ADVICE_LOWER_AFTER or covered < LOWER_COVERAGE:
             return None
         return 'lower'
@@ -491,12 +524,15 @@ class FlowAdvisor:
         return {
             'flow_config': {k: v for k, v in self._config.items() if k.startswith('flow_') or k == 'outdoor_entity'},
             'source': self._source,
-            'trim': self.trim.value, 'bound': self.bound.to_json(),
+            'trim': self.trim.value,
+            'bound': self.bound.to_json(),
             'cold': [list(h) for h in self.recorded_cold] if self.entry.options.get('history_outdoor', True) else [],
             'mode': self.runtime.boiler_mode,
             'advice_checked': self._last_advice_sample if self.advice_sign == -1 else None,
-            'advice': ([self.advice_sign, self.advice_since]
-                       if self.advice_sign and self.advice_since is not None else None)}
+            'advice': (
+                [self.advice_sign, self.advice_since] if self.advice_sign and self.advice_since is not None else None
+            ),
+        }
 
     @staticmethod
     def _bounded(value, out):
@@ -510,7 +546,11 @@ class FlowAdvisor:
         out = self._output()
         # Wall clock corrections must neither bypass nor prolong the cooldown.
         now = monotonic()
-        if self.mode_uncertain or out is None or (self.written_at is not None and now - self.written_at < WRITE_INTERVAL):
+        if (
+            self.mode_uncertain
+            or out is None
+            or (self.written_at is not None and now - self.written_at < WRITE_INTERVAL)
+        ):
             return
         value = self._bounded(value, out)
         if abs(value - out[0]) < WRITE_STEP:
@@ -520,8 +560,11 @@ class FlowAdvisor:
             # A hung boiler integration must not stall the next minute's tick.
             async with asyncio.timeout(30):
                 await self.hass.services.async_call(
-                    'number', 'set_value', {'entity_id': self.entry.options.get('flow_output_entity'),
-                                            'value': value}, blocking=True)
+                    'number',
+                    'set_value',
+                    {'entity_id': self.entry.options.get('flow_output_entity'), 'value': value},
+                    blocking=True,
+                )
             self.written_value = value
         except Exception as err:  # the boiler integration may be offline
             _LOGGER.warning('Cosa Local: boiler setpoint not written (%s)', type(err).__name__)

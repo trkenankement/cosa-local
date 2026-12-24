@@ -3,6 +3,7 @@
 The entries here have LAN addresses this machine does not have, so the entry
 setup itself is replaced and nothing is opened on the network.
 """
+
 import asyncio
 from datetime import datetime
 from types import SimpleNamespace
@@ -10,7 +11,9 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-pytest.importorskip('homeassistant', reason='needs homeassistant and pytest-homeassistant-custom-component (CI "ha" job)')
+pytest.importorskip(
+    'homeassistant', reason='needs homeassistant and pytest-homeassistant-custom-component (CI "ha" job)'
+)
 from homeassistant import config_entries  # noqa: E402
 from homeassistant.data_entry_flow import FlowResultType  # noqa: E402
 
@@ -31,6 +34,7 @@ def ports(monkeypatch):
     """Result of the port check; tests change it."""
     import custom_components.cosa_local as integration
     import custom_components.cosa_local.config_flow as cf
+
     status = dict(FREE)
     monkeypatch.setattr(cf, 'check_ports', lambda host, device=None: dict(status))
     monkeypatch.setattr(integration, 'async_setup_entry', AsyncMock(return_value=True))
@@ -71,16 +75,26 @@ async def running_entry(hass, **options):
     """An entry whose runtime is a stand-in with the real private files."""
     from custom_components.cosa_local.device_store import DeviceStore
     from custom_components.cosa_local.private import entry_directory
+
     entry = await add_entry(hass)
     path = await hass.async_add_executor_job(entry_directory, hass.config.config_dir, entry.data['storage'])
     status = {'connected': False, 'live_ready': False, 'pairing_open': False}
-    entry.runtime_data = SimpleNamespace(auto=object(), simulation=False, closed=False, pairing_ip=COSA, services=None,
-                                         device_store=DeviceStore(path), diagnostics=lambda: dict(status), status=status)
+    entry.runtime_data = SimpleNamespace(
+        auto=object(),
+        simulation=False,
+        closed=False,
+        pairing_ip=COSA,
+        services=None,
+        device_store=DeviceStore(path),
+        diagnostics=lambda: dict(status),
+        status=status,
+    )
     hass.config_entries.async_update_entry(entry, options=options)
     return entry
 
 
 # ---- the Cosa address -----------------------------------------------------
+
 
 @pytest.mark.parametrize('step', ['fresh', 'device'])
 async def test_home_assistants_own_address_is_not_the_cosa(hass, ports, step):
@@ -99,7 +113,8 @@ async def test_home_assistants_own_address_is_refused_in_the_other_dialogs(hass,
     entry = await running_entry(hass)
     form = await open_options(hass, entry, 'services')
     result = await hass.config_entries.options.async_configure(
-        form['flow_id'], {'device_ip': HOST, 'dns': False, 'clock': False})
+        form['flow_id'], {'device_ip': HOST, 'dns': False, 'clock': False}
+    )
     assert result['errors'] == {'device_ip': 'own_address'}
 
 
@@ -108,7 +123,9 @@ async def test_one_cosa_address_belongs_to_one_entry(hass, ports):
     await add_entry(hass)
     second = await submit_setup(hass, 'fresh', host=OTHER_HOST, device_ip=COSA)
     assert second['type'] is FlowResultType.FORM and second['errors'] == {'device_ip': 'address_in_other_entry'}
-    second = await hass.config_entries.flow.async_configure(second['flow_id'], {'host': OTHER_HOST, 'device_ip': '192.168.1.51'})
+    second = await hass.config_entries.flow.async_configure(
+        second['flow_id'], {'host': OTHER_HOST, 'device_ip': '192.168.1.51'}
+    )
     assert second['type'] is FlowResultType.CREATE_ENTRY
 
 
@@ -157,19 +174,28 @@ async def test_two_devices_have_different_names(hass, ports):
 
 # ---- startup file ---------------------------------------------------------
 
-@pytest.mark.parametrize(('name', 'content', 'error'), [
-    ('missing.json', None, 'bootstrap_missing'),
-    ('folder.json', 'folder', 'bootstrap_unreadable'),
-    ('link.json', 'link', 'bootstrap_unreadable'),
-    ('sub/cosa_bootstrap.json', b'{}', 'bootstrap_location'),
-    ('cosa_bootstrap.txt', b'{}', 'bootstrap_location'),
-    ('broken.json', b'{', 'bootstrap_invalid'),
-    ('other.json', b'{"format": "something else"}', 'bootstrap_invalid'),
-    ('cooling.json', bootstrap().replace(b'"operationMode": "heating"', b'"operationMode": "cooling"'), 'bootstrap_unsupported'),
-])
+
+@pytest.mark.parametrize(
+    ('name', 'content', 'error'),
+    [
+        ('missing.json', None, 'bootstrap_missing'),
+        ('folder.json', 'folder', 'bootstrap_unreadable'),
+        ('link.json', 'link', 'bootstrap_unreadable'),
+        ('sub/cosa_bootstrap.json', b'{}', 'bootstrap_location'),
+        ('cosa_bootstrap.txt', b'{}', 'bootstrap_location'),
+        ('broken.json', b'{', 'bootstrap_invalid'),
+        ('other.json', b'{"format": "something else"}', 'bootstrap_invalid'),
+        (
+            'cooling.json',
+            bootstrap().replace(b'"operationMode": "heating"', b'"operationMode": "cooling"'),
+            'bootstrap_unsupported',
+        ),
+    ],
+)
 async def test_startup_file_error_says_what_is_wrong(hass, ports, name, content, error):
     """H09"""
     from pathlib import Path
+
     path = Path(hass.config.path(name))
 
     def prepare():
@@ -180,6 +206,7 @@ async def test_startup_file_error_says_what_is_wrong(hass, ports, name, content,
             path.symlink_to(hass.config.path('elsewhere.json'))
         elif content is not None:
             path.write_bytes(content)
+
     await hass.async_add_executor_job(prepare)
     result = await submit_setup(hass, 'device', bootstrap=name, host=HOST, device_ip='')
     assert result['errors'] == {'bootstrap': error}
@@ -187,6 +214,7 @@ async def test_startup_file_error_says_what_is_wrong(hass, ports, name, content,
 
 
 # ---- network check --------------------------------------------------------
+
 
 async def test_network_check_names_cosa_locals_own_port(hass, ports):
     """H05: a running Cosa Local is no reason to look for another program."""
@@ -231,6 +259,7 @@ async def test_network_check_again_keeps_the_addresses(hass, ports):
 
 # ---- simulation -----------------------------------------------------------
 
+
 async def test_simulation_has_no_configure_button(hass):
     """H04: it opened the review form of manually approved entries."""
     form = await open_setup(hass, 'simulation')
@@ -245,11 +274,23 @@ async def test_simulation_has_no_configure_button(hass):
 
 # ---- flow temperature -----------------------------------------------------
 
-STORED_1_1_0 = {'flow_method': 'viessmann', 'flow_emitter': 'radiator', 'flow_design_outdoor': -6.0,
-                'flow_design_flow': 65.0, 'flow_design_return': 50.0, 'flow_slope': 1.2, 'flow_level': 2.0,
-                'flow_min_flow': 40.0, 'flow_max_flow': 70.0, 'flow_room_gain': 1.5, 'flow_gains': 1.0,
-                'flow_learn': False, 'flow_modulation_entity': 'sensor.modulation', 'history_days': 90,
-                'outdoor_entity': 'weather.home'}
+STORED_1_1_0 = {
+    'flow_method': 'viessmann',
+    'flow_emitter': 'radiator',
+    'flow_design_outdoor': -6.0,
+    'flow_design_flow': 65.0,
+    'flow_design_return': 50.0,
+    'flow_slope': 1.2,
+    'flow_level': 2.0,
+    'flow_min_flow': 40.0,
+    'flow_max_flow': 70.0,
+    'flow_room_gain': 1.5,
+    'flow_gains': 1.0,
+    'flow_learn': False,
+    'flow_modulation_entity': 'sensor.modulation',
+    'history_days': 90,
+    'outdoor_entity': 'weather.home',
+}
 
 
 def shown(form):
@@ -277,9 +318,15 @@ async def test_flow_options_of_older_versions_stay_the_same(hass, ports):
     assert entry.options == STORED_1_1_0
 
 
-@pytest.mark.parametrize(('field', 'value', 'low', 'high'), [
-    ('flow_min_flow', 15, '20', '60'), ('flow_max_flow', 81, '30', '80'), ('flow_slope', 4, '0.1', '3.5'),
-    ('flow_design_return', 71, '20', '70')])
+@pytest.mark.parametrize(
+    ('field', 'value', 'low', 'high'),
+    [
+        ('flow_min_flow', 15, '20', '60'),
+        ('flow_max_flow', 81, '30', '80'),
+        ('flow_slope', 4, '0.1', '3.5'),
+        ('flow_design_return', 71, '20', '70'),
+    ],
+)
 async def test_flow_value_out_of_range_names_the_range(hass, ports, field, value, low, high):
     """H10: the raw English text of the form check was shown."""
     entry = await running_entry(hass)
@@ -310,6 +357,7 @@ async def test_second_wifi_dialog_joins_the_running_setup(hass, ports):
         started.append(ssid)
         await release.wait()
         return {'result': 'esptouch_timeout'}
+
     entry.runtime_data.native_setup = native_setup
     options = hass.config_entries.options
     form = await open_options(hass, entry, 'native')
@@ -330,15 +378,25 @@ async def test_second_wifi_dialog_joins_the_running_setup(hass, ports):
 async def test_failed_wifi_setup_keeps_what_was_typed(hass, ports):
     """All reasons lead back to the form; only the password is asked again."""
     from custom_components.cosa_local.protocol_core.esptouch import MultipleAnswersError
+
     entry = await running_entry(hass)
     options = hass.config_entries.options
     form = await open_options(hass, entry, 'native')
-    for outcome in ('esptouch_timeout', 'configure_failed', 'esptouch_ip_mismatch', 'conflict', OSError(), MultipleAnswersError('two')):
+    for outcome in (
+        'esptouch_timeout',
+        'configure_failed',
+        'esptouch_ip_mismatch',
+        'conflict',
+        OSError(),
+        MultipleAnswersError('two'),
+    ):
+
         async def native_setup(*_args, outcome=outcome):
             await asyncio.sleep(0)
             if isinstance(outcome, Exception):
                 raise outcome
             return {'result': outcome}
+
         entry.runtime_data.native_setup = native_setup
         progress = await options.async_configure(form['flow_id'], WIFI)
         await hass.async_block_till_done(wait_background_tasks=True)
@@ -348,10 +406,16 @@ async def test_failed_wifi_setup_keeps_what_was_typed(hass, ports):
         assert shown(form) == {'ssid': 'Home', 'password': '', 'bssid': '00:11:22:33:44:55', 'confirm': False}
 
 
-@pytest.mark.parametrize(('typed', 'error'), [
-    ({'ssid': ''}, {'ssid': 'invalid_wifi'}), ({'ssid': 'ş' * 17}, {'ssid': 'invalid_wifi'}),
-    ({'password': 'x' * 65}, {'password': 'invalid_wifi_password'}),
-    ({'bssid': '00:11:22:33:44'}, {'bssid': 'invalid_bssid'}), ({'confirm': False}, {'base': 'wifi_mode_required'})])
+@pytest.mark.parametrize(
+    ('typed', 'error'),
+    [
+        ({'ssid': ''}, {'ssid': 'invalid_wifi'}),
+        ({'ssid': 'ş' * 17}, {'ssid': 'invalid_wifi'}),
+        ({'password': 'x' * 65}, {'password': 'invalid_wifi_password'}),
+        ({'bssid': '00:11:22:33:44'}, {'bssid': 'invalid_bssid'}),
+        ({'confirm': False}, {'base': 'wifi_mode_required'}),
+    ],
+)
 async def test_wifi_form_names_the_wrong_field(hass, ports, typed, error):
     entry = await running_entry(hass)
     form = await open_options(hass, entry, 'native')
@@ -361,20 +425,23 @@ async def test_wifi_form_names_the_wrong_field(hass, ports, typed, error):
 
 # ---- from the new entry to the connected device ---------------------------
 
+
 @pytest.fixture
 def quick_waiting(monkeypatch):
     import custom_components.cosa_local.config_flow as cf
-    monkeypatch.setattr(cf, 'CONNECT_SECONDS', .3)
-    monkeypatch.setattr(cf, 'PAIRING_WAIT_SECONDS', .3)
+
+    monkeypatch.setattr(cf, 'CONNECT_SECONDS', 0.3)
+    monkeypatch.setattr(cf, 'PAIRING_WAIT_SECONDS', 0.3)
     pause = asyncio.sleep
 
     async def short(_seconds):
-        await pause(.02)
+        await pause(0.02)
+
     monkeypatch.setattr(cf, 'asyncio', SimpleNamespace(sleep=short, Task=asyncio.Task))
 
 
 async def finish_waiting(hass, progress):
-    await asyncio.sleep(.5)
+    await asyncio.sleep(0.5)
     await hass.async_block_till_done()
     return await hass.config_entries.options.async_configure(progress['flow_id'])
 
@@ -386,6 +453,7 @@ async def test_setup_goes_on_with_connecting_the_device(hass, ports, monkeypatch
     async def setup(hass, entry):
         entry.runtime_data = SimpleNamespace(auto=object(), pairing_ip=None, diagnostics=dict)
         return True
+
     monkeypatch.setattr(integration, 'async_setup_entry', setup)
     result = await submit_setup(hass, 'fresh', host=HOST, device_ip='')
     kind, flow_id = result['next_flow']
@@ -415,6 +483,7 @@ async def test_connected_device_is_not_connected_again(hass, ports, monkeypatch)
 
 async def test_entry_that_could_not_start_offers_no_connecting(hass, ports, monkeypatch):
     import custom_components.cosa_local as integration
+
     monkeypatch.setattr(integration, 'async_setup_entry', AsyncMock(return_value=False))
     result = await submit_setup(hass, 'fresh', host=HOST, device_ip='')
     assert result['type'] is FlowResultType.CREATE_ENTRY and 'next_flow' not in result
@@ -430,10 +499,11 @@ async def test_wifi_setup_ends_when_the_device_has_connected(hass, ports, quick_
         await asyncio.sleep(0)
         entry.runtime_data.status['pairing_open'] = True
         return {'result': 'configured'}
+
     entry.runtime_data.native_setup = native_setup
     form = await open_options(hass, entry, 'native')
     progress = await options.async_configure(form['flow_id'], WIFI)
-    await asyncio.sleep(.05)
+    await asyncio.sleep(0.05)
     await hass.async_block_till_done()
     waiting = await options.async_configure(progress['flow_id'])
     assert waiting['progress_action'] == 'wait_device'
@@ -466,9 +536,14 @@ async def test_pairing_tells_when_the_device_has_connected(hass, ports, quick_wa
     assert result.get('step_id') != ('not_connected' if connects else None)
 
 
-@pytest.mark.parametrize(('status', 'page', 'first'), [
-    ({}, 'init_waiting', 'native'), ({'connected': True}, 'init_starting', 'outdoor'),
-    ({'connected': True, 'live_ready': True}, 'init_ready', 'outdoor')])
+@pytest.mark.parametrize(
+    ('status', 'page', 'first'),
+    [
+        ({}, 'init_waiting', 'native'),
+        ({'connected': True}, 'init_starting', 'outdoor'),
+        ({'connected': True, 'live_ready': True}, 'init_ready', 'outdoor'),
+    ],
+)
 async def test_first_page_of_configure_says_whether_the_device_is_connected(hass, ports, status, page, first):
     """H07"""
     entry = await running_entry(hass)
@@ -479,9 +554,11 @@ async def test_first_page_of_configure_says_whether_the_device_is_connected(hass
 
 # ---- BSSID ----------------------------------------------------------------
 
+
 def test_usual_ways_to_write_a_bssid_are_accepted():
     """F03"""
     from custom_components.cosa_local.wifi_scan import clean_bssid
+
     for text in ('AA:BB:CC:DD:EE:0F', 'aa-bb-cc-dd-ee-0f', 'aabb.ccdd.ee0f', ' aabbccddee0f '):
         assert clean_bssid(text) == 'aa:bb:cc:dd:ee:0f'
     for text in ('', 'aa:bb:cc:dd:ee', 'aa:bb:cc:dd:ee:0g', 'aa:bb:cc:dd:ee:0f:11'):
@@ -496,29 +573,46 @@ def supervisor(monkeypatch, *points, error=None):
     import homeassistant.helpers.hassio as helper
 
     async def info():
-        return SimpleNamespace(interfaces=[SimpleNamespace(interface='end0', type='ethernet'),
-                                           SimpleNamespace(interface='wlan0', type='wireless')])
+        return SimpleNamespace(
+            interfaces=[
+                SimpleNamespace(interface='end0', type='ethernet'),
+                SimpleNamespace(interface='wlan0', type='wireless'),
+            ]
+        )
 
     async def access_points(interface):
         assert interface == 'wlan0'
         if error:
             raise error
-        return [AccessPoint(mode='infrastructure', ssid=ssid, frequency=frequency, signal=signal, mac=mac)
-                for ssid, frequency, signal, mac in points]
+        return [
+            AccessPoint(mode='infrastructure', ssid=ssid, frequency=frequency, signal=signal, mac=mac)
+            for ssid, frequency, signal, mac in points
+        ]
+
     monkeypatch.setattr(helper, 'is_hassio', lambda hass: True)
-    monkeypatch.setattr(hassio, 'get_supervisor_client', lambda hass: SimpleNamespace(
-        network=SimpleNamespace(info=info, access_points=access_points)))
+    monkeypatch.setattr(
+        hassio,
+        'get_supervisor_client',
+        lambda hass: SimpleNamespace(network=SimpleNamespace(info=info, access_points=access_points)),
+    )
 
 
 async def test_nearby_networks_are_offered_as_a_list(hass, ports, monkeypatch):
     """F03"""
-    supervisor(monkeypatch, ('Neighbour', 2412, 30, '00:00:00:00:00:01'), ('Home', 2437, 80, 'AA:BB:CC:DD:EE:01'),
-               ('Home', 5180, 90, 'AA:BB:CC:DD:EE:02'), ('', 2437, 99, '00:00:00:00:00:03'))
+    supervisor(
+        monkeypatch,
+        ('Neighbour', 2412, 30, '00:00:00:00:00:01'),
+        ('Home', 2437, 80, 'AA:BB:CC:DD:EE:01'),
+        ('Home', 5180, 90, 'AA:BB:CC:DD:EE:02'),
+        ('', 2437, 99, '00:00:00:00:00:03'),
+    )
     entry = await running_entry(hass)
     form = await open_options(hass, entry, 'native')
     choice = form['data_schema'].schema['bssid'].config
-    assert choice['options'] == [{'value': 'aa:bb:cc:dd:ee:01', 'label': 'Home (aa:bb:cc:dd:ee:01)'},
-                                 {'value': '00:00:00:00:00:01', 'label': 'Neighbour (00:00:00:00:00:01)'}]
+    assert choice['options'] == [
+        {'value': 'aa:bb:cc:dd:ee:01', 'label': 'Home (aa:bb:cc:dd:ee:01)'},
+        {'value': '00:00:00:00:00:01', 'label': 'Neighbour (00:00:00:00:00:01)'},
+    ]
     assert choice['custom_value'] is True
 
 
@@ -531,12 +625,15 @@ async def test_failing_scan_leaves_the_text_field(hass, ports, monkeypatch):
 
 # ---- other pages ----------------------------------------------------------
 
+
 async def test_outdoor_page_shows_the_source_in_use(hass, ports):
     """H06: with one weather entity nothing has to be chosen."""
     entry = await running_entry(hass)
     form = await open_options(hass, entry, 'outdoor')
     assert form['description_placeholders'] == {'source': '–'}
-    hass.states.async_set('weather.home', 'sunny', {'friendly_name': 'Home', 'temperature': 4.25, 'temperature_unit': '°C'})
+    hass.states.async_set(
+        'weather.home', 'sunny', {'friendly_name': 'Home', 'temperature': 4.25, 'temperature_unit': '°C'}
+    )
     form = await open_options(hass, entry, 'outdoor')
     assert form['description_placeholders'] == {'source': 'Home (4.2 °C)'}
     hass.states.async_set('weather.second', 'sunny', {'temperature': 9})
@@ -547,12 +644,17 @@ async def test_outdoor_page_shows_the_source_in_use(hass, ports):
 async def test_entry_approved_by_hand_still_opens_its_own_page(hass):
     """Entries of the first versions have no automatic start."""
     from pytest_homeassistant_custom_component.common import MockConfigEntry
-    entry = MockConfigEntry(domain=DOMAIN, state=config_entries.ConfigEntryState.LOADED,
-                            data={'kind': 'device', 'storage': 'f' * 32, 'profile': 'home'})
+
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        state=config_entries.ConfigEntryState.LOADED,
+        data={'kind': 'device', 'storage': 'f' * 32, 'profile': 'home'},
+    )
     entry.add_to_hass(hass)
     approved = []
-    entry.runtime_data = SimpleNamespace(simulation=False, plan=object(), diagnostics=dict, auto=None,
-                                         approve=lambda: approved.append(True))
+    entry.runtime_data = SimpleNamespace(
+        simulation=False, plan=object(), diagnostics=dict, auto=None, approve=lambda: approved.append(True)
+    )
     options = hass.config_entries.options
     form = await options.async_init(entry.entry_id)
     assert form['step_id'] == 'legacy'
@@ -566,15 +668,20 @@ async def test_entry_approved_by_hand_still_opens_its_own_page(hass):
 
 # ---- Repairs --------------------------------------------------------------
 
+
 async def test_date_question_shows_a_readable_date(hass):
     """It showed "2026-12-24T19:05+03:00"."""
     from homeassistant.util import dt as dt_util
     from custom_components.cosa_local.repairs import async_create_fix_flow
     from pytest_homeassistant_custom_component.common import MockConfigEntry
+
     entry = MockConfigEntry(domain=DOMAIN, data={'kind': 'device'})
     entry.add_to_hass(hass)
     entry.runtime_data = SimpleNamespace(statistics_shadow=object(), shadow_offset=0)
     flow = await async_create_fix_flow(hass, 'statistics_clock_' + entry.entry_id, {'entry_id': entry.entry_id})
     flow.hass = hass
     shown_date = (await flow.async_step_init())['description_placeholders']['date']
-    assert abs((datetime.strptime(shown_date, '%Y-%m-%d %H:%M') - dt_util.now().replace(tzinfo=None)).total_seconds()) < 120
+    assert (
+        abs((datetime.strptime(shown_date, '%Y-%m-%d %H:%M') - dt_util.now().replace(tzinfo=None)).total_seconds())
+        < 120
+    )

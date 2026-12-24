@@ -1,4 +1,5 @@
 """Setup and Configure dialogs. No raw secrets or protocol messages in UI data."""
+
 from __future__ import annotations
 
 import asyncio
@@ -29,9 +30,14 @@ from .protocol_core.pending_file import FilePendingStore
 
 # Outdoor temperature source: a temperature sensor or a weather entity (for
 # example the Norwegian Meteorological Institute integration).
-_OUTDOOR_SELECTOR = selector.EntitySelector(selector.EntitySelectorConfig(
-    filter=[selector.EntityFilterSelectorConfig(domain='sensor', device_class='temperature'),
-            selector.EntityFilterSelectorConfig(domain='weather')]))
+_OUTDOOR_SELECTOR = selector.EntitySelector(
+    selector.EntitySelectorConfig(
+        filter=[
+            selector.EntityFilterSelectorConfig(domain='sensor', device_class='temperature'),
+            selector.EntityFilterSelectorConfig(domain='weather'),
+        ]
+    )
+)
 _PASSWORD_SELECTOR = selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD))
 
 HISTORY_MINUTES = (15, 30, 60, 120)
@@ -52,6 +58,7 @@ YES, NO, UNKNOWN = '✓', '✗', '–'
 
 
 # ---- addresses and ports --------------------------------------------------
+
 
 def _private_ipv4(value: str) -> str:
     """An address the user typed: RFC 1918 only (see protocol_core.addresses)."""
@@ -75,6 +82,7 @@ def _optional_text(key: str, value: str | None) -> vol.Optional:
 async def _source_ip(hass) -> str:
     try:
         from homeassistant.components.network import async_get_source_ip
+
         return await async_get_source_ip(hass) or ''
     except Exception:  # network helper unavailable: the user enters the address
         return ''
@@ -82,6 +90,7 @@ async def _source_ip(hass) -> str:
 
 async def _other_entries(hass, own_id: str | None = None) -> list[tuple[Any, dict]]:
     """(entry, device profile) of the other Cosa entries; unreadable ones are left out."""
+
     def load(entry):
         return DeviceStore(entry_directory(hass.config.config_dir, entry.data['storage'])).load()
 
@@ -165,7 +174,8 @@ async def _new_host_errors(hass, host: str, services: dict | None = None) -> dic
     if 'address_unavailable' in status.values():
         return {'host': 'address_not_on_host'}
     mqtt = {'available': None, 'in_use': 'mqtt_port_busy', 'own': 'host_in_other_entry'}.get(
-        status.get('mqtt'), 'address_check_failed')
+        status.get('mqtt'), 'address_check_failed'
+    )
     if mqtt is not None:
         return {'host': mqtt}
     services = services or {}
@@ -176,14 +186,18 @@ async def _new_host_errors(hass, host: str, services: dict | None = None) -> dic
 
 # ---- statistics settings --------------------------------------------------
 
+
 def _number_choice(key: str, numbers: tuple[int, ...]) -> selector.SelectSelector:
     """A choice of numbers with their unit, translated under ``selector.<key>``.
 
     The dialog marks a choice as selected only when its value is a text, so the
     form works with texts; the numbers are stored (see _history_options).
     """
-    return selector.SelectSelector(selector.SelectSelectorConfig(
-        options=[str(number) for number in numbers], translation_key=key, mode=selector.SelectSelectorMode.LIST))
+    return selector.SelectSelector(
+        selector.SelectSelectorConfig(
+            options=[str(number) for number in numbers], translation_key=key, mode=selector.SelectSelectorMode.LIST
+        )
+    )
 
 
 def _retention_cutoff(now: float, days: int) -> int:
@@ -192,11 +206,15 @@ def _retention_cutoff(now: float, days: int) -> int:
 
 
 def _history_options(user_input: dict) -> dict:
-    return {**user_input, 'history_minutes': int(user_input['history_minutes']),
-            'history_days': int(user_input['history_days'])}
+    return {
+        **user_input,
+        'history_minutes': int(user_input['history_minutes']),
+        'history_days': int(user_input['history_days']),
+    }
 
 
 # ---- setup ----------------------------------------------------------------
+
 
 class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
@@ -223,9 +241,16 @@ class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             errors, status = await self._check_network(user_input)
             if not errors:
                 return self._network_result(status)
-        return self.async_show_form(step_id='network_check', errors=errors, data_schema=vol.Schema({
-            vol.Required('host', default=self._checked.get('host') or await _source_ip(self.hass)): str,
-            _optional_text('device', self._checked.get('device')): str}))
+        return self.async_show_form(
+            step_id='network_check',
+            errors=errors,
+            data_schema=vol.Schema(
+                {
+                    vol.Required('host', default=self._checked.get('host') or await _source_ip(self.hass)): str,
+                    _optional_text('device', self._checked.get('device')): str,
+                }
+            ),
+        )
 
     async def _check_network(self, user_input) -> tuple[dict, dict]:
         errors, addresses = {}, {}
@@ -249,18 +274,23 @@ class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     def _network_result(self, status: dict):
         """The verdict in one sentence; the rest as marks that need no language."""
+
         def mark(*names):
             return YES if all(status.get(name) in ('available', 'own') for name in names) else NO
 
         device = status.get('device_http')
-        self._check_result = {'dns': mark('dns_udp', 'dns_tcp'), 'clock': mark('clock'),
-                              'device': UNKNOWN if device is None else YES if device == 'tcp_open' else NO}
+        self._check_result = {
+            'dns': mark('dns_udp', 'dns_tcp'),
+            'clock': mark('clock'),
+            'device': UNKNOWN if device is None else YES if device == 'tcp_open' else NO,
+        }
         verdict = {'available': 'network_ok', 'own': 'network_own', 'in_use': 'network_busy'}
         return self._network_menu(verdict.get(status.get('mqtt'), 'network_failed'))
 
     def _network_menu(self, step_id: str):
-        return self.async_show_menu(step_id=step_id, menu_options=['user', 'network_check'],
-                                    description_placeholders=self._check_result)
+        return self.async_show_menu(
+            step_id=step_id, menu_options=['user', 'network_check'], description_placeholders=self._check_result
+        )
 
     async def async_step_network_ok(self, user_input=None):
         return self._network_menu('network_ok')
@@ -301,8 +331,9 @@ class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return {
             vol.Required('host', default=shown.get('host') or await _source_ip(self.hass)): str,
             _optional_text('device_ip', shown.get('device_ip')): str,
-            vol.Optional('outdoor_entity', description={'suggested_value': shown.get('outdoor_entity')}):
-                _OUTDOOR_SELECTOR,
+            vol.Optional(
+                'outdoor_entity', description={'suggested_value': shown.get('outdoor_entity')}
+            ): _OUTDOOR_SELECTOR,
         }
 
     async def async_step_device(self, user_input=None):
@@ -314,8 +345,7 @@ class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             host, clients, errors = await self._network_input(user_input)
             if not errors:
                 try:
-                    template = await self.hass.async_add_executor_job(
-                        read_bootstrap, self.hass.config.config_dir, name)
+                    template = await self.hass.async_add_executor_job(read_bootstrap, self.hass.config.config_dir, name)
                 except FileNotFoundError:
                     errors['bootstrap'] = 'bootstrap_missing'
                 except OSError:
@@ -327,8 +357,9 @@ class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 else:
                     return await self._create_device(template, host, clients, user_input, Path(name).name)
         schema = vol.Schema({vol.Required('bootstrap', default=name): str, **await self._network_fields(shown)})
-        return self.async_show_form(step_id='device', data_schema=schema, errors=errors,
-                                    description_placeholders={'file': name[:120]})
+        return self.async_show_form(
+            step_id='device', data_schema=schema, errors=errors, description_placeholders={'file': name[:120]}
+        )
 
     async def async_step_fresh(self, user_input=None):
         """A new or factory-reset device: ids are generated here, no startup file is needed."""
@@ -338,8 +369,9 @@ class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             if not errors:
                 template = fresh_template(self.hass.config.time_zone or 'UTC')
                 return await self._create_device(template, host, clients, user_input, None)
-        return self.async_show_form(step_id='fresh', errors=errors,
-                                    data_schema=vol.Schema(await self._network_fields(user_input or {})))
+        return self.async_show_form(
+            step_id='fresh', errors=errors, data_schema=vol.Schema(await self._network_fields(user_input or {}))
+        )
 
     async def _create_device(self, template, host, clients, user_input, bootstrap):
         await self.async_set_unique_id(template['identity']['endpoint'])
@@ -353,7 +385,8 @@ class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             title=self._free_title(),
             # The startup file's name only, to remind the owner to delete it (Repairs).
             data={'kind': PHYSICAL, 'storage': token, 'format': 3, 'bootstrap': bootstrap},
-            options={'outdoor_entity': source} if source else None)
+            options={'outdoor_entity': source} if source else None,
+        )
 
     async def _create_simulation(self):
         try:
@@ -415,7 +448,9 @@ class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if entry.data.get('kind') != PHYSICAL or entry.data.get('format') != 3:
             return self.async_abort(reason='reconfigure_unsupported')
         try:
-            path = await self.hass.async_add_executor_job(entry_directory, self.hass.config.config_dir, entry.data['storage'])
+            path = await self.hass.async_add_executor_job(
+                entry_directory, self.hass.config.config_dir, entry.data['storage']
+            )
             store = DeviceStore(path)
             profile = await self.hass.async_add_executor_job(store.load)
         except (OSError, ValueError, KeyError):
@@ -439,10 +474,12 @@ class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             if not errors:
                 # The same address keeps its certificate: say so instead of "changed".
                 return self.async_update_reload_and_abort(
-                    entry, reason='reconfigure_successful' if changed else 'reconfigure_unchanged')
+                    entry, reason='reconfigure_successful' if changed else 'reconfigure_unchanged'
+                )
         default = (user_input or {}).get('host') or profile['host']
-        return self.async_show_form(step_id='reconfigure', errors=errors,
-                                    data_schema=vol.Schema({vol.Required('host', default=default): str}))
+        return self.async_show_form(
+            step_id='reconfigure', errors=errors, data_schema=vol.Schema({vol.Required('host', default=default): str})
+        )
 
     # ---- options ----
 
@@ -459,6 +496,7 @@ class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 # ---- Configure ------------------------------------------------------------
+
 
 class CosaLocalOptionsFlow(config_entries.OptionsFlow):
     """Admin-only options. Automatic entries: connecting the device, services, preferences."""
@@ -521,8 +559,11 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
         if self.context.get('source') == FROM_SETUP['source']:
             return True
         manager = self.hass.config_entries.options
-        prepared = [flow['flow_id'] for flow in manager.async_progress_by_handler(self.config_entry.entry_id)
-                    if flow['context'].get('source') == FROM_SETUP['source']]
+        prepared = [
+            flow['flow_id']
+            for flow in manager.async_progress_by_handler(self.config_entry.entry_id)
+            if flow['context'].get('source') == FROM_SETUP['source']
+        ]
         for flow_id in prepared:
             manager.async_abort(flow_id)
         return bool(prepared)
@@ -562,8 +603,9 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
                 self._wait_seconds = PAIRING_WAIT_SECONDS
                 return await self.async_step_wait_pairing()
             errors['base'] = 'acknowledge_required'
-        return self.async_show_form(step_id=step_id, errors=errors,
-                                    data_schema=vol.Schema({vol.Required('confirm', default=False): bool}))
+        return self.async_show_form(
+            step_id=step_id, errors=errors, data_schema=vol.Schema({vol.Required('confirm', default=False): bool})
+        )
 
     async def async_step_pair_unbound(self, user_input=None):
         return await self.async_step_pair(user_input)
@@ -581,7 +623,8 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
             if runtime is None:
                 return self.async_abort(reason='entry_unavailable')
             self._task = self.hass.async_create_background_task(
-                _device_connected(runtime, self._wait_seconds), 'cosa_local_wait_for_device')
+                _device_connected(runtime, self._wait_seconds), 'cosa_local_wait_for_device'
+            )
         if not self._task.done():
             return self.async_show_progress(step_id=step_id, progress_action=step_id, progress_task=self._task)
         self._connected = not self._task.cancelled() and self._task.exception() is None and self._task.result()
@@ -626,7 +669,8 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
         tasks, entry_id = _wifi_tasks(self.hass), self.config_entry.entry_id
         self._task = tasks[entry_id] = self.hass.async_create_background_task(
             runtime.native_setup(self._wifi_typed['ssid'], password, self._wifi_typed['bssid'], host),
-            'cosa_local_wifi_setup')
+            'cosa_local_wifi_setup',
+        )
         self._task.add_done_callback(lambda _task: tasks.pop(entry_id, None))
 
     def _wifi_errors(self, user_input: dict) -> dict[str, str]:
@@ -651,16 +695,29 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
             self._networks = await wifi_scan.nearby_networks(self.hass)
         bssid = str
         if self._networks:
-            bssid = selector.SelectSelector(selector.SelectSelectorConfig(
-                options=[selector.SelectOptionDict(value=network.bssid, label=f'{network.name} ({network.bssid})')
-                         for network in self._networks],
-                custom_value=True, mode=selector.SelectSelectorMode.DROPDOWN))
+            bssid = selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=[
+                        selector.SelectOptionDict(value=network.bssid, label=f'{network.name} ({network.bssid})')
+                        for network in self._networks
+                    ],
+                    custom_value=True,
+                    mode=selector.SelectSelectorMode.DROPDOWN,
+                )
+            )
         typed = self._wifi_typed
-        return self.async_show_form(step_id='native', errors=errors, data_schema=vol.Schema({
-            vol.Required('ssid', default=typed.get('ssid', '')): str,
-            vol.Optional('password', default=''): _PASSWORD_SELECTOR,
-            vol.Required('bssid', default=typed.get('bssid', '')): bssid,
-            vol.Required('confirm', default=False): bool}))
+        return self.async_show_form(
+            step_id='native',
+            errors=errors,
+            data_schema=vol.Schema(
+                {
+                    vol.Required('ssid', default=typed.get('ssid', '')): str,
+                    vol.Optional('password', default=''): _PASSWORD_SELECTOR,
+                    vol.Required('bssid', default=typed.get('bssid', '')): bssid,
+                    vol.Required('confirm', default=False): bool,
+                }
+            ),
+        )
 
     async def async_step_native_done(self, user_input=None):
         if self._wifi_result == 'configured':
@@ -696,10 +753,17 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
                 # control settings, only the device profile changed here.
                 return self.async_create_entry(data=dict(self.config_entry.options))
         shown = user_input or {'device_ip': (old['clients'] or [''])[0], 'dns': old['dns'], 'clock': old['clock']}
-        return self.async_show_form(step_id='services', errors=errors, data_schema=vol.Schema({
-            _optional_text('device_ip', shown.get('device_ip')): str,
-            vol.Required('dns', default=shown['dns']): bool,
-            vol.Required('clock', default=shown['clock']): bool}))
+        return self.async_show_form(
+            step_id='services',
+            errors=errors,
+            data_schema=vol.Schema(
+                {
+                    _optional_text('device_ip', shown.get('device_ip')): str,
+                    vol.Required('dns', default=shown['dns']): bool,
+                    vol.Required('clock', default=shown['clock']): bool,
+                }
+            ),
+        )
 
     async def _services_input(self, user_input: dict, profile: dict) -> tuple[list[str], dict]:
         """Validated device addresses, or the field errors."""
@@ -713,8 +777,9 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
             if error:
                 return [], {'device_ip': error}
         # Only helpers being switched on now: running ones hold their own port.
-        errors = await _busy_ports(self.hass, profile['host'], user_input['dns'] and not old['dns'],
-                                   user_input['clock'] and not old['clock'])
+        errors = await _busy_ports(
+            self.hass, profile['host'], user_input['dns'] and not old['dns'], user_input['clock'] and not old['clock']
+        )
         return clients, errors
 
     # ---- statistics ----
@@ -727,14 +792,21 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
             if self._history_cutoff is not None:
                 return await self.async_step_history_confirm()
             return await self.async_step_history_apply()
-        return self.async_show_form(step_id='history', data_schema=vol.Schema({
-            vol.Required('history_enabled', default=options.get('history_enabled', True)): bool,
-            vol.Required('history_outdoor', default=options.get('history_outdoor', True)): bool,
-            vol.Required('history_minutes', default=str(options.get('history_minutes', 15))):
-                _number_choice('history_minutes', HISTORY_MINUTES),
-            vol.Required('history_days', default=str(options.get('history_days', 367))):
-                _number_choice('history_days', HISTORY_DAYS),
-        }))
+        return self.async_show_form(
+            step_id='history',
+            data_schema=vol.Schema(
+                {
+                    vol.Required('history_enabled', default=options.get('history_enabled', True)): bool,
+                    vol.Required('history_outdoor', default=options.get('history_outdoor', True)): bool,
+                    vol.Required('history_minutes', default=str(options.get('history_minutes', 15))): _number_choice(
+                        'history_minutes', HISTORY_MINUTES
+                    ),
+                    vol.Required('history_days', default=str(options.get('history_days', 367))): _number_choice(
+                        'history_days', HISTORY_DAYS
+                    ),
+                }
+            ),
+        )
 
     def _deleted_before(self, days: int) -> datetime | None:
         """Start of what a shorter retention keeps; None when no record is older."""
@@ -753,8 +825,10 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
     async def async_step_history_confirm(self, user_input=None):
         """Shorter retention deletes records: nothing is saved before a yes."""
         return self.async_show_menu(
-            step_id='history_confirm', menu_options=['history_apply', 'history'],
-            description_placeholders={'date': self._history_cutoff.strftime('%Y-%m-%d %H:%M')})
+            step_id='history_confirm',
+            menu_options=['history_apply', 'history'],
+            description_placeholders={'date': self._history_cutoff.strftime('%Y-%m-%d %H:%M')},
+        )
 
     async def async_step_history_apply(self, user_input=None):
         return self.async_create_entry(data={**self.config_entry.options, **self._history})
@@ -768,9 +842,15 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
             options['manual_guard'] = bool(user_input.get('manual_guard'))
             options['ha_schedule'] = bool(user_input.get('ha_schedule'))
             return self.async_create_entry(data=options)
-        return self.async_show_form(step_id='control', data_schema=vol.Schema({
-            vol.Required('manual_guard', default=bool(options.get('manual_guard'))): bool,
-            vol.Required('ha_schedule', default=bool(options.get('ha_schedule'))): bool}))
+        return self.async_show_form(
+            step_id='control',
+            data_schema=vol.Schema(
+                {
+                    vol.Required('manual_guard', default=bool(options.get('manual_guard'))): bool,
+                    vol.Required('ha_schedule', default=bool(options.get('ha_schedule'))): bool,
+                }
+            ),
+        )
 
     async def async_step_outdoor(self, user_input=None):
         """Where the outdoor temperature comes from (efficiency and flow recommendation; read only)."""
@@ -781,9 +861,16 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
                 options['outdoor_entity'] = user_input['outdoor_entity']
             return self.async_create_entry(data=options)
         return self.async_show_form(
-            step_id='outdoor', description_placeholders={'source': self._outdoor_now(options.get('outdoor_entity'))},
-            data_schema=vol.Schema({vol.Optional(
-                'outdoor_entity', description={'suggested_value': options.get('outdoor_entity')}): _OUTDOOR_SELECTOR}))
+            step_id='outdoor',
+            description_placeholders={'source': self._outdoor_now(options.get('outdoor_entity'))},
+            data_schema=vol.Schema(
+                {
+                    vol.Optional(
+                        'outdoor_entity', description={'suggested_value': options.get('outdoor_entity')}
+                    ): _OUTDOOR_SELECTOR
+                }
+            ),
+        )
 
     def _outdoor_now(self, wanted: str | None) -> str:
         """Name and value of the source in use, chosen or automatic."""
@@ -791,15 +878,23 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
         state = outdoor.pick_source(wanted, states.get, [] if wanted else states.async_all('weather'))
         if state is None:
             return UNKNOWN
-        value = outdoor.read_state(state.domain, state.state, state.attributes, default_unit=outdoor.CELSIUS,
-                                   ha_unit=self.hass.config.units.temperature_unit)
+        value = outdoor.read_state(
+            state.domain,
+            state.state,
+            state.attributes,
+            default_unit=outdoor.CELSIUS,
+            ha_unit=self.hass.config.units.temperature_unit,
+        )
         return f'{state.name} ({UNKNOWN if value is None else round(value, 1)} °C)'
 
     async def async_step_flow(self, user_input=None):
         """Boiler flow temperature curve and optional output entity."""
         registry = entity_registry.async_get(self.hass)
-        excluded = [entity.entity_id for entity in registry.entities.values()
-                    if entity.platform == DOMAIN and entity.entity_id.startswith('number.')]
+        excluded = [
+            entity.entity_id
+            for entity in registry.entities.values()
+            if entity.platform == DOMAIN and entity.entity_id.startswith('number.')
+        ]
         options = dict(self.config_entry.options)
         errors, limits, values = {}, {}, options
         if user_input is not None:
@@ -812,8 +907,11 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
                 options.update({key: value for key, value in values.items() if value not in (None, '')})
                 return self.async_create_entry(data=options)
         return self.async_show_form(
-            step_id='flow', errors=errors, description_placeholders=limits,
-            data_schema=flow_options.form(values, excluded))
+            step_id='flow',
+            errors=errors,
+            description_placeholders=limits,
+            data_schema=flow_options.form(values, excluded),
+        )
 
     # ---- entries of the first versions, approved by hand ----
 
@@ -837,14 +935,24 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
                     errors['base'] = 'action_unavailable'
         ready = runtime.diagnostics().get('live_ready')
         return self.async_show_form(
-            step_id='legacy', errors=errors, description_placeholders={'connection': YES if ready else NO},
-            data_schema=vol.Schema({
-                vol.Required('action', default=actions[0]): selector.SelectSelector(selector.SelectSelectorConfig(
-                    options=actions, translation_key='legacy_action', mode=selector.SelectSelectorMode.LIST)),
-                vol.Required('confirm', default=False): bool}))
+            step_id='legacy',
+            errors=errors,
+            description_placeholders={'connection': YES if ready else NO},
+            data_schema=vol.Schema(
+                {
+                    vol.Required('action', default=actions[0]): selector.SelectSelector(
+                        selector.SelectSelectorConfig(
+                            options=actions, translation_key='legacy_action', mode=selector.SelectSelectorMode.LIST
+                        )
+                    ),
+                    vol.Required('confirm', default=False): bool,
+                }
+            ),
+        )
 
 
 # ---- background work of the options dialog --------------------------------
+
 
 def _wifi_tasks(hass) -> dict[str, asyncio.Task]:
     """Running Wi-Fi setups by entry id. They outlive a reloaded page."""

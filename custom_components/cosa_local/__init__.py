@@ -1,4 +1,5 @@
 """Home Assistant lifecycle for Cosa Local."""
+
 from __future__ import annotations
 
 from datetime import timedelta
@@ -24,6 +25,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN) if cv is not None els
 async def async_setup(hass, config):
     # panel.py reads manifest.json at import: import it off the event loop.
     import importlib
+
     panel = await hass.async_add_executor_job(importlib.import_module, f'{__name__}.panel')
     await panel.setup(hass)
     return True
@@ -33,6 +35,7 @@ def setup_failure(err: BaseException) -> str:
     """Translation key for a failed entry setup; no private details in the text."""
     from .device_store import StoreError
     from .private import EnrollmentError
+
     if isinstance(err, (StoreError, EnrollmentError)):
         return 'store_invalid'
     if isinstance(err, OSError) and err.errno == errno.EADDRINUSE:
@@ -55,10 +58,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await hass.config_entries.async_forward_entry_setups(entry, list(PLATFORMS))
         platforms_loaded = True
         from .panel import add_entry
+
         await add_entry(hass, entry)
         _close_at_shutdown(hass, entry, runtime)
         # Listening again: a notice from an earlier listener failure is resolved.
         from homeassistant.helpers import issue_registry as ir
+
         ir.async_delete_issue(hass, DOMAIN, 'listener_stopped_' + entry.entry_id)
     except BaseException:
         try:
@@ -76,6 +81,7 @@ async def _open_runtime(hass, entry):
     from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
     from homeassistant.helpers import issue_registry as ir
     from .ha_runtime import create_runtime
+
     try:
         runtime = await create_runtime(hass.config.config_dir, entry.data, hass.async_add_executor_job)
     except (OSError, ValueError, TypeError, KeyError, RuntimeError) as err:
@@ -99,6 +105,7 @@ async def _attach_helpers(hass, entry, runtime):
     """Statistics, notices, flow advice and program control, with their timers."""
     from . import clock_health, flow_ha, statistics_ha
     from .templates import Templates
+
     runtime.templates = Templates(hass, entry.entry_id)
     await statistics_ha.attach(hass, entry, runtime)
     if runtime.auto is not None and hasattr(runtime.backend, 'outdoor_temperature'):
@@ -117,6 +124,7 @@ async def _program_control(hass, entry, runtime):
         return None
     from homeassistant.helpers.storage import Store
     from .local_control import LocalControl
+
     control = runtime.local_control = LocalControl(runtime, entry)
     await control.attach(Store(hass, 1, f'cosa_local_guard.{entry.entry_id}', private=True, atomic_writes=True))
     return control
@@ -127,6 +135,7 @@ def _start_timers(hass, runtime, control, clock_tick):
     from homeassistant.helpers.event import async_track_time_interval
     from homeassistant.util import dt as dt_util
     from . import statistics_ha
+
     advisor = runtime.flow_advisor
 
     @callback
@@ -153,6 +162,7 @@ def _close_at_shutdown(hass, entry, runtime):
     from homeassistant.const import EVENT_HOMEASSISTANT_STOP
     from homeassistant.core import callback
     from . import statistics_ha
+
     stop_listener = None
 
     async def on_stop(_event):
@@ -190,6 +200,7 @@ async def store_permissions_issue(hass, entry) -> bool:
     if not token:
         return False
     from .private import entry_permissions
+
     try:
         state = await hass.async_add_executor_job(entry_permissions, hass.config.config_dir, token)
     except Exception:  # never hide the original setup error behind a check failure
@@ -197,21 +208,35 @@ async def store_permissions_issue(hass, entry) -> bool:
     if state != 'fixable':
         return False
     from homeassistant.helpers import issue_registry as ir
-    ir.async_create_issue(hass, DOMAIN, 'store_permissions_' + entry.entry_id, is_fixable=True,
-                          severity=ir.IssueSeverity.ERROR, translation_key='store_permissions',
-                          data={'entry_id': entry.entry_id})
+
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        'store_permissions_' + entry.entry_id,
+        is_fixable=True,
+        severity=ir.IssueSeverity.ERROR,
+        translation_key='store_permissions',
+        data={'entry_id': entry.entry_id},
+    )
     return True
 
 
 def listen_address_issue(hass, entry, unavailable):
     """Repairs issue while the stored HA listen address is not on this host."""
     from homeassistant.helpers import issue_registry as ir
+
     issue_id = 'listen_address_' + entry.entry_id
     if not unavailable:
         ir.async_delete_issue(hass, DOMAIN, issue_id)
         return
-    ir.async_create_issue(hass, DOMAIN, issue_id, is_fixable=False, severity=ir.IssueSeverity.ERROR,
-                          translation_key='listen_address_unavailable')
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=False,
+        severity=ir.IssueSeverity.ERROR,
+        translation_key='listen_address_unavailable',
+    )
 
 
 LISTENER_RELOAD_AFTER = 300  # s; at most one automatic reload per entry in this time
@@ -226,8 +251,15 @@ def listener_failed(hass, entry):
     """
     from time import monotonic
     from homeassistant.helpers import issue_registry as ir
-    ir.async_create_issue(hass, DOMAIN, 'listener_stopped_' + entry.entry_id, is_fixable=False,
-                          severity=ir.IssueSeverity.ERROR, translation_key='listener_stopped')
+
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        'listener_stopped_' + entry.entry_id,
+        is_fixable=False,
+        severity=ir.IssueSeverity.ERROR,
+        translation_key='listener_stopped',
+    )
     reloads = hass.data.setdefault(DOMAIN, {}).setdefault('listener_reloads', {})
     last, now = reloads.get(entry.entry_id), monotonic()
     if last is None or now - last >= LISTENER_RELOAD_AFTER:
@@ -245,6 +277,7 @@ def service_issue(hass, entry, runtime):
     if services is None:
         return None
     from homeassistant.helpers import issue_registry as ir
+
     status = services.status
     failed = [name for name in ('dns', 'clock') if status.get(f'{name}_error')]
     issue_id = 'service_port_' + entry.entry_id
@@ -252,8 +285,15 @@ def service_issue(hass, entry, runtime):
         ir.async_delete_issue(hass, DOMAIN, issue_id)
         return None
     ports = ', '.join({'dns': '53', 'clock': '80'}[name] for name in failed)
-    ir.async_create_issue(hass, DOMAIN, issue_id, is_fixable=False, severity=ir.IssueSeverity.WARNING,
-                          translation_key='service_port_busy', translation_placeholders={'ports': ports})
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key='service_port_busy',
+        translation_placeholders={'ports': ports},
+    )
     return lambda: ir.async_delete_issue(hass, DOMAIN, issue_id)
 
 
@@ -276,6 +316,7 @@ async def bootstrap_issue(hass, entry, runtime):
     from homeassistant.helpers.event import async_track_time_interval
     from .bootstrap_file import imported_template, leftover_bootstrap
     from .const import DEFAULT_BOOTSTRAP
+
     issue_id = 'bootstrap_file_' + entry.entry_id
     if entry.data.get('bootstrap', DEFAULT_BOOTSTRAP) is None:
         return None
@@ -298,9 +339,16 @@ async def bootstrap_issue(hass, entry, runtime):
             ir.async_delete_issue(hass, DOMAIN, issue_id)
         else:
             # Fixable: the Repairs dialog offers to delete the file (repairs.py).
-            ir.async_create_issue(hass, DOMAIN, issue_id, is_fixable=True, severity=ir.IssueSeverity.WARNING,
-                                  translation_key='bootstrap_file_left', translation_placeholders={'file': found},
-                                  data={'entry_id': entry.entry_id})
+            ir.async_create_issue(
+                hass,
+                DOMAIN,
+                issue_id,
+                is_fixable=True,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key='bootstrap_file_left',
+                translation_placeholders={'file': found},
+                data={'entry_id': entry.entry_id},
+            )
 
     # The repair flow re-runs the check after deleting, so a file put back
     # later raises the issue again.
@@ -312,6 +360,7 @@ async def bootstrap_issue(hass, entry, runtime):
         shown['removed'] = True
         cancel()
         ir.async_delete_issue(hass, DOMAIN, issue_id)
+
     return remove
 
 
@@ -322,6 +371,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         sending.cancel()  # Wi-Fi setup started in the options dialog
     from .panel import remove_entry
     from . import statistics_ha
+
     try:
         await remove_entry(hass, entry)
         await entry.runtime_data.templates.close()
@@ -342,6 +392,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """
     import logging
     from homeassistant.helpers.storage import Store
+
     log = logging.getLogger(__name__)
     for key in ('cosa_local_flow', 'cosa_local_stats', 'cosa_local_guard', 'cosa_local_templates'):
         try:
@@ -349,12 +400,21 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         except Exception:
             log.warning('Cosa Local: %s storage not removed', key)
     from homeassistant.helpers import issue_registry as ir
-    for issue in ('listen_address_', 'bootstrap_file_', 'flow_storage_', 'guard_storage_', 'statistics_clock_',
-                  'listener_stopped_', 'store_permissions_'):
+
+    for issue in (
+        'listen_address_',
+        'bootstrap_file_',
+        'flow_storage_',
+        'guard_storage_',
+        'statistics_clock_',
+        'listener_stopped_',
+        'store_permissions_',
+    ):
         ir.async_delete_issue(hass, DOMAIN, issue + entry.entry_id)
     token = entry.data.get('storage')
     if token:
         from .private import remove_entry_directory
+
         try:
             await hass.async_add_executor_job(remove_entry_directory, hass.config.config_dir, token)
         except Exception:
@@ -369,9 +429,15 @@ def outdoor_temperature(hass, entry):
     age of the value and about a sensor without a unit (counted as Celsius).
     """
     from . import outdoor
+
     wanted = entry.options.get('outdoor_entity')
     state = outdoor.pick_source(wanted, hass.states.get, [] if wanted else hass.states.async_all('weather'))
     if state is None:
         return None
-    return outdoor.read_state(state.domain, state.state, state.attributes, default_unit=outdoor.CELSIUS,
-                              ha_unit=hass.config.units.temperature_unit)
+    return outdoor.read_state(
+        state.domain,
+        state.state,
+        state.attributes,
+        default_unit=outdoor.CELSIUS,
+        ha_unit=hass.config.units.temperature_unit,
+    )

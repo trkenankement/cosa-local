@@ -3,6 +3,7 @@
 Home Assistant keeps them; nothing here reaches the thermostat. A template only
 fills the program draft in the panel, which the user then saves as usual.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -40,8 +41,11 @@ def _name(value) -> str:
 
 def _rows(value) -> list[str]:
     """Seven days of 96 quarter hours, as in a program draft."""
-    if (not isinstance(value, list) or len(value) != 7
-            or not all(isinstance(row, str) and _ROW.fullmatch(row) for row in value)):
+    if (
+        not isinstance(value, list)
+        or len(value) != 7
+        or not all(isinstance(row, str) and _ROW.fullmatch(row) for row in value)
+    ):
         raise TemplateError('invalid')
     return list(value)
 
@@ -90,6 +94,7 @@ class Templates:
                 return [*items, {'id': uuid4().hex, **content}]
             self._must_exist(items, wanted)
             return [{'id': wanted, **content} if item['id'] == wanted else item for item in items]
+
         return await self._change(change)
 
     async def delete(self, template_id) -> list[dict]:
@@ -98,6 +103,7 @@ class Templates:
         def change(items):
             self._must_exist(items, wanted)
             return [item for item in items if item['id'] != wanted]
+
         return await self._change(change)
 
     async def close(self) -> None:

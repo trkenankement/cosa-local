@@ -1,4 +1,5 @@
 """Flow temperature curves, limits and self-trim."""
+
 import math
 import unittest
 
@@ -63,7 +64,7 @@ class TrimTests(unittest.TestCase):
         cold = flow.curve(cfg, 21.0, -3.0) - flow.curve(warm, 21.0, -3.0)
         self.assertGreater(mild, cold)
         self.assertAlmostEqual(flow.curve(warm, 20.0, -3.0), 60.0, places=1)  # design point unchanged
-        self.assertEqual(flow.load_ratio(21.0, 18.5, -3.0, 3.0), 0.0)         # heating limit
+        self.assertEqual(flow.load_ratio(21.0, 18.5, -3.0, 3.0), 0.0)  # heating limit
 
     def test_colder_than_design_keeps_rising(self):
         cfg = dict(flow.DEFAULTS)
@@ -113,7 +114,7 @@ class HandSetTests(unittest.TestCase):
     def test_cold_room_with_hand_value_below_curve_teaches_nothing(self):
         bt = flow.BoundTrim()
         self.window(bt, applied=40, curve_value=50, room=21.4, heating=lambda i: True)
-        self.assertEqual(bt.value, 0.0)          # A < curve: says nothing about the curve
+        self.assertEqual(bt.value, 0.0)  # A < curve: says nothing about the curve
         self.assertLess(bt.low, 0)
 
     def test_insufficient_water_above_curve_raises_by_one_per_window(self):
@@ -133,13 +134,13 @@ class HandSetTests(unittest.TestCase):
         bt = flow.BoundTrim()
         for i in range(0, 6 * 3600 + 61, 60):
             bt.observe(i, 22.0, 21.5, True, 48, 44)
-        self.assertEqual(bt.value, 0.0)          # recovery after a restart is not evidence
+        self.assertEqual(bt.value, 0.0)  # recovery after a restart is not evidence
 
     def test_warm_up_after_higher_target_is_skipped(self):
         bt = flow.BoundTrim()
         bt.observe(0, 19.0, 19.0, False, 45, 40)
         self.window(bt, applied=45, curve_value=40, room=20.0, heating=lambda i: True, start=60)
-        self.assertEqual(bt.value, 0.0)          # still inside warm-up + window
+        self.assertEqual(bt.value, 0.0)  # still inside warm-up + window
 
     def test_contradicting_bounds_reset(self):
         bt = flow.BoundTrim({'value': 0.0, 'low': 3.0, 'high': 5.0})
@@ -160,7 +161,7 @@ class HandSetTests(unittest.TestCase):
     def test_steady_integer_hysteresis(self):
         s = flow.Steady()
         self.assertEqual(s.update(44.6), 45)
-        self.assertEqual(s.update(45.6), 45)     # within 0.75 K: no flicker
+        self.assertEqual(s.update(45.6), 45)  # within 0.75 K: no flicker
         self.assertEqual(s.update(45.8), 46)
 
     def test_nan_inputs(self):

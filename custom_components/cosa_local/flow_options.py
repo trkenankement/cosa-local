@@ -3,6 +3,7 @@
 The form is divided into a daily part and a folded one. Entry options stay one
 flat ``flow_*`` list, as versions before 1.2.0 stored them.
 """
+
 from __future__ import annotations
 
 from typing import Any
@@ -42,8 +43,11 @@ def _number(field: str) -> selector.NumberSelector:
 
 
 def _choice(field: str, options: tuple[str, ...]) -> selector.SelectSelector:
-    return selector.SelectSelector(selector.SelectSelectorConfig(
-        options=list(options), translation_key=field, mode=selector.SelectSelectorMode.LIST))
+    return selector.SelectSelector(
+        selector.SelectSelectorConfig(
+            options=list(options), translation_key=field, mode=selector.SelectSelectorMode.LIST
+        )
+    )
 
 
 def _entity(domain: str, excluded: list[str] | None = None) -> selector.EntitySelector:
@@ -73,14 +77,16 @@ def form(values: dict[str, Any], excluded_outputs: list[str]) -> vol.Schema:
         if field not in BASIC_NUMBERS:
             advanced |= number(field)
     advanced |= entity(MODULATION, _entity('sensor'))
-    return vol.Schema({
-        vol.Required('flow_emitter', default=current['flow_emitter']): _choice('flow_emitter', flow.EMITTERS),
-        **number('flow_min_flow'),
-        **number('flow_max_flow'),
-        vol.Required('flow_learn', default=current['flow_learn']): bool,
-        **entity(OUTPUT, _entity('number', excluded_outputs)),
-        vol.Required(ADVANCED): section(vol.Schema(advanced), {'collapsed': True}),
-    })
+    return vol.Schema(
+        {
+            vol.Required('flow_emitter', default=current['flow_emitter']): _choice('flow_emitter', flow.EMITTERS),
+            **number('flow_min_flow'),
+            **number('flow_max_flow'),
+            vol.Required('flow_learn', default=current['flow_learn']): bool,
+            **entity(OUTPUT, _entity('number', excluded_outputs)),
+            vol.Required(ADVANCED): section(vol.Schema(advanced), {'collapsed': True}),
+        }
+    )
 
 
 def check(values: dict[str, Any], output_state, excluded_outputs: list[str]) -> tuple[dict[str, str], dict[str, str]]:

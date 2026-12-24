@@ -4,13 +4,16 @@ With both kinds of device that the startup settings must suit: one that names
 its temperatures only when asked, and one that says nothing before ``config``.
 Both take over what ``config`` contains, so an outdated value would be seen.
 """
+
 import pytest
 
 from .harness import ApiError
 from .test_program_save import resync, view, wait_in_sync, wait_released
 
-DEVICES = {'temperatures on request': {'reports_first': True, 'temperatures_on_request': True},
-           'silent before config': {'reports_first': False, 'temperatures_on_request': False}}
+DEVICES = {
+    'temperatures on request': {'reports_first': True, 'temperatures_on_request': True},
+    'silent before config': {'reports_first': False, 'temperatures_on_request': False},
+}
 
 
 @pytest.fixture(scope='module')

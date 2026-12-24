@@ -4,14 +4,25 @@ Keys are normalized (case and separators removed) so ``auth_token`` and
 ``private-key`` match too. This is a denylist, not a proof that imported
 material has no secrets.
 """
+
 from __future__ import annotations
 
 import re
 from typing import Any
 
 _EXACT = frozenset({'token', 'authorization', 'auth', 'pin', 'psk'})
-_WORDS = ('password', 'passwd', 'secret', 'credential', 'authtoken', 'accesstoken',
-          'refreshtoken', 'privatekey', 'apikey', 'wifipassphrase')
+_WORDS = (
+    'password',
+    'passwd',
+    'secret',
+    'credential',
+    'authtoken',
+    'accesstoken',
+    'refreshtoken',
+    'privatekey',
+    'apikey',
+    'wifipassphrase',
+)
 
 
 def is_credential_key(key: Any) -> bool:

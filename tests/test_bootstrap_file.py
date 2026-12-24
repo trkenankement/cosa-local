@@ -1,4 +1,5 @@
 """Reading the startup file from the HA config folder (no Home Assistant needed)."""
+
 import os
 from pathlib import Path
 import tempfile
@@ -7,7 +8,11 @@ from unittest import mock
 
 from custom_components.cosa_local import bootstrap_file
 from custom_components.cosa_local.bootstrap_file import (
-    delete_leftover_bootstrap, imported_template, leftover_bootstrap, read_bootstrap)
+    delete_leftover_bootstrap,
+    imported_template,
+    leftover_bootstrap,
+    read_bootstrap,
+)
 from custom_components.cosa_local.device_store import DeviceStore
 from custom_components.cosa_local.private import create_entry_directory, entry_directory
 from custom_components.cosa_local.protocol_core.bootstrap import MAX_TEMPLATE, TemplateError, import_bootstrap
@@ -35,8 +40,14 @@ class ReadBootstrapTests(unittest.TestCase):
         sub = self.config / 'sub'
         sub.mkdir()
         (sub / 'inner.json').write_bytes(bootstrap())
-        for name in ('../outside.json', str(self.root / 'outside.json'), 'sub/inner.json',
-                     str(sub / 'inner.json'), '/etc/passwd.json', 'sub/../../outside.json'):
+        for name in (
+            '../outside.json',
+            str(self.root / 'outside.json'),
+            'sub/inner.json',
+            str(sub / 'inner.json'),
+            '/etc/passwd.json',
+            'sub/../../outside.json',
+        ):
             with self.subTest(name=name), self.assertRaises(TemplateError):
                 self.read(name)
 
@@ -127,8 +138,13 @@ class LeftoverBootstrapTests(unittest.TestCase):
         self.assertTrue(all(path.exists() for path in outside))
 
     def test_other_files_are_neither_offered_nor_deleted(self):
-        contents = {'another device': another_device(), 'other settings': bootstrap(homeTemperature=20.5),
-                    'not a startup file': b'{}', 'not JSON': b'\xff', 'empty': b''}
+        contents = {
+            'another device': another_device(),
+            'other settings': bootstrap(homeTemperature=20.5),
+            'not a startup file': b'{}',
+            'not JSON': b'\xff',
+            'empty': b'',
+        }
         path = self.config / 'cosa_bootstrap.json'
         for what, content in contents.items():
             with self.subTest(what):
@@ -161,6 +177,7 @@ class LeftoverBootstrapTests(unittest.TestCase):
             new.write_bytes(another_device())
             new.replace(path)
             return template
+
         with mock.patch.object(bootstrap_file, 'read_bootstrap', read_then_replace):
             self.assertEqual(self.delete(), [])
         self.assertEqual(path.read_bytes(), another_device())

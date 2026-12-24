@@ -1,4 +1,5 @@
 """The "thermostat clock is wrong" notice: readable and up to date."""
+
 from types import SimpleNamespace
 
 import pytest
@@ -23,8 +24,12 @@ async def shown(hass, language):
 
 async def test_drift_is_told_in_hours_and_minutes_and_follows_the_clock(hass, enable_custom_integrations):
     clock = ['boot', -3701]
-    runtime = FakeRuntime(auto=object(), closed=False, device_clock=lambda: tuple(clock),
-                              controller=SimpleNamespace(session_alive=lambda: True))
+    runtime = FakeRuntime(
+        auto=object(),
+        closed=False,
+        device_clock=lambda: tuple(clock),
+        controller=SimpleNamespace(session_alive=lambda: True),
+    )
     tick, remove = clock_health.attach(hass, SimpleNamespace(entry_id='clock'), runtime)
     tick()
     title, text = await shown(hass, 'tr')

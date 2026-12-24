@@ -7,6 +7,7 @@ Every instance has its own temporary config directory, HTTP port, LAN address
 and thermostat, so several can run at the same time. Only processes started
 here are stopped, by their own handle.
 """
+
 from __future__ import annotations
 
 from contextlib import suppress
@@ -55,6 +56,7 @@ PANEL_TABS = ('general', 'program', 'statistics', 'device')
 
 # ---- prerequisites --------------------------------------------------------
 
+
 def hass_python() -> str:
     """Python with Home Assistant; it may be another one than the test's own."""
     return os.environ.get('COSA_E2E_HASS_PYTHON') or sys.executable
@@ -75,7 +77,9 @@ def missing_prerequisite() -> str | None:
         return 'Linux is needed'
     if importlib.util.find_spec('playwright') is None:
         return 'playwright is not installed'
-    check = "import importlib.util as u, sys; sys.exit(not (u.find_spec('homeassistant') and u.find_spec('hass_frontend')))"
+    check = (
+        "import importlib.util as u, sys; sys.exit(not (u.find_spec('homeassistant') and u.find_spec('hass_frontend')))"
+    )
     try:
         found = subprocess.run([hass_python(), '-c', check], timeout=30, check=False).returncode == 0
     except OSError:
@@ -90,6 +94,7 @@ def missing_prerequisite() -> str | None:
 
 
 # ---- LAN addresses --------------------------------------------------------
+
 
 def can_bind(address: str, port: int = 0) -> bool:
     with socket.socket() as probe:
@@ -154,6 +159,7 @@ class Slot:
 
 # ---- Home Assistant -------------------------------------------------------
 
+
 class ApiError(RuntimeError):
     """An HTTP error answer of Home Assistant."""
 
@@ -194,8 +200,11 @@ class Instance:
         text = CONFIGURATION.read_text('utf-8').replace('LANGUAGE', self.language)
         (self.config_dir / 'configuration.yaml').write_text(text, 'utf-8')
         # A copy: edits in the repository do not change a running instance.
-        shutil.copytree(INTEGRATION, self.config_dir / 'custom_components' / INTEGRATION.name,
-                        ignore=shutil.ignore_patterns('__pycache__'))
+        shutil.copytree(
+            INTEGRATION,
+            self.config_dir / 'custom_components' / INTEGRATION.name,
+            ignore=shutil.ignore_patterns('__pycache__'),
+        )
         storage = self.config_dir / '.storage'
         storage.mkdir()
         for stored in (http_storage(self.slot.http_port), onboarding_storage()):
@@ -210,9 +219,13 @@ class Instance:
         with self.log_path.open('ab') as log:
             self._process = subprocess.Popen(
                 [hass_python(), '-m', 'homeassistant', '--config', str(self.config_dir)],
-                stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, preexec_fn=stop_with_parent,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                stdin=subprocess.DEVNULL,
+                preexec_fn=stop_with_parent,
                 # Not the caller's folder: Python would load the integration from there, not our copy.
-                cwd=self.config_dir)
+                cwd=self.config_dir,
+            )
         self.wait_until(self._answers, timeout, 'Home Assistant did not start')
         if not self._tokens:
             self.onboard()
@@ -268,8 +281,9 @@ class Instance:
 
     # ---- HTTP API ---------------------------------------------------------
 
-    def _request(self, method: str, path: str, body: Any = None, *, token: str | None = None,
-                 form: bool = False) -> Any:
+    def _request(
+        self, method: str, path: str, body: Any = None, *, token: str | None = None, form: bool = False
+    ) -> Any:
         headers, data = {}, None
         if body is not None:
             data = (urllib.parse.urlencode(body) if form else json.dumps(body)).encode()
@@ -297,14 +311,27 @@ class Instance:
     def _store_tokens(self, grant: dict[str, str]) -> None:
         client = self.url + '/'
         answer = self._request('POST', '/auth/token', {'client_id': client, **grant}, form=True)
-        self._tokens = {**self._tokens, **answer, 'hassUrl': self.url, 'clientId': client,
-                        'expires': int((time.time() + answer['expires_in']) * 1000)}
+        self._tokens = {
+            **self._tokens,
+            **answer,
+            'hassUrl': self.url,
+            'clientId': client,
+            'expires': int((time.time() + answer['expires_in']) * 1000),
+        }
 
     def onboard(self) -> None:
         """Create the only user, with a random password that is kept nowhere."""
-        user = self._request('POST', '/api/onboarding/users', {
-            'client_id': self.url + '/', 'name': 'Test', 'username': 'test', 'password': secrets.token_hex(16),
-            'language': self.language})
+        user = self._request(
+            'POST',
+            '/api/onboarding/users',
+            {
+                'client_id': self.url + '/',
+                'name': 'Test',
+                'username': 'test',
+                'password': secrets.token_hex(16),
+                'language': self.language,
+            },
+        )
         self._store_tokens({'grant_type': 'authorization_code', 'code': user['auth_code']})
 
     def state(self, entity_id: str) -> dict[str, Any]:
@@ -332,7 +359,7 @@ class Instance:
     def _flow(self, path: str, start: dict[str, Any], steps) -> dict[str, Any]:
         answer = self.api('POST', path, start)
         for step in steps:
-            answer = self.api('POST', f"{path}/{answer['flow_id']}", step)
+            answer = self.api('POST', f'{path}/{answer["flow_id"]}', step)
         return answer
 
     def add_simulation(self) -> str:
@@ -342,8 +369,10 @@ class Instance:
 
     def add_device_entry(self) -> str:
         """Set up a new Cosa through the integration's own dialog."""
-        answer = self.config_flow({'next_step_id': 'fresh'}, {
-            'host': self.host, 'device_ip': self.device_ip, 'outdoor_entity': OUTDOOR_SENSOR})
+        answer = self.config_flow(
+            {'next_step_id': 'fresh'},
+            {'host': self.host, 'device_ip': self.device_ip, 'outdoor_entity': OUTDOOR_SENSOR},
+        )
         self.entry_id = created_entry(answer)
         return self.entry_id
 
@@ -358,8 +387,7 @@ class Instance:
 
     def climate_entity(self) -> str:
         """Entity id of the real device's thermostat."""
-        return next(entity for entity in self.states()
-                    if entity.startswith('climate.') and 'sim' not in entity)
+        return next(entity for entity in self.states() if entity.startswith('climate.') and 'sim' not in entity)
 
     def wait_device_ready(self, timeout: float = 30) -> None:
         """Until the device is connected and Home Assistant shows its state."""
@@ -367,6 +395,7 @@ class Instance:
 
         def available() -> bool:
             return self.state(self.climate_entity())['state'] not in ('unavailable', 'unknown')
+
         self.wait_until(available, timeout, 'the thermostat stayed unavailable')
 
     # ---- browser and helpers ----------------------------------------------
@@ -374,6 +403,7 @@ class Instance:
     def open_browser(self, **options: Any) -> Browser:
         """Log in and open the Cosa panel; options as in browser.Browser."""
         from .browser import Browser  # needs playwright, which HA-only use does not
+
         browser = Browser(self, **options)
         self._browsers.append(browser)
         return browser
@@ -389,8 +419,10 @@ class Instance:
 
 def created_entry(answer: dict[str, Any]) -> str:
     if answer.get('type') != 'create_entry':
-        raise RuntimeError(f"setup dialog stopped: step {answer.get('step_id')}, "
-                           f"errors {answer.get('errors')}, reason {answer.get('reason')}")
+        raise RuntimeError(
+            f'setup dialog stopped: step {answer.get("step_id")}, '
+            f'errors {answer.get("errors")}, reason {answer.get("reason")}'
+        )
     return answer['result']['entry_id']
 
 
@@ -400,12 +432,25 @@ def http_storage(port: int) -> dict[str, Any]:
     The same settings in configuration.yaml would be imported as a trial, and
     Home Assistant would ask in every page to confirm them.
     """
-    stable = {'server_port': port, 'server_host': ['127.0.0.1'], 'cors_allowed_origins': [],
-              'login_attempts_threshold': -1, 'ip_ban_enabled': False, 'ssl_profile': 'intermediate_v6',
-              'use_x_frame_options': True, 'ssl_peer_certificate_remote': False,
-              'created_at': datetime.now(timezone.utc).isoformat(), 'error': None, 'error_message': None}
-    return {'version': 3, 'minor_version': 2, 'key': 'http',
-            'data': {'stable': stable, 'pending': None, 'yaml_migration_done': True}}
+    stable = {
+        'server_port': port,
+        'server_host': ['127.0.0.1'],
+        'cors_allowed_origins': [],
+        'login_attempts_threshold': -1,
+        'ip_ban_enabled': False,
+        'ssl_profile': 'intermediate_v6',
+        'use_x_frame_options': True,
+        'ssl_peer_certificate_remote': False,
+        'created_at': datetime.now(timezone.utc).isoformat(),
+        'error': None,
+        'error_message': None,
+    }
+    return {
+        'version': 3,
+        'minor_version': 2,
+        'key': 'http',
+        'data': {'stable': stable, 'pending': None, 'yaml_migration_done': True},
+    }
 
 
 def onboarding_storage() -> dict[str, Any]:
@@ -414,12 +459,23 @@ def onboarding_storage() -> dict[str, Any]:
     Finishing the other steps through the API would add cloud integrations
     (weather, radio, speech), which a test must not contact.
     """
-    return {'version': 4, 'minor_version': 1, 'key': 'onboarding',
-            'data': {'done': ['core_config', 'analytics', 'integration']}}
+    return {
+        'version': 4,
+        'minor_version': 1,
+        'key': 'onboarding',
+        'data': {'done': ['core_config', 'analytics', 'integration']},
+    }
 
 
-def start_instance(*, language: str = 'tr', simulation: bool = False, history: bool = False, device: bool = True,
-                   thermostat: Thermostat | None = None, keep_files: bool = False) -> Instance:
+def start_instance(
+    *,
+    language: str = 'tr',
+    simulation: bool = False,
+    history: bool = False,
+    device: bool = True,
+    thermostat: Thermostat | None = None,
+    keep_files: bool = False,
+) -> Instance:
     """Start Home Assistant, set up the integration and connect the device.
 
     * ``language``: ``tr`` or ``en``, for Home Assistant and the browser.
