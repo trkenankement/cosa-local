@@ -388,8 +388,16 @@ async def test_setup_goes_on_with_connecting_the_device(hass, ports, monkeypatch
     assert kind == 'options_flow'
     page = hass.config_entries.options.async_get(flow_id)
     assert page['step_id'] == 'connect'
-    done = await hass.config_entries.options.async_configure(flow_id, {'next_step_id': 'connect_later'})
+    # The frontend opens a new dialog instead of the prepared one.
+    entry_id = result['result'].entry_id
+    page = await hass.config_entries.options.async_init(entry_id)
+    assert page['step_id'] == 'connect'
+    assert [flow['flow_id'] for flow in hass.config_entries.options.async_progress()] == [page['flow_id']]
+    done = await hass.config_entries.options.async_configure(page['flow_id'], {'next_step_id': 'connect_later'})
     assert done['type'] is FlowResultType.ABORT and done['reason'] == 'connect_later'
+    entry = hass.config_entries.async_get_entry(entry_id)
+    entry.runtime_data.diagnostics = dict
+    assert (await hass.config_entries.options.async_init(entry_id))['step_id'] == 'init_waiting'
 
 
 async def test_entry_that_could_not_start_offers_no_connecting(hass, ports, monkeypatch):

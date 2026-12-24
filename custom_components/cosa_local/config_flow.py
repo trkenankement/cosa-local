@@ -43,7 +43,7 @@ REPORT_SECONDS = 30
 # connected all along would look like the answer.
 PAIRING_WAIT_SECONDS = PAIRING_SECONDS - 10
 
-FROM_SETUP = {'from': 'setup'}  # starts the options dialog at "connect your Cosa"
+FROM_SETUP = {'source': 'setup'}  # starts the options dialog at "connect your Cosa"
 
 # Placeholders are shown as they are, in whatever language the user reads.
 YES, NO, UNKNOWN = '✓', '✗', '–'
@@ -392,7 +392,7 @@ class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         entry = result['result']
         runtime = getattr(entry, 'runtime_data', None)
         if entry.state is ConfigEntryState.LOADED and getattr(runtime, 'auto', None) is not None:
-            options = await self.hass.config_entries.options.async_init(entry.entry_id, data=FROM_SETUP)
+            options = await self.hass.config_entries.options.async_init(entry.entry_id, context=FROM_SETUP)
             result['next_flow'] = (FlowType.OPTIONS_FLOW, options['flow_id'])
         return result
 
@@ -478,7 +478,7 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
             return self.async_abort(reason='entry_unavailable')
         if getattr(runtime, 'auto', None) is None:
             return await self.async_step_legacy(user_input)
-        if user_input == FROM_SETUP:
+        if self._follows_setup():
             return await self.async_step_connect()
         status = runtime.diagnostics()
         if status.get('live_ready'):
@@ -486,6 +486,21 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
         if status.get('connected'):
             return await self.async_step_init_starting()
         return await self.async_step_init_waiting()
+
+    def _follows_setup(self) -> bool:
+        """Whether this dialog opened right after the entry was created.
+
+        The frontend is told to continue the dialog that setup prepared, but it
+        starts a new one instead; that one then takes the prepared one's place.
+        """
+        if self.context.get('source') == FROM_SETUP['source']:
+            return True
+        manager = self.hass.config_entries.options
+        prepared = [flow['flow_id'] for flow in manager.async_progress_by_handler(self.config_entry.entry_id)
+                    if flow['context'].get('source') == FROM_SETUP['source']]
+        for flow_id in prepared:
+            manager.async_abort(flow_id)
+        return bool(prepared)
 
     # One page per connection state, because only whole texts are translated.
 
