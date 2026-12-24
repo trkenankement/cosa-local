@@ -5,6 +5,7 @@ served only through authenticated admin WebSocket commands, never entity
 attributes, logs, dashboard configuration or unauthenticated endpoints.
 """
 import asyncio
+import hashlib
 import json
 import logging
 from pathlib import Path
@@ -23,10 +24,22 @@ from .protocol_core.protocol import PROFILES
 
 _LOGGER = logging.getLogger(__name__)
 PANEL_PATH = 'cosa-local'
-# Read once at import (HA imports integrations in an executor). The versioned
-# route makes browsers and the Companion app fetch the new panel after an update.
+FRONTEND = Path(__file__).parent / 'frontend'
+
+
+def _fingerprint(folder):
+    digest = hashlib.sha256()
+    for path in sorted(folder.glob('*.js')):
+        digest.update(path.name.encode() + b'\0' + path.read_bytes())
+    return digest.hexdigest()[:12]
+
+
+# Read once at import (HA imports integrations in an executor). The panel is a
+# set of modules that must fit together, so all of them are served below an
+# address that changes with their content: after an update, browsers and the
+# Companion app can never combine a new module with a cached old one.
 VERSION = json.loads((Path(__file__).parent / 'manifest.json').read_text('utf-8'))['version']
-ASSET_URL = f'/cosa_local_assets/{VERSION}/weekly-panel.js'
+ASSETS_URL = f'/cosa_local_assets/{VERSION}-{_fingerprint(FRONTEND)}'
 
 
 def _runtime(hass, entry_id):
@@ -44,11 +57,9 @@ def _write_error(err):
 
 
 async def setup(hass):
-    # Domain setup runs once. A static file (not a directory) prevents browsing
-    # configuration or other integration files. No user data in this file.
-    await hass.http.async_register_static_paths([
-        StaticPathConfig(ASSET_URL, str(Path(__file__).parent / 'frontend' / 'weekly-panel.js'), False)
-    ])
+    # Domain setup runs once. The folder holds only the panel's modules, no user
+    # data, and Home Assistant does not list its content.
+    await hass.http.async_register_static_paths([StaticPathConfig(ASSETS_URL, str(FRONTEND), True)])
     hass.data[DOMAIN] = {'entries': {}, 'panel_registered': False, 'panel_lock': asyncio.Lock()}
     for command in (ws_entries, ws_program, ws_control, ws_draft, ws_resync, ws_statistics, ws_clear_statistics):
         websocket_api.async_register_command(hass, command)
@@ -61,7 +72,7 @@ async def add_entry(hass, entry):
             await panel_custom.async_register_panel(
                 hass, webcomponent_name='cosa-local-panel', frontend_url_path=PANEL_PATH,
                 sidebar_title='Cosa Local', sidebar_icon='mdi:thermostat',
-                module_url=ASSET_URL, embed_iframe=False, require_admin=True,
+                module_url=f'{ASSETS_URL}/panel.js', embed_iframe=False, require_admin=True,
             )
             data['panel_registered'] = True
         data['entries'][entry.entry_id] = entry.runtime_data

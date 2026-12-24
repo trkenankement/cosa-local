@@ -38,7 +38,7 @@ jobs:
       - name: Unit tests
         run: python -m pytest -q tests --ignore=tests/ha --ignore=tests/browser
       - name: Panel JavaScript syntax
-        run: node --check custom_components/cosa_local/frontend/weekly-panel.js
+        run: for file in custom_components/cosa_local/frontend/*.js; do node --check "$file" || exit 1; done
 
   ha:
     name: Home Assistant Core tests (${{ matrix.version }})

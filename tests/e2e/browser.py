@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from .harness import Instance
 
 PANEL_PATH = '/cosa-local'
-PANEL_SCRIPT = 'weekly-panel.js'
+PANEL_SCRIPT = '/cosa_local_assets/'  # address of the panel's modules
 VIEWPORTS = {
     'desktop': {'viewport': {'width': 1280, 'height': 900}},
     'phone': {'viewport': {'width': 390, 'height': 844}, 'device_scale_factor': 2,

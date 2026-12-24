@@ -1,146 +1,13 @@
-"""What the panel tells the user, and what it keeps, in daily use.
-
-Runs the panel in Chromium against the in-memory backend of test_weekly_panel,
-extended with the error codes and the resync command of the real backend.
-"""
-import os
-
+"""What the panel tells the user, and what it keeps, in daily use."""
 import pytest
 
 pytest.importorskip('playwright', reason='needs playwright and Chromium (CI "browser" job)')
-from playwright.sync_api import expect, sync_playwright  # noqa: E402
+from playwright.sync_api import expect  # noqa: E402
 
-import test_weekly_panel as base  # noqa: E402
+from panel_page import (  # noqa: E402
+    LANDSCAPE, PHONE, TABS, commands, in_view, paint, poll, save, scrolled, status, tab)
 
-ORIGIN = 'http://panel.test/'  # answered below, no network; sessionStorage needs an origin
-BACKEND = '''
-window.refuse=null;          // error code of the next command; nothing is applied
-window.losesReply=false;     // the command is sent, its confirmation never arrives
-window.slow=0;               // milliseconds until a command is answered
-window.afterResync=()=>{};   // what the thermostat turns out to have done
-window.offlineReads=1;       // reads without data while it reconnects
-window.resyncKnown=true;
-window.resyncAnswers=true;
-window.entries=[{entry_id:'fixture-entry',simulation:false,title:'Salon'}];
-const answer=fakeHass.callWS;let reconnecting=0;
-const pause=ms=>new Promise(done=>setTimeout(done,ms));
-const isCommand=type=>['cosa_local/control','cosa_local/program/draft'].includes(type);
-fakeHass.callWS=async msg=>{
-  if(msg.type==='cosa_local/entries'){requests.push(structuredClone(msg));return structuredClone(entries);}
-  if(msg.type==='cosa_local/resync'){
-    requests.push(structuredClone(msg));
-    if(!resyncKnown)throw {code:'unknown_command',message:'Unknown command.'};
-    if(!pending)throw {code:'not_needed',message:'Nothing is unconfirmed'};
-    if(resyncAnswers)reconnecting=offlineReads+1;
-    return {result:'reconnecting'};
-  }
-  if(msg.type==='cosa_local/program/get'&&reconnecting){
-    reconnecting--;online=reconnecting===0;
-    if(online){pending=false;afterResync();rev='e'.repeat(64);}
-  }
-  if(isCommand(msg.type)){
-    if(slow)await pause(slow);
-    if(refuse||losesReply)requests.push(structuredClone(msg));
-    if(refuse){const code=refuse;refuse=null;throw {code,message:'refused'};}
-    if(losesReply){
-      losesReply=false;pending=true;
-      if(msg.type.endsWith('/draft'))return {result:'interrupted',confirmed:0,requested:4,pending:true,conflict:false};
-      throw {code:'unconfirmed',message:'no confirmation'};
-    }
-  }
-  const result=await answer(msg);
-  if(msg.type==='cosa_local/program/get')result.simulation=false;
-  return result;
-};
-window.ui=()=>document.querySelector('cosa-local-panel');
-window.sent=type=>requests.filter(r=>r.type==='cosa_local/'+type);
-window.mount=()=>{const el=document.createElement('cosa-local-panel');el.hass=window.fakeHass;document.body.append(el);};
-'''
-PAGE = '''<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body style="margin:0;font-family:Arial,sans-serif"><script>%s</script><script>%s</script>
-<script type="module">%s
-mount();</script></body></html>'''
-DESKTOP = {'viewport': {'width': 1280, 'height': 900}}
-PHONE = {'viewport': {'width': 390, 'height': 700}, 'is_mobile': True, 'has_touch': True}
-LANDSCAPE = {'viewport': {'width': 844, 'height': 390}, 'is_mobile': True, 'has_touch': True}
-TABS = ('general', 'program', 'statistics', 'device')
 STALE = 'Durum bu sırada değişti, komut gönderilmedi. Yeni durumu görüp tekrar deneyin.'
-
-
-@pytest.fixture(scope='module')
-def chromium():
-    with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(executable_path=os.environ.get('COSA_TEST_CHROMIUM') or None,
-                                             args=['--no-sandbox'])
-        yield browser
-        browser.close()
-
-
-@pytest.fixture
-def open_panel(chromium):
-    """Opens the panel; ``setup`` is JavaScript that runs before it, on every load."""
-    contexts, errors = [], []
-
-    def open_page(options=DESKTOP, setup='', language='tr'):
-        context = chromium.new_context(**options)
-        contexts.append(context)
-        page = context.new_page()
-        page.set_default_timeout(4000)
-        page.on('pageerror', lambda error: errors.append(str(error)))
-        script = f"{BACKEND}\nfakeHass.language='{language}';\n{setup}"
-        body = PAGE % (base.FIXTURE, script, base.MODULE.read_text(encoding='utf-8'))
-        page.route('**/*', lambda route: route.fulfill(content_type='text/html; charset=utf-8', body=body))
-        page.goto(ORIGIN)
-        page.wait_for_selector('#tab-general')
-        page.wait_for_function('!ui()._busy')
-        return page
-    yield open_page
-    for context in contexts:
-        context.close()
-    assert errors == []
-
-
-@pytest.fixture
-def page(open_panel):
-    return open_panel()
-
-
-def tab(page, name):
-    page.locator('#tab-' + name).click()
-
-
-def status(page):
-    return page.locator('#panelStatus')
-
-
-def poll(page):
-    page.evaluate('ui().poll()')
-
-
-def commands(page):
-    return page.evaluate("requests.filter(r=>isCommand(r.type)).map(r=>r.operation||'draft')")
-
-
-def paint(page, cell=200, profile='away'):
-    """One changed slot in the program draft."""
-    tab(page, 'program')
-    page.locator(f'[data-cell="{cell}"]').dispatch_event('click')
-    page.locator(f'[data-paint="{profile}"]').click()
-    expect(page.locator('#draft-save')).to_be_enabled()
-
-
-def save(page):
-    page.once('dialog', lambda dialog: dialog.accept())
-    page.locator('#draft-save').click()
-
-
-def in_view(page, locator):
-    box = locator.bounding_box()
-    return box is not None and box['y'] >= 0 and box['y'] + box['height'] <= page.viewport_size['height']
-
-
-def scrolled(page):
-    return page.evaluate('document.scrollingElement.scrollTop')
 
 
 # ---- A01: success is short and stays where it belongs ----------------------
@@ -160,7 +27,7 @@ def test_mode_button_shows_the_result_at_the_mode_card(page):
     page.locator('#mode-schedule').click()
     expect(status(page)).to_be_visible()
     page.locator('#mode-manual').click()
-    page.wait_for_function("mode==='manual'&&!ui()._busy")
+    page.wait_for_function("mode==='manual'&&!ui().busy")
     assert status(page).evaluate("e=>e.previousElementSibling.classList.contains('modeCard')")
 
 
@@ -179,7 +46,7 @@ def test_success_of_a_slow_command_is_not_shown_on_the_next_tab(page):
     page.evaluate('slow=400')
     page.locator('#profile-sleep').click()
     tab(page, 'device')
-    page.wait_for_function("option==='sleep'&&!ui()._busy")
+    page.wait_for_function("option==='sleep'&&!ui().busy")
     expect(status(page)).to_have_count(0)
 
 
@@ -246,7 +113,7 @@ def test_each_operation_and_code_has_its_own_text(open_panel, language):
     for code in ('stale', 'unconfirmed', 'cosa_unavailable'):
         for operation, parameters in OPERATIONS.items():
             texts[code, operation] = page.evaluate('''async([code,operation,parameters])=>{
-              refuse=code;await ui().control(operation,parameters);
+              refuse=code;await ui().commands.control(operation,parameters);
               return ui().shadowRoot.querySelector('#panelStatus').textContent;
             }''', [code, operation, parameters])
     print(texts)
@@ -419,14 +286,14 @@ def replace_element(page):
     page.evaluate('ui().remove()')
     page.wait_for_timeout(50)
     page.evaluate('mount()')
-    page.wait_for_function('!ui()._busy')
+    page.wait_for_function('!ui().busy')
 
 
 @pytest.mark.parametrize('leave', ['element', 'reload'])
 def test_draft_tab_and_device_survive(open_panel, leave):
     page = open_panel(setup="entries.push({entry_id:'second',simulation:false,title:'Ofis'});")
     page.locator('.entrySelector select').select_option('second')
-    page.wait_for_function('!ui()._busy')
+    page.wait_for_function('!ui().busy')
     paint(page)
     if leave == 'element':
         replace_element(page)
@@ -446,7 +313,7 @@ def test_draft_waits_until_the_integration_is_loaded(page):
     paint(page)
     page.evaluate('window.later=entries;entries=[];ui().remove();mount()')
     expect(page.get_by_text('entegrasyonu eklenmemiş', exact=False).first).to_be_attached()
-    page.evaluate('entries=later;ui()._lastEntryRetry=0')
+    page.evaluate('entries=later;ui().lastEntryRetry=0')
     poll(page)
     expect(page.locator('#draft-save')).to_be_enabled()
 
@@ -454,11 +321,11 @@ def test_draft_waits_until_the_integration_is_loaded(page):
 def test_late_device_is_selected_again(open_panel):
     page = open_panel(setup="entries.unshift({entry_id:'sim',simulation:false,title:'Deneme'});")
     page.locator('.entrySelector select').select_option('fixture-entry')
-    page.wait_for_function('!ui()._busy')
+    page.wait_for_function('!ui().busy')
     paint(page)
     page.evaluate('window.later=entries;entries=[later[0]]')
     replace_element(page)
-    page.evaluate('entries=later;ui()._lastEntryRetry=0')
+    page.evaluate('entries=later;ui().lastEntryRetry=0')
     poll(page)
     expect(page.locator('.entrySelector select')).to_have_value('fixture-entry')
     expect(page.locator('#draft-save')).to_be_enabled()
@@ -466,10 +333,12 @@ def test_late_device_is_selected_again(open_panel):
 
 def test_stored_draft_holds_only_what_it_needs(page):
     paint(page)
-    kept = page.evaluate("Object.fromEntries(Object.entries(sessionStorage).map(([k,v])=>[k,JSON.parse(v)]))")
-    assert sorted(kept) == ['cosa-local:draft:fixture-entry', 'cosa-local:place']
+    kept, lasting = page.evaluate("""[sessionStorage,localStorage].map(
+      storage=>Object.fromEntries(Object.entries(storage).map(([k,v])=>[k,JSON.parse(v)])))""")
+    assert list(kept) == ['cosa-local:draft:fixture-entry']
+    assert list(lasting) == ['cosa-local:place']  # for the next visit, see A07
     assert sorted(kept['cosa-local:draft:fixture-entry']) == ['base', 'entry', 'rows', 'user']
-    assert kept['cosa-local:place'] == {'user': 'fixture-user', 'entry': 'fixture-entry', 'tab': 'program'}
+    assert lasting['cosa-local:place'] == {'user': 'fixture-user', 'entry': 'fixture-entry', 'tab': 'program'}
 
 
 @pytest.mark.parametrize('end', ['save', 'discard', 'undo'])
@@ -493,10 +362,10 @@ def test_finished_draft_is_forgotten(page, end):
 def test_draft_is_not_shown_to_another_user(page, user):
     paint(page)
     page.evaluate(f'ui().hass={{...fakeHass,user:{user}}}')
-    page.wait_for_function('!ui()._busy')
+    page.wait_for_function('!ui().busy')
     assert page.evaluate("Object.keys(sessionStorage).filter(k=>k.includes('draft'))") == []
     page.evaluate('ui().hass=fakeHass')
-    page.wait_for_function('!ui()._busy')
+    page.wait_for_function('!ui().busy')
     tab(page, 'program')
     expect(page.locator('#draft-save')).to_be_disabled()
 
@@ -505,7 +374,7 @@ def test_restored_draft_is_compared_with_a_changed_program(page):
     paint(page)
     page.evaluate('ui().remove()')
     page.evaluate("rows[6]='2'.repeat(96);rev='c'.repeat(64);mount()")
-    page.wait_for_function('!ui()._busy')
+    page.wait_for_function('!ui().busy')
     expect(page.locator('#draft-save')).to_be_disabled()
     page.once('dialog', lambda dialog: dialog.accept())
     page.get_by_role('button', name='Güncel programla karşılaştır').click()
@@ -529,13 +398,13 @@ def test_polling_continues_after_choosing_a_device(open_panel):
     selector = '.entrySelector select'
     mark(page, selector)
     page.locator(selector).select_option('second')
-    page.wait_for_function('!ui()._busy')
+    page.wait_for_function('!ui().busy')
     page.evaluate("option='away';rev='c'.repeat(64)")
     poll(page)
     expect(page.locator('#profile-away')).to_have_attribute('aria-pressed', 'true')
     assert_same_field(page, selector)
     page.keyboard.press('ArrowUp')
-    page.wait_for_function("ui()._entry==='fixture-entry'")
+    page.wait_for_function("ui().entry==='fixture-entry'")
 
 
 @pytest.mark.parametrize('leaves', [False, True])
@@ -570,7 +439,7 @@ def test_polling_keeps_the_time_lists(page):
     expect(page.locator('#range-day-3')).to_have_attribute('aria-pressed', 'true')
     expect(page.locator('#range-start')).to_have_count(1)
     page.locator('#range-select').click()
-    assert page.evaluate('ui()._chosen.size') == 2 * 30
+    assert page.evaluate('ui().draft.chosen.size') == 2 * 30
 
 
 def test_polling_keeps_a_half_typed_date(page):
@@ -659,7 +528,7 @@ def swipe(page, dx, dy, cell='[data-cell="230"]'):
 
 
 def chosen(page):
-    return page.evaluate('ui()._chosen.size')
+    return page.evaluate('ui().draft.chosen.size')
 
 
 @pytest.mark.parametrize('options', [PHONE, LANDSCAPE], ids=['portrait', 'landscape'])
@@ -681,7 +550,7 @@ def test_landscape_drag_and_tap_still_select(open_panel):
     assert chosen(page) > 5
     page.locator('#quick-clear').click()
     page.locator('[data-cell="230"]').tap()
-    assert page.evaluate('[...ui()._chosen]') == [230]
+    assert page.evaluate('[...ui().draft.chosen]') == [230]
 
 
 # ---- A02, A08, A19, A41, A43: saving the program ---------------------------
@@ -768,7 +637,7 @@ def test_own_temperature_change_does_not_lock_the_draft(page):
     paint(page)
     page.locator('#legend-home').click()
     page.locator('#temp-home-inc').click()
-    page.wait_for_function("profiles.home===22.1&&!ui()._busy")
+    page.wait_for_function("profiles.home===22.1&&!ui().busy")
     expect(page.locator('#draft-save')).to_be_enabled()
     expect(page.locator('#draft-undo')).to_be_enabled()
 
@@ -781,5 +650,5 @@ def test_target_of_the_running_profile(open_panel, language, text):
     page = open_panel(setup="rows[0]='5'+rows[0].slice(1);", language=language)
     expect(page.locator('.hero')).to_contain_text(text)
     page.locator('#target-inc').click()
-    page.wait_for_function("profiles.home===22.1&&!ui()._busy")
+    page.wait_for_function("profiles.home===22.1&&!ui().busy")
     assert page.evaluate('[mode,option,profiles.custom]') == ['manual', 'home', 23]
