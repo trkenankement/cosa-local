@@ -266,6 +266,8 @@ class LocalMQTT:
         if auto is not None:
             self.controller.restore_unconfirmed(auto.state.unconfirmed)
         self._settling: asyncio.Task | None=None
+        # Set by the first shortened startup settings until the device reported in full.
+        self._complete_at: float | None=None
         self._listener: socket.socket | None=None
         self._accept_task: asyncio.Task | None=None
         self._connections: dict[asyncio.Task, socket.socket] = {}
@@ -867,16 +869,22 @@ class LocalMQTT:
             read.cancel()
 
     async def _startup_overdue(self, s: _Session) -> None:
-        if s.report_until is not None:
+        if self._complete_at is None:
+            # Counts on over reconnections: the device may hang up on such settings.
+            self._complete_at=monotonic()+self.COMPLETE_AFTER_SECONDS
+        if not s.config_sent and monotonic()<self._complete_at:
             _LOGGER.info('Cosa Local: device did not report first; startup settings omit those of the unconfirmed write')
             await self._send_startup(s)
-            s.complete_at=monotonic()+self.COMPLETE_AFTER_SECONDS
+            s.complete_at=self._complete_at
             return
-        s.complete_at=None
         # A known older state is better than a device that stays unavailable.
         _LOGGER.info('Cosa Local: device did not report its full state; sending the complete startup settings')
         s.unknown=frozenset()
-        await self._send(s,w.publish_packet(self.identity.control_topic,self._auto.config()))
+        s.complete_at=self._complete_at=None
+        if s.config_sent:
+            await self._send(s,w.publish_packet(self.identity.control_topic,self._auto.config()))
+        else:
+            await self._send_startup(s)
         self.controller.startup_repeated()
         self._settle()
 
@@ -1035,7 +1043,7 @@ class LocalMQTT:
             if not s.unknown and s.report_until is not None:
                 await self._send_startup(s)
         if not s.unknown and self.controller.snapshot() is not None:
-            s.complete_at=None
+            s.complete_at=self._complete_at=None
 
     async def close(self) -> None:
         self._closing=True

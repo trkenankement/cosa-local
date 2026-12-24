@@ -378,6 +378,22 @@ class CompleteSettingsTests(StartupCase):
         self.assertEqual([p.BAND_FIELDS[0] in config['combiSettings'] for config in configs[-2:]], [False, True])
         self.assertEqual(report(thermostat)['combiSettings']['pidWindowLow'], .2)
 
+    async def test_device_that_hangs_up_on_shortened_settings(self):
+        """The time runs on over its sessions, or it would never get the complete ones."""
+        home = await self.home(temperatures_on_request=True)
+        await home.lose_answer('other temperature')
+        take = home.device._take_config
+
+        async def hang_up(settings):
+            if 'sleepTemperature' not in settings:
+                home.device._writer.transport.abort()
+                return
+            await take(settings)
+        with mock.patch.object(home.device, '_take_config', hang_up):
+            await home.crash_and_restart()
+            await home.in_sync()
+        self.assertIn('sleepTemperature', home.configs()[-1])
+
     async def test_no_second_config_when_everything_was_reported(self):
         for kind in KINDS_OF_DEVICE.values():
             home = await self.home(**kind)
