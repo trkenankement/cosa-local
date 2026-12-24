@@ -9,17 +9,20 @@ import hashlib
 import json
 import logging
 from pathlib import Path
+from time import time
 import probatio as vol
 from homeassistant.components import frontend, panel_custom, websocket_api
 from homeassistant.components.http import StaticPathConfig
-from homeassistant.core import callback
+from homeassistant.core import CoreState, callback
 from homeassistant.helpers import entity_registry as er
 
-from . import efficiency, statistics_ha
+from . import efficiency, flow_ha, statistics_ha
 from .const import DOMAIN
 from .program_editor import apply_draft
+from .statistics import PREVIOUS
+from .templates import TemplateError
 from .control_panel import panel_view, control, ACTIONS
-from .protocol_core.runtime import StaleState, UncertainWrite, Unavailable, describe
+from .protocol_core.runtime import ApprovalRequired, StaleState, UncertainWrite, Unavailable, describe
 from .protocol_core.protocol import PROFILES
 
 _LOGGER = logging.getLogger(__name__)
@@ -46,6 +49,16 @@ def _runtime(hass, entry_id):
     return hass.data.get(DOMAIN, {}).get('entries', {}).get(entry_id)
 
 
+def _flow_status(hass, runtime):
+    """Why the panel has a boiler recommendation, or has none (yet)."""
+    if runtime.flow_report is not None:
+        return 'ready'
+    if runtime.simulation or hass.state is not CoreState.running:  # at start the weather may still be loading
+        return 'waiting'
+    known = flow_ha.outdoor_observation(hass, runtime.statistics_entry, time()) is not None
+    return 'waiting' if known else 'no_outdoor'
+
+
 def _write_error(err):
     """(code, message) of a refused or unconfirmed write; never the exception text."""
     _LOGGER.debug('Cosa Local panel request not done (%s)', describe(err))
@@ -61,7 +74,8 @@ async def setup(hass):
     # data, and Home Assistant does not list its content.
     await hass.http.async_register_static_paths([StaticPathConfig(ASSETS_URL, str(FRONTEND), True)])
     hass.data[DOMAIN] = {'entries': {}, 'panel_registered': False, 'panel_lock': asyncio.Lock()}
-    for command in (ws_entries, ws_program, ws_control, ws_draft, ws_resync, ws_statistics, ws_clear_statistics):
+    for command in (ws_entries, ws_program, ws_control, ws_draft, ws_resync, ws_statistics, ws_clear_statistics,
+                    ws_templates, ws_save_template, ws_delete_template):
         websocket_api.async_register_command(hass, command)
 
 
@@ -117,6 +131,7 @@ def ws_program(hass, connection, msg):
         view['last_action'] = action
     if not runtime.simulation:
         view['health'] = {**runtime.controller.health_summary(), **runtime.diagnostic_details()}
+    view['flow_status'] = _flow_status(hass, runtime)
     if runtime.flow_report is not None:
         view['flow'] = runtime.flow_report
         registry = er.async_get(hass)
@@ -184,6 +199,9 @@ async def ws_resync(hass, connection, msg):
         return
     try:
         started = await runtime.resync()
+    except ApprovalRequired:
+        connection.send_error(msg['id'], 'approval_required', 'A new session of this entry must be approved by hand')
+        return
     except (Unavailable, OSError) as err:
         _LOGGER.debug('Cosa Local reconnect not done (%s)', describe(err))
         connection.send_error(msg['id'], 'cosa_unavailable', 'The device session cannot be renewed')
@@ -224,10 +242,10 @@ async def ws_statistics(hass, connection, msg):
         if runtime.closed or runtime.statistics is not stats or runtime.clearing:
             connection.send_error(msg['id'], 'history_changed', 'History changed during read')
             return
-        if msg['days'] in (1, 'month'):
-            prior = 'yesterday' if msg['days'] == 1 else 'previous'
-            other = stats.summary(prior, msg['tolerance'], hass.config.time_zone)
-            result['comparison'] = {k: other[k] for k in ('heat', 'coverage', 'room', 'target')}
+        if msg['days'] in PREVIOUS:
+            other = stats.summary(PREVIOUS[msg['days']], msg['tolerance'], hass.config.time_zone)
+            result['comparison'] = {**{k: other[k] for k in ('heat', 'coverage', 'room', 'target')},
+                                    'same_part': stats.same_part(msg['days'], hass.config.time_zone)}
     except (ValueError, TypeError, OverflowError):
         connection.send_error(msg['id'], 'invalid_format', 'Invalid statistics range')
         return
@@ -274,3 +292,42 @@ async def ws_clear_statistics(hass, connection, msg):
         connection.send_error(msg['id'], 'clear_failed', 'Statistics could not be cleared')
         return
     connection.send_result(msg['id'], {'cleared': True})
+
+
+async def _answer_templates(hass, connection, msg, request):
+    """The list after ``request(templates)``, or why it was not done."""
+    runtime = _runtime(hass, msg['entry_id'])
+    try:
+        if runtime is None or runtime.closed:
+            raise TemplateError('not_found')
+        connection.send_result(msg['id'], {'templates': await request(runtime.templates)})
+    except TemplateError as err:
+        connection.send_error(msg['id'], err.code, 'Program templates not available or not changed')
+
+
+# Name, rows and id are checked in templates.py: every wrong value gets the same answer, 'invalid'.
+# ``id`` is taken by the number of the WebSocket message, so a template is named by ``template_id``.
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required('type'): 'cosa_local/templates/list',
+    vol.Required('entry_id'): vol.All(str, vol.Length(min=1, max=128))})
+@websocket_api.async_response
+async def ws_templates(hass, connection, msg):
+    await _answer_templates(hass, connection, msg, lambda templates: templates.list())
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required('type'): 'cosa_local/templates/save',
+    vol.Required('entry_id'): vol.All(str, vol.Length(min=1, max=128)),
+    vol.Optional('name'): object, vol.Optional('rows'): object, vol.Optional('template_id'): object})
+@websocket_api.async_response
+async def ws_save_template(hass, connection, msg):
+    await _answer_templates(hass, connection, msg, lambda templates: templates.save(
+        msg.get('name'), msg.get('rows'), msg.get('template_id')))
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required('type'): 'cosa_local/templates/delete',
+    vol.Required('entry_id'): vol.All(str, vol.Length(min=1, max=128)), vol.Optional('template_id'): object})
+@websocket_api.async_response
+async def ws_delete_template(hass, connection, msg):
+    await _answer_templates(hass, connection, msg, lambda templates: templates.delete(msg.get('template_id')))

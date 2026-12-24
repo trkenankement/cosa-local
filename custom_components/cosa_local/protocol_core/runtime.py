@@ -46,6 +46,10 @@ class Unavailable(RuntimeError):
     """Not possible now; nothing was sent."""
 
 
+class ApprovalRequired(Unavailable):
+    """An older entry: a person must approve each new connection of the device."""
+
+
 class StaleState(Unavailable):
     """The state changed since the request was made; nothing was sent."""
 

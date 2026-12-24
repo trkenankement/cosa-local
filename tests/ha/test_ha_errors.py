@@ -258,6 +258,9 @@ async def test_every_panel_command_is_for_administrators(hass, hass_ws_client, h
         'cosa_local/control': {**entry, 'revision': REVISION, 'operation': 'manual', 'profile': 'sleep'},
         'cosa_local/program/draft': {**entry, 'revision': REVISION, 'rows': ['3' * 96] * 7},
         'cosa_local/resync': entry,
+        'cosa_local/templates/list': entry,
+        'cosa_local/templates/save': {**entry, 'name': 'x', 'rows': ['3' * 96] * 7},
+        'cosa_local/templates/delete': {**entry, 'template_id': 'x'},
         'cosa_local/statistics': {**entry, 'days': 7, 'tolerance': 0.5},
         'cosa_local/statistics/clear': {**entry, 'confirm': True}}
     registered = {name for name in hass.data['websocket_api'] if name.startswith('cosa_local/')}
@@ -295,6 +298,7 @@ async def test_history_ranges_and_explicit_clear(hass, hass_ws_client, simulatio
 
         month = await request(1, days='month', tolerance=0.5)
         assert month['success'] and month['result']['comparison']['heat'] is None
+        assert month['result']['comparison']['same_part'] is None
         invalid = await request(2, days='custom', tolerance=0.5, start='2026-01-02', end='2026-01-01')
         assert not invalid['success']
         refused = await request(3, 'statistics/clear', confirm=False)
@@ -344,6 +348,9 @@ async def test_unknown_entry_is_answered_by_every_command(hass, hass_ws_client, 
         'control': {'revision': REVISION, 'operation': 'manual', 'profile': 'sleep'},
         'program/draft': {'revision': REVISION, 'rows': ['3' * 96] * 7},
         'resync': {},
+        'templates/list': {},
+        'templates/save': {'name': 'x', 'rows': ['3' * 96] * 7},
+        'templates/delete': {'template_id': 'x'},
         'statistics/clear': {'confirm': True}}
     for number, (command, fields) in enumerate(commands.items(), 1):
         await client.send_json({'id': number, 'type': f'cosa_local/{command}', 'entry_id': 'missing', **fields})
@@ -407,3 +414,92 @@ async def test_choosing_ventilation_again_while_it_runs_does_nothing(hass, simul
         'climate', 'set_preset_mode', {'entity_id': climate, 'preset_mode': 'ventilation'}, blocking=True)
     await hass.async_block_till_done()
     assert hass.states.get(climate).attributes == before.attributes
+
+
+@pytest.fixture
+def like_a_device(simulation, monkeypatch):
+    """The simulation treated as a real entry that a person approves at each start."""
+    runtime = simulation.runtime_data
+    with monkeypatch.context() as patch:
+        patch.setattr(runtime, 'kind', 'device')
+        patch.setattr(runtime, 'diagnostics', lambda: {})
+        patch.setattr(runtime, 'diagnostic_details', lambda: {})
+        yield runtime
+
+
+async def flow_status(client, number, entry):
+    await client.send_json({'id': number, 'type': 'cosa_local/program/get', 'entry_id': entry.entry_id})
+    view = (await client.receive_json())['result']
+    assert ('flow' in view) is (view['flow_status'] == 'ready')
+    return view['flow_status']
+
+
+async def test_boiler_advice_of_the_simulation_needs_no_weather_entity(hass, hass_ws_client, simulation):
+    client = await hass_ws_client(hass)
+    assert await flow_status(client, 1, simulation) == 'ready'
+    simulation.runtime_data.flow_report = None
+    assert await flow_status(client, 2, simulation) == 'waiting'
+
+
+async def test_the_panel_is_told_why_there_is_no_boiler_advice(
+        hass, hass_ws_client, simulation, like_a_device, monkeypatch):
+    from homeassistant.core import CoreState
+    client = await hass_ws_client(hass)
+    like_a_device.flow_report = None
+    assert await flow_status(client, 1, simulation) == 'no_outdoor'
+    with monkeypatch.context() as starting:
+        starting.setattr(hass, 'state', CoreState.starting)  # the weather may still be loading
+        assert await flow_status(client, 2, simulation) == 'waiting'
+    hass.states.async_set('weather.home', 'cloudy', {'temperature': 4, 'temperature_unit': '°C'})
+    assert await flow_status(client, 3, simulation) == 'waiting'  # used by the next calculation
+    hass.states.async_set('weather.home', 'unavailable')
+    assert await flow_status(client, 4, simulation) == 'no_outdoor'
+    like_a_device.flow_report = {'flow': 50, 'stale': True}  # the last advice, shown during a short gap
+    assert await flow_status(client, 5, simulation) == 'ready'
+
+
+async def test_resync_of_a_hand_approved_entry_says_so(hass, hass_ws_client, simulation, like_a_device, monkeypatch):
+    client = await hass_ws_client(hass)
+    assert like_a_device.auto is None
+    dropped = []
+    monkeypatch.setattr(like_a_device.backend, 'drop_session', lambda: dropped.append(1))
+    await client.send_json({'id': 1, 'type': 'cosa_local/resync', 'entry_id': simulation.entry_id})
+    msg = await client.receive_json()
+    assert not msg['success'] and msg['error']['code'] == 'approval_required'
+    assert not dropped
+
+
+async def test_history_of_the_simulation_can_be_cleared(hass, hass_ws_client, simulation):
+    from custom_components.cosa_local import statistics_ha
+    client = await hass_ws_client(hass)
+    runtime = simulation.runtime_data
+
+    async def clear(number):
+        await client.send_json({'id': number, 'type': 'cosa_local/statistics/clear',
+                                'entry_id': simulation.entry_id, 'confirm': True})
+        return await client.receive_json()
+    assert runtime.statistics.hours
+    for number in (1, 2):
+        assert (await clear(number))['success'] and not runtime.statistics.hours
+    statistics_ha.tick(runtime)  # and it goes on recording
+    assert runtime.statistics.last is not None
+    # No history at all, for instance because it could not be read: refused, not a fault.
+    runtime.statistics = runtime.statistics_store = None
+    msg = await clear(3)
+    assert not msg['success'] and msg['error']['code'] == 'not_found'
+
+
+async def test_a_clock_change_does_not_stop_the_simulation(hass, simulation, monkeypatch, caplog):
+    """The made-up history has no saved file to protect, so there is nothing to ask about the clock."""
+    from time import monotonic, time
+    from homeassistant.helpers import issue_registry as ir
+    from custom_components.cosa_local import statistics_ha
+    runtime = simulation.runtime_data
+    statistics_ha.tick(runtime)
+    for days in (3, -3):  # the computer slept, or its clock was corrected
+        monkeypatch.setattr(statistics_ha, 'time', lambda moved=days * 86400: time() + moved)
+        monkeypatch.setattr(statistics_ha, 'monotonic', monotonic)
+        for _ in range(3):
+            statistics_ha.tick(runtime)
+    assert 'observation skipped' not in caplog.text
+    assert not [issue for _, issue in ir.async_get(hass).issues if issue.startswith('statistics_clock')]

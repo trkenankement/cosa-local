@@ -13,6 +13,8 @@ SIGNED = (4, 5, OUTDOOR)   # room, target and outdoor sums may be negative
 RETENTION = 367 * 86400
 MAX_GAP = 90
 SAMPLE_SECONDS = 60
+PREVIOUS = {1: 'yesterday', 'month': 'previous'}  # running period -> the complete one before it
+ENOUGH = 3600              # s of records, and half of the time, before a part is compared
 
 
 def numeric(value, low, high):
@@ -270,3 +272,33 @@ class LocalStatistics:
                         'room': v[2]/v[0] if v[0] else None, 'target': v[3]/v[0] if v[0] else None}
                        for key, v in groups.items()]
         }
+
+    def same_part(self, days, zone, now=None):
+        """The previous day or month up to the same local date and time as now.
+
+        None when the period is not a running one, when the previous month has no
+        such day, or when too little of that part was recorded. Records are
+        hourly; of the hour in which the part ends, the share before it counts.
+        """
+        if days not in PREVIOUS:
+            return None
+        now = datetime.now(timezone.utc).timestamp() if now is None else now
+        tz = _zone(zone)
+        start, _ = self.bounds(days, zone, now)
+        first, complete = self.bounds(PREVIOUS[days], zone, now)
+        local = datetime.fromtimestamp(now, tz)
+        passed = local.date() - datetime.fromtimestamp(start, tz).date()
+        day = datetime.fromtimestamp(first, tz).date() + passed
+        end = datetime.combine(day, local.time(), tzinfo=tz).timestamp()
+        if end > complete or end - first < ENOUGH:
+            return None
+        valid = heat = room = target = 0.0
+        for hour, row in self.hours.items():
+            if first <= hour < end:
+                share = min(1.0, (end - hour) / 3600)
+                valid, heat = valid + row[0] * share, heat + row[1] * share
+                room, target = room + row[4] * share, target + row[5] * share
+        coverage = min(1.0, valid / (end - first))
+        if valid < ENOUGH or coverage < 0.5:
+            return None
+        return {'heat': round(heat), 'coverage': coverage, 'room': room / valid, 'target': target / valid}

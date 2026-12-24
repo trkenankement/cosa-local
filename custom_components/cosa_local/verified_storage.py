@@ -24,13 +24,18 @@ def report(store, kind, failed):
         ir.async_delete_issue(store.hass, DOMAIN, issue)
 
 
+async def save_verified(store, record):
+    """Write and read back; raises when the file does not hold ``record``."""
+    await store.async_save(record)
+    reader = Store(store.hass, store.version, store.key, private=True)
+    if await reader.async_load() != record:
+        raise OSError("Stored choice could not be verified")
+
+
 async def save_checked(store, kind, data):
     record = {**data, 'write_id': token_hex(16)}
     try:
-        await store.async_save(record)
-        reader = Store(store.hass, store.version, store.key, private=True)
-        if await reader.async_load() != record:
-            raise OSError("Stored choice could not be verified")
+        await save_verified(store, record)
     except Exception as err:
         _LOGGER.warning('Cosa Local %s not saved (%s)', kind, type(err).__name__)
         report(store, kind, True)
