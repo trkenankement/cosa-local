@@ -361,10 +361,6 @@
       "title": "Cosa cihaz saati yok",
       "description": "Cosa kontrol ünitesi 10 dakikadan uzun süredir geçerli saat bildirmiyor. İnternet olmadan saati muhtemelen eşli termostattan alır. Termostatın pilini ve eşleşmesini kontrol edin; saat gelene kadar haftalık program yanlış saatte çalışabilir."
     },
-    "device_clock_drift": {
-      "title": "Cosa cihaz saati {offset} sn kaymış",
-      "description": "Cosa saati Home Assistant saatinden 5 dakikadan fazla ({offset} sn) farklı. Haftalık program geçişleri yanlış saatte olur. Termostat saatini düzeltin veya termostatı ve kontrol ünitesini yeniden başlatın; bildirim düzelince kendiliğinden kalkar."
-    },
     "service_port_busy": {
       "title": "Cosa yerel servisi başlatılamadı: {ports}",
       "description": "{ports} üzerindeki yerel yardımcı, HA adresinde portunu açamadı; portu başka bir program kullanıyor (80'de HA'nın kendi web sunucusu, 53'te AdGuard ya da Pi-hole). MQTT çalışmaya devam eder, ama Cosa cihazı bu yardımcıyı kullanamaz. Portu boşaltın ya da Cosa Local seçeneklerinde (Yerel servisler) bu servisi kapatın; sorun bir sonraki yeniden yüklemede kendiliğinden kalkar."
@@ -433,6 +429,14 @@
     "statistics_storage": {
       "title": "Isıtma istatistikleri okunamadı",
       "description": "Cosa Local'in kayıtlı ısıtma istatistikleri diskten okunamadı, bu yüzden şu anda yeni kayıt tutulmuyor. Isıtma bundan etkilenmez. Diskin boş alanını ve sağlığını kontrol edin, sonra Cosa Local panelinde İstatistik sekmesini açın; kayıtlar yeniden okunur. Okuma başarılı olunca bu bildirim kendiliğinden kalkar."
+    },
+    "device_clock_fast": {
+      "title": "Cosa cihazının saati {hours} sa {minutes} dk ileri",
+      "description": "Cosa cihazının saati Home Assistant saatinden {hours} sa {minutes} dk ileri. Bu yüzden haftalık program yanlış saatte geçiş yapar. Termostatın saatini düzeltin ya da termostatı ve kontrol ünitesini yeniden başlatın. Saatler uyuşunca bu bildirim kendiliğinden kalkar."
+    },
+    "device_clock_slow": {
+      "title": "Cosa cihazının saati {hours} sa {minutes} dk geri",
+      "description": "Cosa cihazının saati Home Assistant saatinden {hours} sa {minutes} dk geri. Bu yüzden haftalık program yanlış saatte geçiş yapar. Termostatın saatini düzeltin ya da termostatı ve kontrol ünitesini yeniden başlatın. Saatler uyuşunca bu bildirim kendiliğinden kalkar."
     }
   },
   "selector": {

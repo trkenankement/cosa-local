@@ -361,10 +361,6 @@
       "title": "Cosa device clock is missing",
       "description": "The Cosa control unit has reported no valid clock for more than 10 minutes. Without internet it takes the time from the paired thermostat. Check that the thermostat is powered and paired; until then the weekly program may run at the wrong time."
     },
-    "device_clock_drift": {
-      "title": "Cosa device clock is off by {offset} s",
-      "description": "The Cosa clock differs from the Home Assistant clock by more than 5 minutes ({offset} s). Weekly program transitions happen at the wrong time. Correct the thermostat clock or power-cycle the thermostat and control unit; the issue clears automatically."
-    },
     "service_port_busy": {
       "title": "Cosa local service could not start: {ports}",
       "description": "The local helper on {ports} could not open its port on the HA address; another program is using it (HA's own web server on port 80, AdGuard or Pi-hole on 53). MQTT keeps working, but the Cosa unit cannot use this helper. Free the port, or turn the service off in the Cosa Local options (Local services); the issue clears on the next reload."
@@ -433,6 +429,14 @@
     "statistics_storage": {
       "title": "Heating statistics could not be read",
       "description": "The saved heating statistics of Cosa Local could not be read from disk, so nothing is being recorded. The heating itself is not affected. Check the free space and the health of the disk, then open the Statistics tab of the Cosa Local panel: it tries to read them again. This notice disappears once that works."
+    },
+    "device_clock_fast": {
+      "title": "The Cosa device clock is {hours} h {minutes} min fast",
+      "description": "The clock of the Cosa device is {hours} h {minutes} min ahead of Home Assistant. The weekly program therefore switches at the wrong time. Correct the clock of the thermostat, or restart the thermostat and the control unit. This notice disappears once the clocks agree."
+    },
+    "device_clock_slow": {
+      "title": "The Cosa device clock is {hours} h {minutes} min slow",
+      "description": "The clock of the Cosa device is {hours} h {minutes} min behind Home Assistant. The weekly program therefore switches at the wrong time. Correct the clock of the thermostat, or restart the thermostat and the control unit. This notice disappears once the clocks agree."
     }
   },
   "selector": {
