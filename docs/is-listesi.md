@@ -1,6 +1,6 @@
 # Cosa Local iş listesi
 
-23 Aralık 2026, sürüm 1.1.0 üzerinde yapılan baştan sona incelemenin sonucu. Bu aşamada koda dokunulmadı.
+23 Aralık 2026, sürüm 1.1.0 üzerinde yapılan baştan sona incelemenin sonucu. İşaretli (`[x]`) maddeler 1.2.0 için düzeltildi ve sentetik termostatla denendi; gerçek termostatta deneme J bölümünde.
 
 ## Nasıl okunur
 
@@ -21,7 +21,7 @@
 
 | No | Soru | Önerim |
 | --- | --- | --- |
-| K1 | "Özel" profili haftalık programda kullanılıyorsa Genel sekmesindeki +/− neyi değiştirsin? | O an çalışan profilin sıcaklığını. Özel boştaysa bugünkü davranış kalsın. |
+| K1 ✅ | "Özel" profili haftalık programda kullanılıyorsa Genel sekmesindeki +/− neyi değiştirsin? | O an çalışan profilin sıcaklığını. Özel boştaysa bugünkü davranış kalsın. |
 | K2 | Panel tek dosya mı kalsın? | Birkaç küçük dosyaya bölünsün, derleme adımı eklenmesin. |
 | K3 | Eski kayıt biçimi (sürüm 3 öncesi) desteklensin mi? | Hayır, kaldırılsın. Bugünkü kurulum bu kayıtları zaten oluşturamıyor. |
 | K4 | `CONTRIBUTING.md` sıkışık yazımı "kasıtlı" sayıyor ve biçim düzeltmelerini reddediyor. Kural değişsin mi? | Evet. Değişmezse kod temizliği yapılamaz. |
@@ -35,38 +35,38 @@ Hepsi çalışan Home Assistant'ta görüldü.
 
 ### P1
 
-- [ ] **A01 Başarı mesajı gitmiyor (sizin bildirdiğiniz).** Havalandırma açılınca çıkan "Cihaz değişikliği doğruladı." yazısı diğer sekmelere geçince sayfanın en üstüne taşınıyor. 23 saniye sonra hâlâ duruyordu; süre sınırı yok.
+- [x] **A01 Başarı mesajı gitmiyor (sizin bildirdiğiniz).** Havalandırma açılınca çıkan "Cihaz değişikliği doğruladı." yazısı diğer sekmelere geçince sayfanın en üstüne taşınıyor. 23 saniye sonra hâlâ duruyordu; süre sınırı yok.
   - Yer: `panel.js:299` (mesaj yazılıyor), `592-599` (kendi yeri o sekmede yoksa en üste konuyor).
   - Yapılacak: başarı bilgisi düğmenin yanında 2-3 saniye görünsün ve kaybolsun; sekme değişince silinsin. Hata mesajı kullanıcı kapatana ya da sorun çözülene kadar kalsın.
   - Bitti: her komuttan sonra dört sekme gezilir, başarı yazısı hiçbirinde görünmez; hata yazısı görünür.
-- [ ] **A02 Büyük program değişikliği kaydedilemiyor.** Panel her 15 dakikalık dilimi ayrı komutla yolluyor ve 30 saniyede kesiyor. Ölçüm: 41 dilim 12,7 saniye sürdü; 480 dilimde (beş gün) 98 dilim yazıldı, "İşlem kesildi" çıktı. Kullanıcı aynı işi beş kez tekrarlamak zorunda.
+- [x] **A02 Büyük program değişikliği kaydedilemiyor.** Panel her 15 dakikalık dilimi ayrı komutla yolluyor ve 30 saniyede kesiyor. Ölçüm: 41 dilim 12,7 saniye sürdü; 480 dilimde (beş gün) 98 dilim yazıldı, "İşlem kesildi" çıktı. Kullanıcı aynı işi beş kez tekrarlamak zorunda.
   - Yer: `protocol_core/runtime.py`, `_apply_program_changes`.
   - Yapılacak: programın tamamı tek komutla yazılsın. Kodda bu yol var (`operation == 'program'`) ama kullanılmıyor. Bugün de her komut programın tamamını taşıyor, yani mesaj biçimi aynı.
   - Bitti: 672 dilimlik değişiklik tek onayla, birkaç saniyede kaydedilir; onay gelmezse program yarım kalmaz. Gerçek cihazda da denenir (J01).
   - Ek ölçüm: termostat 1 saniyede yanıt verirse 40 dilim bile sığmıyor (30/40).
   - Tek komutla yazmak A39, A41 ve A45 ile birlikte tasarlanmalı; yanlış ele alınırsa bütün program etkilenir.
-- [ ] **A03 O an çalışan saat dilimi değiştirilince kayıt kesiliyor.** Haftalık moddayken şu anki dilim ve bir sonraki değiştirildi: 1/2 yazıldı, "İşlem kesildi".
+- [x] **A03 O an çalışan saat dilimi değiştirilince kayıt kesiliyor.** Haftalık moddayken şu anki dilim ve bir sonraki değiştirildi: 1/2 yazıldı, "İşlem kesildi".
   - Neden: ilk dilim yazılınca termostatın hedefi de değişiyor; kod bunu dışarıdan müdahale sanıyor.
   - Bitti: çalışan dilimi içeren değişiklik tek seferde kaydedilir. Dışarıdan gelen gerçek değişiklik yine fark edilir.
   - Yalnız çalışan dilim değişince kayıt oluyor ama kırmızı "İşlem kesildi. Onaylanan dilim: 1/1" yazıyor.
-- [ ] **A04 "Özel" profili programda kullanılınca sıcaklık ayarı kayboluyor.** Tek bir dilim bile Özel olsa Genel sekmesindeki +/− düğmeleri yok oluyor. Home Assistant'ın termostat kartı ve otomasyonlar da etkileniyor: `climate.set_temperature` "desteklenmiyor" hatası veriyor.
+- [x] **A04 "Özel" profili programda kullanılınca sıcaklık ayarı kayboluyor.** Tek bir dilim bile Özel olsa Genel sekmesindeki +/− düğmeleri yok oluyor. Home Assistant'ın termostat kartı ve otomasyonlar da etkileniyor: `climate.set_temperature` "desteklenmiyor" hatası veriyor.
   - Yer: `protocol_core/protocol.py:204` (`can_adjust_manual_target`), `climate.py`.
   - Bitti: K1 kararına göre sıcaklık her durumda panelden, termostat kartından ve otomasyondan değişir.
-- [ ] **A05 Ayar onaylanmayınca Genel sekmesi açıklamasız kilitleniyor.** Düğmeler sönüyor, tek yazı "Yalnız doğrulanmış mod ve komutlar etkin". Açıklama ve "Yeniden oku" düğmesi yalnız Cihaz sekmesinde. Üstteki etiket yeşil "Yerel" kalıyor.
+- [x] **A05 Ayar onaylanmayınca Genel sekmesi açıklamasız kilitleniyor.** Düğmeler sönüyor, tek yazı "Yalnız doğrulanmış mod ve komutlar etkin". Açıklama ve "Yeniden oku" düğmesi yalnız Cihaz sekmesinde. Üstteki etiket yeşil "Yerel" kalıyor.
   - Yer: `panel.js:490` (açıklama yalnız Cihaz sekmesinde çiziliyor).
   - Bitti: dört sekmede de aynı uyarı ve çözüm düğmesi görünür; üst etiket "Onay bekleniyor" olur.
-- [ ] **A06 Kaydedilmemiş program taslağı sessizce siliniyor.** 18 dilim değiştirip başka bir Home Assistant sayfasına gidip dönünce taslak yoktu, uyarı da çıkmadı.
+- [x] **A06 Kaydedilmemiş program taslağı sessizce siliniyor.** 18 dilim değiştirip başka bir Home Assistant sayfasına gidip dönünce taslak yoktu, uyarı da çıkmadı.
   - Bitti: dönünce taslak yerinde olur ya da ayrılmadan önce sorulur.
 
 ### P2
 
 - [ ] **A07 Panel yanlış cihazla açılıyor.** Gerçek cihaz varken önce Simülasyon seçili geliyor. Sayfadan çıkıp dönünce seçilen cihaz da sekme de unutuluyor.
   - Bitti: gerçek cihaz önce gelir; son cihaz ve sekme hatırlanır.
-- [ ] **A08 Yarım kalan kayıttan sonra sayaç yanlış.** 98 dilim yazıldıktan sonra hâlâ "Değişecek dilim: 480" yazıyor ve yazılmış dilimler de değişecek gibi işaretli.
-- [ ] **A09 Hata yazısı işe uymuyor.** Profil değişikliği onaylanmayınca "Güncel programı okuyup kontrol edin" deniyor; programla ilgisi yok. Kod bütün hataları tek mesaja çeviriyor (`panel.js:302`).
+- [x] **A08 Yarım kalan kayıttan sonra sayaç yanlış.** 98 dilim yazıldıktan sonra hâlâ "Değişecek dilim: 480" yazıyor ve yazılmış dilimler de değişecek gibi işaretli.
+- [x] **A09 Hata yazısı işe uymuyor.** Profil değişikliği onaylanmayınca "Güncel programı okuyup kontrol edin" deniyor; programla ilgisi yok. Kod bütün hataları tek mesaja çeviriyor (`panel.js:302`).
   - Bitti: her işlem kendi hatasını ve ne yapılacağını söyler.
 - [ ] **A10 Eksik ya da ters seçim sessizce yok sayılıyor.** Başlangıç 10.00, bitiş 07.30 seçilip "Aralığı seç"e basılınca hiçbir şey olmuyor. Hiç gün seçmeden "Taslağa kopyala"ya basınca da öyle.
-  - Ters aralıkta bir mesaj var ama ekranın dışında kalıyor (telefonda 500 piksel yukarıda). Gün seçilmeyince de aynı, yanlış mesaj çıkıyor.
+  - Ters aralığın mesajı 1.2.0'da düğmenin altında çıkıyor. Kalan: gün seçilmeyince yanlış mesaj çıkıyor, gün seçmeden kopyalama sessiz ve boş bir "Geri al" adımı ekliyor.
 - [ ] **A11 Ters tarih aralığında yanlış uyarı.** Bitiş başlangıçtan önceyse "Geçmişten en fazla 367 gün seçin." yazıyor.
 - [ ] **A12 Eksi tasarruf "kazanç" diye gösteriliyor.** İstatistikte büyük yazıyla "%−0,2", altında "gazın yaklaşık %−0,2 kadarını kazandırır".
   - Bitti: fark sıfıra yakınsa "Kombi ayarınız zaten uygun", eksiyse artacağı açıkça yazılır.
@@ -78,7 +78,7 @@ Hepsi çalışan Home Assistant'ta görüldü.
 - [ ] **A16 Gün kopyalamada hedef günler önceden seçili.** Salı-Cuma işaretli geliyor. Kaynak Cumartesi yapılınca da öyle kalıyor; dikkat etmeyen dört günü birden değiştirir (`_copyDays`, `panel.js:209`).
 - [ ] **A17 Havalandırma sürerken termostat kartı bunu göstermiyor.** Home Assistant'ta ön ayar boş görünüyor.
 - [ ] **A18 Simülasyon adı çevrilmemiş.** Türkçe Home Assistant'ta cihaz "Cosa Local (Simulation)", model "Synthetic V5"; varlık adlarına da `simulation` giriyor (`entity.py`).
-- [ ] **A19 Mod değişince program taslağı kilitleniyor.** Taslak açıkken termostat başka yerden "Dışarıda"ya alındı. Program aynı olduğu halde "Cihaz durumu değişti" çıktı ve Kaydet kapandı. Koda göre haftalık programın kendi saat geçişi de aynı sonucu verir (`runtime.py`, `program_revision`).
+- [x] **A19 Mod değişince program taslağı kilitleniyor.** Taslak açıkken termostat başka yerden "Dışarıda"ya alındı. Program aynı olduğu halde "Cihaz durumu değişti" çıktı ve Kaydet kapandı. Koda göre haftalık programın kendi saat geçişi de aynı sonucu verir (`runtime.py`, `program_revision`).
   - Bitti: taslak yalnız program gerçekten değiştiyse çakışma sorar.
   - Kısa bir bağlantı kopması, açılan pencere ve panelin kendi sıcaklık düğmesi de aynı kilidi oluşturuyor (A43).
 
@@ -88,51 +88,53 @@ Hepsi çalışan Home Assistant'ta görüldü.
 
 **P1**
 
-- [ ] **A20 Cihaz seçince sayfa güncellenmiyor.** Yukarıdan cihaz seçildikten sonra panel başka bir yere tıklanana kadar kendini yenilemiyor. Termostatta profil değişti, 16 saniye boyunca eski değer göründü; ardından basılan ilk düğme hata verdi.
+- [x] **A20 Cihaz seçince sayfa güncellenmiyor.** Yukarıdan cihaz seçildikten sonra panel başka bir yere tıklanana kadar kendini yenilemiyor. Termostatta profil değişti, 16 saniye boyunca eski değer göründü; ardından basılan ilk düğme hata verdi.
   - Yer: `panel.js:271` (odak seçicideyken okuma yapılmıyor), `589` (her çizimde odak seçiciye geri veriliyor).
-- [ ] **A21 Onaylanmayan komuttan sonra "Bağlı değil" yazıyor.** Termostat bağlıyken kartlar 1-5 saniye kayboluyor. Telefonda sayfa başa sarıyor ve hata yazısı ekranın dışında kalıyor.
+- [x] **A21 Onaylanmayan komuttan sonra "Bağlı değil" yazıyor.** Termostat bağlıyken kartlar 1-5 saniye kayboluyor. Telefonda sayfa başa sarıyor ve hata yazısı ekranın dışında kalıyor.
   - Yer: `panel.js:302` (durum siliniyor, yeniden okunmuyor).
-- [ ] **A22 "Yeniden oku" kilidi açmıyor.** Yalnız Home Assistant'taki kaydı okuyor, termostata bir şey sormuyor. Kilit 42 saniye sonra da duruyordu; termostattan yeni bir durum gelince ya da yeniden bağlanınca açıldı.
+- [x] **A22 "Yeniden oku" kilidi açmıyor.** Yalnız Home Assistant'taki kaydı okuyor, termostata bir şey sormuyor. Kilit 42 saniye sonra da duruyordu; termostattan yeni bir durum gelince ya da yeniden bağlanınca açıldı.
   - Bitti: düğme gerçekten çözer ya da ekranda ne yapılacağı yazar.
-- [ ] **A39 Program kaydedilirken otomasyonlar ve termostat kartı çalışmıyor.** Kayıt sırasında gelen komut bekliyor, sonra "onaylanmadı" hatasıyla düşüyor ve değişiklik kayboluyor. Bekleme 5-14 saniye ölçüldü.
+- [x] **A39 Program kaydedilirken otomasyonlar ve termostat kartı çalışmıyor.** Kayıt sırasında gelen komut bekliyor, sonra "onaylanmadı" hatasıyla düşüyor ve değişiklik kayboluyor. Bekleme 5-14 saniye ölçüldü.
   - Yer: `ha_runtime.py:281-289`; komutun dayandığı durum sırada beklerken eskiyor.
   - Bitti: bekleyen komut kayıt bitince uygulanır.
-- [ ] **A40 Telefonda parmak program çizelgesindeyken sayfa kaymıyor.** Çizelge ekranın büyük bölümünü kapladığı için kullanıcı takılıyor. Telefon yan çevrilince de kaydırma hareketi günleri seçiyor.
+- [x] **A40 Telefonda parmak program çizelgesindeyken sayfa kaymıyor.** Çizelge ekranın büyük bölümünü kapladığı için kullanıcı takılıyor. Telefon yan çevrilince de kaydırma hareketi günleri seçiyor.
   - Yer: `panel.js:73` (`touch-action:none`). C08 ile birlikte yapılır.
-- [ ] **A48 "Kayıt aralığı" ve "Saklama süresi" seçimi görünmüyor.** Pencere açılınca hiçbir seçenek işaretli değil, tıklayınca da işaretlenmiyor; değer yine de kaydediliyor. Kullanıcı görmeden 30 günü seçerse eski kayıtlar siliniyor (denemede 1766 saatten 721'e indi).
+- [x] **A48 "Kayıt aralığı" ve "Saklama süresi" seçimi görünmüyor.** Pencere açılınca hiçbir seçenek işaretli değil, tıklayınca da işaretlenmiyor; değer yine de kaydediliyor. Kullanıcı görmeden 30 günü seçerse eski kayıtlar siliniyor (denemede 1766 saatten 721'e indi).
   - Yer: `config_flow.py:391-392`; muhtemel neden seçeneklerin metin yerine sayı olması.
   - Bitti: seçili değer görünür; süre kısaltılırsa silinecek kayıt için onay sorulur.
-- [ ] **A49 Onarımlar, hiç kullanılmamış başlangıç dosyasını sildirebiliyor.** Klasördeki `cosa_bootstrap.json` içe aktarılmamış olsa da "Cosa Local kendi kopyasını saklıyor" deniyor ve düğme dosyayı siliyor. Dosyanın başka kopyası olmayabilir.
+- [x] **A49 Onarımlar, hiç kullanılmamış başlangıç dosyasını sildirebiliyor.** Klasördeki `cosa_bootstrap.json` içe aktarılmamış olsa da "Cosa Local kendi kopyasını saklıyor" deniyor ve düğme dosyayı siliyor. Dosyanın başka kopyası olmayabilir.
   - Yer: `__init__.py:257`, `repairs.py:33`.
   - Bitti: silme yalnız gerçekten içe aktarılmış dosya için önerilir.
 
 **P2**
 
-- [ ] **A23 Onay kaybolursa panel yanlış durumu gösteriyor.** Termostat "Dışarıda 17°" çalışırken panel ve Home Assistant "Evde 22°" gösterdi, düğmeler de açıktı. "Evde" seçili sayıldığı için ona dönülemiyor.
+- [x] **A23 Onay kaybolursa panel yanlış durumu gösteriyor.** Termostat "Dışarıda 17°" çalışırken panel ve Home Assistant "Evde 22°" gösterdi, düğmeler de açıktı. "Evde" seçili sayıldığı için ona dönülemiyor.
   - Yer: `runtime.py:397`; kilit, ilgisiz bir mesajla da açılıyor. Açık bağlantıda onayın kaybolması nadir olmalı.
-- [ ] **A24 Hata yazısının süresi yanlış.** Sorun çözülünce de duruyor; bağlantı komut sırasında koparsa 1-3 saniyede kayboluyor ve komutun uygulanmadığı hiç yazmıyor (`panel.js:242-247`).
-- [ ] **A25 Sıcaklık değişikliği kaybolabiliyor.** + düğmesine basıp 0,8 saniye dolmadan başka sayfaya geçince komut gitmiyor, uyarı da çıkmıyor (`panel.js:223`).
-- [ ] **A26 Home Assistant yeniden başlayınca taslak silinebiliyor.** İki ajanın denemelerinin yaklaşık yarısında taslak, sekme ve seçili cihaz kayboldu.
+- [x] **A24 Hata yazısının süresi yanlış.** Sorun çözülünce de duruyor; bağlantı komut sırasında koparsa 1-3 saniyede kayboluyor ve komutun uygulanmadığı hiç yazmıyor (`panel.js:242-247`).
+- [x] **A25 Sıcaklık değişikliği kaybolabiliyor.** + düğmesine basıp 0,8 saniye dolmadan başka sayfaya geçince komut gitmiyor, uyarı da çıkmıyor (`panel.js:223`).
+- [x] **A26 Home Assistant yeniden başlayınca taslak silinebiliyor.** İki ajanın denemelerinin yaklaşık yarısında taslak, sekme ve seçili cihaz kayboldu.
   - Ölçülen neden: tarayıcı, eklenti yüklenmeden önce yeniden bağlanırsa panel sayfadan kaldırılıyor (`panel.js:223`). Süre değil, zamanlama belirliyor.
 - [ ] **A27 Havalandırma düğmesinin neden kapalı olduğu yazmıyor.** Pencere algılama kapalıyken düğme sönük, açıklama yok.
 - [ ] **A28 İstasyon ve otomatik modda yazı düğmelerle çelişiyor.** "Diğer modlarda kontrol kapalıdır" yazıyor ama profil düğmeleri çalışıyor. +/− düğmelerinin neden olmadığı yazmıyor.
-- [ ] **A29 Termostattan yapılan değişiklikten hemen sonra ilk tıklama reddediliyor.** Altı denemenin dördünde "İşlem doğrulanamadı" çıktı; oysa komut hiç gönderilmemişti.
+- [x] **A29 Termostattan yapılan değişiklikten hemen sonra ilk tıklama reddediliyor.** Altı denemenin dördünde "İşlem doğrulanamadı" çıktı; oysa komut hiç gönderilmemişti.
   - Bitti: panel durumu yeniler ve "Durum değişti, tekrar deneyin" der.
 - [ ] **A30 Kombi önerisi durmadan yükseliyor.** "Kombiyi 48 °C yaptım" düğmesine basınca hemen "48 yetmiyor, 51 deneyin" çıkıyor. Bastıkça 4 saniyede 65 °C'ye ulaştı.
   - Yer: `flow_ha.py:351`; kombi değeri değişince eski ölçümler silinmiyor.
 - [ ] **A31 Öneri uygulanmışken hâlâ kazanç vaat ediliyor.** Kombi önerilen 55 °C'deyken İstatistik "%2,1 kazandırır" diyor. Cihaz sekmesi tek sabit değer öneriyor, istatistik saat saat değişen eğriyle karşılaştırıyor (`panel.py:250`). A12'nin nedeni de muhtemelen bu.
-- [ ] **A41 Kayıt sırasında termostatta yapılan program değişikliği siliniyor.** Panel "Onaylanan dilim: 20/20" diyor, termostattaki değişiklik uyarısız geri alınıyor. Gerçek cihazda da bakılacak (J01).
-- [ ] **A42 +/− düğmesinden hemen sonra Kaydet'e basınca sıcaklık kayboluyor.** Program kaydediliyor, sıcaklık yazılmıyor, kırmızı "İşlem doğrulanamadı" çıkıyor (`panel.js:638`).
-- [ ] **A43 Panelin kendi sıcaklık değişikliği kendi taslağını kilitliyor.** "Karşılaştır"a basmak gerekiyor, o da geri alma geçmişini siliyor. A19 ile aynı kök.
+- [x] **A41 Kayıt sırasında termostatta yapılan program değişikliği siliniyor.** Panel "Onaylanan dilim: 20/20" diyor, termostattaki değişiklik uyarısız geri alınıyor. Gerçek cihazda da bakılacak (J01).
+- [x] **A42 +/− düğmesinden hemen sonra Kaydet'e basınca sıcaklık kayboluyor.** Program kaydediliyor, sıcaklık yazılmıyor, kırmızı "İşlem doğrulanamadı" çıkıyor (`panel.js:638`).
+- [x] **A43 Panelin kendi sıcaklık değişikliği kendi taslağını kilitliyor.** "Karşılaştır"a basmak gerekiyor, o da geri alma geçmişini siliyor. A19 ile aynı kök.
 - [ ] **A44 Tek çakışan dilim bütün taslağı çıkmaza sokuyor.** Hangi dilimin çakıştığı görünmüyor; tek yol geri almak ya da taslağı silmek.
   - Bitti: çakışan dilimler işaretlenir, "benimki" ya da "cihazdaki" seçilir.
-- [ ] **A45 Onay kaybolursa ekranda yanlış program kalıyor.** Sayfa yenilense de düzelmiyor, uyarı yok; sonraki kayıt gizli kalan dilimi geri yazabiliyor. A23 ile aynı kök.
-- [ ] **A50 "Yerel servisler"de Cosa adresi silinemiyor.** Alan boşaltılıp gönderilince başarılı deniyor, eski adres kalıyor (`config_flow.py:380`).
-- [ ] **A51 Yanlış yazılan Cosa adresi kurulum formunu kilitliyor.** Alan boşaltılsa bile hatalı değer geri geliyor; geçerli bir adres yazmak ya da baştan başlamak gerekiyor (`config_flow.py:190, 251`).
+- [x] **A45 Onay kaybolursa ekranda yanlış program kalıyor.** Sayfa yenilense de düzelmiyor, uyarı yok; sonraki kayıt gizli kalan dilimi geri yazabiliyor. A23 ile aynı kök.
+- [x] **A50 "Yerel servisler"de Cosa adresi silinemiyor.** Alan boşaltılıp gönderilince başarılı deniyor, eski adres kalıyor (`config_flow.py:380`).
+- [x] **A51 Yanlış yazılan Cosa adresi kurulum formunu kilitliyor.** Alan boşaltılsa bile hatalı değer geri geliyor; geçerli bir adres yazmak ya da baştan başlamak gerekiyor (`config_flow.py:190, 251`).
 - [ ] **A52 Home Assistant bir günden uzun kapalı kalınca istatistik kaydı duruyor.** İki günlük boşlukla denendi. Saat doğru olduğu halde "sistem tarihini kontrol edin" bildirimi çıkıyor; onaylanana kadar yeni kayıtlar yalnız bellekte ve yeniden başlatınca kayboluyor (`statistics_ha.py`).
 
 **P3**
 
+- [ ] **A56** Bağlantı kopukken ya da Home Assistant kapalıyken termostattan yapılan değişiklik, bağlantı gelince eski ayarla geri alınabiliyor. 1.1.0'da da aynı. Gerçek termostatın böyle davranıp davranmadığı bilinmiyor (J16).
+- [ ] **A57** Eski, elle onaylanmış kayıtlarda "Termostattan doğrula" yeniden bağlanamıyor ve nedeni yanlış söylüyor ("Termostat yanıt vermedi").
 - [ ] **A32** Adım 0,2 iken 31,9'dan 32'ye ve 5,1'den 5'e geçilemiyor (`panel.js:345`).
 - [ ] **A33** + komutunun ikinci yarısı kaybolursa Özel sıcaklığı değişmiş, mod değişmemiş oluyor; mesaj bunu söylemiyor.
 - [ ] **A34** Tek bir aralık dışı oda ya da nem değeri (ör. %101), sonraki ölçüme kadar bütün ısıtma düğmelerini kaldırıyor.
@@ -313,7 +315,7 @@ Kural: her satır masaüstü ve telefonda, açık ve koyu temada, Türkçe ve İ
 - [x] **D01 (P1) Sentetik cihazı depoya ekle.** Yapıldı: `tests/e2e`. Bu incelemede kullanılan düzen (gerçek HA + TLS/MQTT ile bağlanan sahte Cosa + tıklayan tarayıcı) `tests/e2e` altına yazılsın. Gecikme, yanıtsız kalma, kopma ve dışarıdan değişiklik ayarlanabilsin. **Diğer test işleri buna dayanır; önce bu yapılmalı.**
 - [ ] **D02 (P1) A bölümündeki her madde için bir test.** Önce hatayı gösteren test, sonra düzeltme.
 - [ ] **D03 (P1) B tablosunun tamamı otomatik test olsun.** Her düğme için en az bir başarı, bir hata.
-- [ ] **D04 (P1) Program kaydı:** 1, 41, 480 ve 672 dilim; 0,1, 1 ve 3 saniye gecikme; yarıda kopma; gece yarısı geçişi.
+- [ ] **D04 (P1) Program kaydı:** 1, 41, 480 ve 672 dilim; 0,1, 1 ve 3 saniye gecikme; yarıda kopma; gece yarısı geçişi. Gece yarısı geçişi dışındakiler `tests/e2e/test_program_save.py` içinde yapıldı.
 - [ ] **D05 (P2) Kapsamı düşük dosyalar:** `config_flow.py` %72, `panel.py` %74, `number.py` %79, `native_config.py` %80, `select.py` %81, `climate.py` %82, `local_services.py` %82.
 - [ ] **D06 (P2) Görünüm testi.** Dört sekme × telefon/masaüstü × açık/koyu ekran görüntüsü karşılaştırması.
 - [ ] **D07 (P2) JavaScript denetimi.** Bugün yalnız yazım hatası kontrolü var. ESLint ve küçük birim testleri eklensin.
@@ -391,7 +393,7 @@ Kural: her satır masaüstü ve telefonda, açık ve koyu temada, Türkçe ve İ
 - [ ] **I01** GitHub'da tek ana dal vardı: `main`. Başka dal yoktu, eski dallar daha önce silinmiş. Silinecek dal yok. Bu listenin dalı (`claude/gifted-edison-1j5jer`) iş bitince silinir.
 - [ ] **I02** Düzeltmeler küçük paketler halinde ilerlesin: her paket ayrı dal, testler yeşil olunca `main`, sonra dal silinir.
 - [ ] **I03** Birleşen dalların kendiliğinden silinmesi ayarı açılsın (GitHub ayarı, siz yaparsınız).
-- [ ] **I04** 1.1.0'dan sonraki ilk sürümde A01-A06 yer alsın.
+- [x] **I04** 1.1.0'dan sonraki ilk sürümde A01-A06 yer alsın (1.2.0).
 
 ## J. Yalnız gerçek cihazla yapılabilecekler
 
@@ -408,6 +410,12 @@ Bunları ajan yapamaz; sizin termostatınız gerekir. Önce simülasyon ve sente
 - [ ] **J09 (P2)** İstasyon ya da otomatik moddayken pencere açılması. Sentetik cihazda termostat pencere kapanana kadar "kullanılamıyor" oluyor (`runtime.py:193`). Gerçek cihaz da böyle davranıyorsa A bölümüne taşınır.
 - [ ] **J10 (P2)** Termostatın kendiliğinden ne sıklıkta durum bildirdiği; A22 ve A23'ün ne kadar sık yaşanacağını belirler.
 - [ ] **J11 (P2)** Gerçek modemle Wi-Fi kurulumu ve fabrika ayarından eşleştirme.
+- [ ] **J12 (P1)** Güncellemeden sonraki ilk açılış: birkaç dakika içinde "Yerel" yazmalı, sıcaklıklar ve program eskisi gibi olmalı.
+- [ ] **J13 (P1)** Profil sıcaklıkları bağlantıdan sonra kendiliğinden mi bildiriliyor, yoksa yalnız `config` içindeki sıcaklıklara yanıt olarak mı? `config` öncesinde hangi alanlar geliyor?
+- [ ] **J14 (P1)** Alanları eksik `config` mesajına tepki: kendi değerlerini koruyor mu, bağlantıyı kesiyor mu?
+- [ ] **J15 (P1)** "Termostattan doğrula": ne kadar sürede yeniden bağlanıyor, mod ve program aynı kalıyor mu?
+- [ ] **J16 (P2)** Home Assistant kapalıyken termostattan yapılan değişiklik açılınca korunuyor mu (A56)?
+- [ ] **J17 (P2)** Haftalık programı tek mesajla mı, birkaç mesajla mı bildiriyor? Birkaç mesaj, gereksiz "termostatta değişti" uyarısı çıkarır.
 
 ---
 
@@ -417,11 +425,11 @@ Bunları ajan yapamaz; sizin termostatınız gerekir. Önce simülasyon ve sente
 | --- | --- | --- | --- | --- |
 | 1 | Test düzeni | D01 | Test ajanı | ✅ Bitti |
 | 2 | Kalan düğmeler | B tablosu | Dört test ajanı | ✅ Bitti; yeni bulgular A20-A55 |
-| 3 | Günlük hatalar | A01-A06, A20-A22, A39-A41, A45, A48, A49, D02, D04 | Arka uç ve panel ajanı | P1 hataların testi geçer |
-| 4 | Gerçek cihaz | J01, J02 | Siz | Termostat ekranı ile panel aynı |
+| 3 | Günlük hatalar | A01-A06, A08, A09, A19-A26, A29, A39-A43, A45, A48-A51 | Arka uç ve panel ajanı | ✅ Bitti (1.2.0) |
+| 4 | Gerçek cihaz | J01, J02, J12-J15 | Siz | Termostat ekranı ile panel aynı |
 | 5 | Tasarım | C01-C03, C08, sonra kalan C | Tasarım ajanı | Önce ekran taslağı, onayınızdan sonra kod |
 | 6 | Kod temizliği | E01-E12 | Kod temizliği ajanı | Davranış aynı, bütün testler yeşil |
-| 7 | Kalan hatalar | A07-A19, A23-A38, A42-A44, A46, A47, A50-A55, H | Panel ve metin ajanı | Her maddenin testi var |
+| 7 | Kalan hatalar | A07, A10-A18, A27, A28, A30-A38, A44, A46, A47, A52-A57, H | Panel ve metin ajanı | Her maddenin testi var |
 | 8 | Eksikler | F01-F08 | İlgili ajan | Madde madde |
 | 9 | Kalite ve belge | D05-D12, G, I | Test ve belge ajanı | Yeni sürüm hazır |
 

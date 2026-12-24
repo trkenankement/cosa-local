@@ -63,7 +63,7 @@ class ReleaseTests(unittest.TestCase):
     def test_marketplace_and_manifest_basics(self):
         manifest = json.loads((COMPONENT / 'manifest.json').read_text('utf-8'))
         self.assertEqual(manifest['domain'], 'cosa_local')
-        self.assertRegex(manifest['version'], r'^\d+\.\d+\.\d+$')
+        self.assertRegex(manifest['version'], r'^\d+\.\d+\.\d+(b\d+)?$')
         marketplace = json.loads((ROOT / 'hacs.json').read_text('utf-8'))
         self.assertRegex(marketplace['homeassistant'], r'^\d{4}\.\d+\.\d+$')
 

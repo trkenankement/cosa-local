@@ -2,6 +2,22 @@
 
 0.13.6 ve 0.13.13 sürümleri yayımlanmadı.
 
+## 1.2.0b1
+
+Deneme sürümü. Yeni program kaydı ve yeniden bağlanma sentetik termostatla denendi, gerçek termostatta henüz denenmedi.
+
+- **Program tek adımda kaydedilir**: 672 dilimin tamamı bir komutla gider; yarım kayıt kalmaz. O an çalışan saat dilimi de değiştirilebilir. Kayıt sırasında termostattan yapılan değişiklik fark edilir ve bildirilir.
+- **Otomasyonlar kaydı bekler**: program kaydedilirken gelen Home Assistant komutu hata vermez, kayıttan sonra uygulanır.
+- **"Özel" programda kullanılsa da sıcaklık ayarlanır**: +/− düğmeleri, termostat kartı ve otomasyonlar o an çalışan profilin sıcaklığını kalıcı olarak değiştirir. "Özel" programda yoksa davranış eskisi gibidir.
+- **Mesajlar yerinde çıkar ve kaybolur**: başarı bilgisi basılan düğmenin yanında kısa süre görünür, sekme değişince silinir. Hata yazısı hangi işlemin neden olmadığını söyler ve kapatılana kadar kalır.
+- **Onay gelmezse ekran açıklar**: dört sekmede de aynı uyarı görünür, "Termostattan doğrula" düğmesi termostatın gerçek durumunu yeniden okur. Komut kendiliğinden tekrarlanmaz.
+- **Uygulanmış değişiklik geri alınmaz**: onayı kaybolan bir komuttan sonra termostata eski ayar gönderilmeden önce kendi bildirimi beklenir. Onaylanan ayar elektrik kesintisinde de korunur.
+- **Program taslağı kaybolmaz**: başka sayfaya geçince, sayfa yenilenince ve Home Assistant yeniden başlayınca taslak durur. Mod ya da sıcaklık değişikliği taslağı kilitlemez.
+- **Panel kendini yeniler**: cihaz seçtikten sonra da güncellenir. Telefonda parmak çizelgedeyken sayfa kayar.
+- **Ayar pencereleri**: kayıt aralığı ve saklama süresinin seçili değeri görünür; süre kısaltılınca silinecek tarih yazılır ve onay istenir. Cosa adresi silinebilir, yanlış adres formu kilitlemez.
+- **Onarımlar yalnız içe aktarılmış başlangıç dosyasını silmeyi önerir**; hiç kullanılmamış dosyaya dokunmaz.
+- Home Assistant'ta "Termostat ve ısıtma" kategorisi eklendi. Gerçek Home Assistant ve sentetik termostatla çalışan uçtan uca testler depoda (`tests/e2e`).
+
 ## 1.1.0
 
 - Entegrasyon kapanırken MQTT bağlantısı hata verse veya iptal edilse de yerel DNS/saat servisleri kapatılır ve son cihaz durumu kaydedilir. Yerel servis kapanışındaki hata da son kaydı engellemez.
