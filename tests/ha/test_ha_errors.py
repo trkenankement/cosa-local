@@ -100,6 +100,46 @@ async def test_climate_errors_use_translated_messages(hass, simulation, monkeypa
     assert err.value.translation_key == 'review_required'
 
 
+async def test_each_reason_has_its_own_message_and_log_line(hass, simulation, monkeypatch, caplog):
+    from custom_components.cosa_local.protocol_core.runtime import StaleState, UncertainWrite, Unavailable
+    caplog.set_level('DEBUG', logger='custom_components.cosa_local')
+    climate = entity_id(hass, 'climate', simulation, 'climate')
+    for error, key in ((StaleState('fixed text'), 'state_changed'), (Unavailable('fixed text'), 'device_unavailable'),
+                       (UncertainWrite('fixed text'), 'write_unconfirmed'), (OSError('/config/private'), 'not_confirmed')):
+        caplog.clear()
+
+        async def refused(*args, **kwargs):
+            raise error
+        monkeypatch.setattr(simulation.runtime_data, 'execute', refused)
+        with pytest.raises(HomeAssistantError) as err:
+            await hass.services.async_call('climate', 'set_preset_mode',
+                                           {'entity_id': climate, 'preset_mode': 'sleep'}, blocking=True)
+        assert err.value.translation_key == key
+        assert type(error).__name__ in caplog.text
+        assert ('fixed text' in caplog.text) == (key != 'not_confirmed')
+        assert '/config/private' not in caplog.text
+
+
+async def test_requests_that_cannot_be_meant_are_explained(hass, simulation, monkeypatch):
+    """E12: these were fixed English sentences in every language."""
+    from homeassistant.exceptions import ServiceValidationError
+    from homeassistant.helpers.translation import async_get_translations
+    from custom_components.cosa_local.climate import CosaClimate
+    from custom_components.cosa_local.select import DurationSelect
+    climate, duration = CosaClimate(simulation), DurationSelect(simulation)
+    english = await async_get_translations(hass, 'en', 'exceptions', [DOMAIN])
+    turkish = await async_get_translations(hass, 'tr', 'exceptions', [DOMAIN])
+    for request, key in ((climate.async_set_hvac_mode('off'), 'heating_only'),
+                         (climate.async_set_temperature(hvac_mode='cool'), 'target_needed'),
+                         (climate.async_set_preset_mode('party'), 'unknown_choice'),
+                         (duration.async_select_option('7'), 'unknown_choice')):
+        with pytest.raises(ServiceValidationError) as err:
+            await request
+        assert err.value.translation_key == key
+        name = f'component.{DOMAIN}.exceptions.{key}.message'
+        assert english[name] != turkish[name]
+
+
 async def test_sensor_rejects_values_outside_its_options(hass, simulation):
     runtime = simulation.runtime_data
     temperature = entity_id(hass, 'sensor', simulation, 'temperature')

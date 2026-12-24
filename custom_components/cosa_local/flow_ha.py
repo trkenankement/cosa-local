@@ -487,7 +487,8 @@ async def attach(hass, entry, runtime):
             uncertain = bool(getattr(entry, 'options', {}).get('flow_output_entity'))
         else:
             uncertain = not isinstance(stored, dict) or stored.get('mode') not in ('fixed', 'follow')
-    except Exception:
+    except Exception as err:
+        _LOGGER.warning('Cosa Local flow settings could not be loaded (%s)', type(err).__name__)
         stored, uncertain = None, True
     uncertain = uncertain or blocked(store, 'flow_storage')
     if uncertain:

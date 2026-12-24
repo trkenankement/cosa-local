@@ -59,6 +59,12 @@ class UncertainWrite(RuntimeError):
     """Sent, but the device did not confirm it."""
 
 
+def describe(err: BaseException) -> str:
+    """Reason for the log. Other exceptions may carry device data: type only."""
+    name = type(err).__name__
+    return f'{name}: {err}' if isinstance(err, (Unavailable, UncertainWrite)) else name
+
+
 @dataclass(frozen=True)
 class Result:
     result: str

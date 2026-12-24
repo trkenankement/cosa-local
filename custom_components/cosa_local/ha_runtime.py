@@ -157,8 +157,8 @@ class EntryRuntime:
                 revision = self._state_revision
                 try:
                     await self._write_state()
-                except (OSError, ValueError):
-                    _LOGGER.error('Cosa Local could not save device state')
+                except (OSError, ValueError) as err:
+                    _LOGGER.error('Cosa Local could not save device state (%s)', type(err).__name__)
                 if revision == self._state_revision:
                     break
         self._save_task = self.create_task(save(), 'cosa_local_save_state')
@@ -208,8 +208,8 @@ class EntryRuntime:
                     profile['peer']['credential_salt'] = auth.credentials_salt.hex()
                 await self.executor(self.device_store.save, profile)
                 _LOGGER.info('Cosa Local: device paired')
-            except (OSError, ValueError):
-                _LOGGER.error('Cosa Local could not save device pairing')
+            except (OSError, ValueError) as err:
+                _LOGGER.error('Cosa Local could not save device pairing (%s)', type(err).__name__)
         # Keep a reference so the task is not garbage-collected mid-save.
         self._pair_task = self.create_task(save(), 'cosa_local_save_pairing')
 
@@ -382,8 +382,8 @@ class EntryRuntime:
                             await asyncio.gather(self._save_task, return_exceptions=True)
                         try:
                             await self._write_state()
-                        except (OSError, ValueError):
-                            pass
+                        except (OSError, ValueError) as err:
+                            _LOGGER.error('Cosa Local could not save device state (%s)', type(err).__name__)
         finally:
             self._listeners.clear()
 

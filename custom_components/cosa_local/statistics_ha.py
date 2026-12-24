@@ -247,8 +247,8 @@ def tick(runtime):
             runtime.statistics_pending = True
             stats.dirty = False
             runtime.statistics_store.async_delay_save(stats.data, 1)
-    except Exception:
-        _LOGGER.warning('Cosa Local statistics observation skipped')
+    except Exception as err:
+        _LOGGER.warning('Cosa Local statistics observation skipped (%s)', type(err).__name__)
         stats.last = stats.cycle_start = None
 
 
@@ -286,8 +286,8 @@ async def _flush(runtime):
     if stats is not None and getattr(runtime, 'statistics_boot', None) is None and (stats.dirty or getattr(runtime, 'statistics_pending', False)):
         try:
             await runtime.statistics_store.async_save(stats.data())
-        except Exception:
-            _LOGGER.warning('Cosa Local statistics could not be saved')
+        except Exception as err:
+            _LOGGER.warning('Cosa Local statistics could not be saved (%s)', type(err).__name__)
     advisor = getattr(runtime, 'flow_advisor', None)
     if advisor is not None and getattr(advisor, 'save_pending', False):
         async with advisor._lock:
@@ -295,5 +295,5 @@ async def _flush(runtime):
                 return
             try:
                 await advisor.store.async_save(advisor.storage_data())
-            except Exception:
-                _LOGGER.warning('Cosa Local flow settings could not be saved')
+            except Exception as err:
+                _LOGGER.warning('Cosa Local flow settings could not be saved (%s)', type(err).__name__)

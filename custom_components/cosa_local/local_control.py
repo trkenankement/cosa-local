@@ -22,6 +22,7 @@ import logging
 import time as _time
 
 from .protocol_core import protocol as p
+from .protocol_core.runtime import describe
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -76,12 +77,12 @@ class LocalControl:
                 return
         try:
             data = await store.async_load()
-        except Exception:
+        except Exception as err:
             if hasattr(store, 'hass'):
                 from .verified_storage import report
                 report(store, 'guard_storage', True)
                 self._saved = object()
-            _LOGGER.warning("Manual profile could not be loaded")
+            _LOGGER.warning("Manual profile could not be loaded (%s)", type(err).__name__)
             return
         profile = data.get("profile") if isinstance(data, dict) else None
         if isinstance(profile, str) and profile in p.PROFILES:
@@ -106,8 +107,8 @@ class LocalControl:
             else:
                 await self.store.async_save({'profile': profile})
             self._saved = profile
-        except Exception:
-            _LOGGER.warning("Manual profile could not be saved")
+        except Exception as err:
+            _LOGGER.warning("Manual profile could not be saved (%s)", type(err).__name__)
 
     def _crossed_transition(self, program, local_dt, prof):
         day, slot = self._slot(local_dt)
@@ -219,4 +220,4 @@ class LocalControl:
             _LOGGER.info('Cosa Local: HA control set manual profile %s',
                          want if isinstance(want, str) and want.isalnum() else '?')
         except Exception as err:  # never raise into the timer
-            _LOGGER.debug('Cosa Local: HA control correction deferred (%s)', type(err).__name__)
+            _LOGGER.debug('Cosa Local: HA control correction deferred (%s)', describe(err))

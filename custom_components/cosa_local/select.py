@@ -3,7 +3,8 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.restore_state import RestoreEntity
-from .entity import CosaEntity
+from .const import DOMAIN
+from .entity import CosaEntity, invalid
 from .protocol_core import protocol as p
 
 async def async_setup_entry(hass, entry, async_add_entities):
@@ -22,7 +23,7 @@ class DurationSelect(CosaEntity, SelectEntity):
 
     async def async_select_option(self, option):
         if option not in self.options:
-            raise HomeAssistantError('Invalid ventilation duration')
+            raise invalid('unknown_choice')
         await self.command('window_duration', minutes=int(option))
 
 
@@ -66,7 +67,7 @@ class BoilerModeSelect(CosaEntity, SelectEntity, RestoreEntity):
 
     async def async_select_option(self, option):
         if option not in BOILER_MODES:
-            raise HomeAssistantError('Invalid boiler water setting')
+            raise invalid('unknown_choice')
         advisor = getattr(self.runtime, 'flow_advisor', None)
         if advisor is not None:
             try:
@@ -74,7 +75,7 @@ class BoilerModeSelect(CosaEntity, SelectEntity, RestoreEntity):
             except Exception as err:
                 self.async_write_ha_state()
                 self.runtime.refresh()
-                raise HomeAssistantError('Boiler mode could not be saved') from err
+                raise HomeAssistantError(translation_domain=DOMAIN, translation_key='choice_not_saved') from err
         self.runtime.boiler_mode = option
         self.async_write_ha_state()
         advisor = getattr(self.runtime, 'flow_advisor', None)

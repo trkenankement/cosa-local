@@ -493,6 +493,27 @@
     },
     "store_permissions": {
       "message": "Cosa Local: the private files of this entry belong to another user or are readable by others, so they are not opened. Open Settings → Repairs to fix their owner and permissions."
+    },
+    "state_changed": {
+      "message": "Cosa Local: the state of the thermostat changed in the meantime, so nothing was sent. Look at the current state and try again."
+    },
+    "device_unavailable": {
+      "message": "Cosa Local: the thermostat cannot be controlled right now, so nothing was sent. Check that it is connected and try again."
+    },
+    "write_unconfirmed": {
+      "message": "Cosa Local: the setting was sent, but the thermostat did not confirm it. It is not sent again by itself; check the state of the thermostat first."
+    },
+    "heating_only": {
+      "message": "Cosa Local: only heating is supported. To heat less, lower the temperature or choose the Away preset."
+    },
+    "target_needed": {
+      "message": "Cosa Local: a target temperature for heating is needed."
+    },
+    "unknown_choice": {
+      "message": "Cosa Local: this choice does not exist."
+    },
+    "choice_not_saved": {
+      "message": "Cosa Local: the choice could not be saved, so automatic writing stays off. Check the free space of the disk and choose again."
     }
   }
 }

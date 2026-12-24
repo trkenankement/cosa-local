@@ -1,9 +1,8 @@
 """Heating-only climate control. No off/cooling command is invented."""
 from homeassistant.components.climate import ClimateEntity, ClimateEntityFeature, HVACMode, HVACAction
 from homeassistant.const import UnitOfTemperature, ATTR_TEMPERATURE
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.temperature import display_temp
-from .entity import CosaEntity
+from .entity import CosaEntity, invalid
 from .protocol_core import protocol as p
 
 async def async_setup_entry(hass, entry, async_add_entities):
@@ -79,14 +78,14 @@ class CosaClimate(CosaEntity, ClimateEntity):
 
     async def async_set_hvac_mode(self, hvac_mode):
         if hvac_mode != HVACMode.HEAT or self.snap is None:
-            raise HomeAssistantError('Only confirmed heating operation is supported')
+            raise invalid('heating_only')
         # Already heating configuration; no actuator write.
 
     async def async_set_temperature(self, **kwargs):
         # HA may pass extra keys (e.g. hvac_mode); only heating is supported.
         mode = kwargs.get('hvac_mode')
         if ATTR_TEMPERATURE not in kwargs or self.snap is None or (mode is not None and mode != HVACMode.HEAT):
-            raise HomeAssistantError('A target temperature in heating mode is required')
+            raise invalid('target_needed')
         await self.command('manual_target', value=kwargs[ATTR_TEMPERATURE])
 
     async def async_set_preset_mode(self, preset_mode):
@@ -97,4 +96,4 @@ class CosaClimate(CosaEntity, ClimateEntity):
         elif preset_mode == 'ventilation':
             return  # offered only while it already runs
         else:
-            raise HomeAssistantError('Unsupported preset')
+            raise invalid('unknown_choice')

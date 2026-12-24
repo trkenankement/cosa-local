@@ -6,6 +6,7 @@ attributes, logs, dashboard configuration or unauthenticated endpoints.
 """
 import asyncio
 import json
+import logging
 from pathlib import Path
 import probatio as vol
 from homeassistant.components import frontend, panel_custom, websocket_api
@@ -17,9 +18,10 @@ from . import efficiency
 from .const import DOMAIN
 from .program_editor import apply_draft
 from .control_panel import panel_view, control, ACTIONS
-from .protocol_core.runtime import StaleState, UncertainWrite, Unavailable
+from .protocol_core.runtime import StaleState, UncertainWrite, Unavailable, describe
 from .protocol_core.protocol import PROFILES
 
+_LOGGER = logging.getLogger(__name__)
 PANEL_PATH = 'cosa-local'
 # Read once at import (HA imports integrations in an executor). The versioned
 # route makes browsers and the Companion app fetch the new panel after an update.
@@ -33,6 +35,7 @@ def _runtime(hass, entry_id):
 
 def _write_error(err):
     """(code, message) of a refused or unconfirmed write; never the exception text."""
+    _LOGGER.debug('Cosa Local panel request not done (%s)', describe(err))
     if isinstance(err, StaleState):
         return 'stale', 'The state changed meanwhile; nothing was sent'
     if isinstance(err, UncertainWrite):
@@ -170,7 +173,8 @@ async def ws_resync(hass, connection, msg):
         return
     try:
         started = await runtime.resync()
-    except (Unavailable, OSError):
+    except (Unavailable, OSError) as err:
+        _LOGGER.debug('Cosa Local reconnect not done (%s)', describe(err))
         connection.send_error(msg['id'], 'cosa_unavailable', 'The device session cannot be renewed')
         return
     if not started:
@@ -218,7 +222,8 @@ async def ws_statistics(hass, connection, msg):
     entry = hass.config_entries.async_get_entry(msg['entry_id'])
     try:
         result['efficiency'] = _efficiency(runtime, entry, stats, msg['days'], hass.config.time_zone, result, dates)
-    except (ValueError, TypeError, ZeroDivisionError, OverflowError, KeyError):
+    except (ValueError, TypeError, ZeroDivisionError, OverflowError, KeyError) as err:
+        _LOGGER.warning('Cosa Local savings estimate failed (%s)', type(err).__name__)
         result['efficiency'] = {'available': False, 'reason': 'error'}
     connection.send_result(msg['id'], result)
 
@@ -253,7 +258,8 @@ async def ws_clear_statistics(hass, connection, msg):
         return
     try:
         await clear(runtime)
-    except (OSError, RuntimeError):
+    except (OSError, RuntimeError) as err:
+        _LOGGER.warning('Cosa Local statistics could not be cleared (%s)', type(err).__name__)
         connection.send_error(msg['id'], 'clear_failed', 'Statistics could not be cleared')
         return
     connection.send_result(msg['id'], {'cleared': True})

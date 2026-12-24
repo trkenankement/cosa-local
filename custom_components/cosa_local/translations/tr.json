@@ -493,6 +493,27 @@
     },
     "store_permissions": {
       "message": "Cosa Local: bu kaydın özel dosyaları başka bir kullanıcıya ait ya da başkaları tarafından okunabiliyor, bu yüzden açılmıyor. Sahiplerini ve izinlerini düzeltmek için Ayarlar → Onarımlar'ı açın."
+    },
+    "state_changed": {
+      "message": "Cosa Local: bu sırada termostatın durumu değişti, bu yüzden hiçbir şey gönderilmedi. Güncel duruma bakıp yeniden deneyin."
+    },
+    "device_unavailable": {
+      "message": "Cosa Local: termostat şu anda kumanda edilemiyor, bu yüzden hiçbir şey gönderilmedi. Bağlı olduğunu kontrol edip yeniden deneyin."
+    },
+    "write_unconfirmed": {
+      "message": "Cosa Local: ayar gönderildi ama termostat onaylamadı. Kendiliğinden yeniden gönderilmez; önce termostatın durumunu kontrol edin."
+    },
+    "heating_only": {
+      "message": "Cosa Local: yalnız ısıtma desteklenir. Daha az ısıtmak için sıcaklığı düşürün ya da Dışarıda ön ayarını seçin."
+    },
+    "target_needed": {
+      "message": "Cosa Local: ısıtma için bir hedef sıcaklık gerekli."
+    },
+    "unknown_choice": {
+      "message": "Cosa Local: böyle bir seçenek yok."
+    },
+    "choice_not_saved": {
+      "message": "Cosa Local: seçim kaydedilemedi, bu yüzden otomatik yazma kapalı kalıyor. Diskin boş alanını kontrol edip yeniden seçin."
     }
   }
 }
