@@ -157,13 +157,14 @@ def running(hass):
 
 def sockets():
     """Open UDP sockets of this process: Wi-Fi setup uses two."""
+    udp = {line.split()[9] for line in Path('/proc/self/net/udp').read_text().splitlines()[1:]}
     found = 0
     for name in os.listdir('/proc/self/fd'):
         try:
-            with socket.socket(fileno=os.dup(int(name))) as candidate:
-                found += candidate.type == socket.SOCK_DGRAM and candidate.family == socket.AF_INET
+            target = os.readlink(f'/proc/self/fd/{name}')
         except OSError:
-            continue
+            continue  # the handle of this very listing
+        found += target.startswith('socket:[') and target[8:-1] in udp
     return found
 
 
