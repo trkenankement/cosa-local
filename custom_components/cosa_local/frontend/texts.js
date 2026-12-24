@@ -217,6 +217,28 @@ const TABLE = {
       'Sıcaklığı değiştirirseniz Özel profile geçilir.',
       'If you change the temperature, the thermostat switches to the Custom preset.',
     ],
+    // Home Assistant runs the program and lets a choice by hand stand until the program's next change.
+    customUntilNext: [
+      time => `Sıcaklığı değiştirirseniz Özel profil kullanılır; haftalık program sıradaki saatinde devam eder: ${time}.`,
+      time => `If you change the temperature, the Custom preset is used; the weekly program continues at its next change: ${time}.`,
+    ],
+    targetUntilNext: [
+      time => `Bu hedef, haftalık programın sıradaki saatine kadar geçerlidir: ${time}.`,
+      time => `This target is used until the next change of the weekly program: ${time}.`,
+    ],
+    chooseUntilNext: [
+      time => `ya da elle seçin; haftalık program sıradaki saatinde devam eder (${time}):`,
+      time => `or choose by hand; the weekly program continues at its next change (${time}):`,
+    ],
+    chosenUntilNext: [
+      time => `Elle seçildi. Haftalık program sıradaki saatinde devam eder: ${time}.`,
+      time => `Chosen by hand. The weekly program continues at its next change: ${time}.`,
+    ],
+    chosenForGood: [
+      'Elle seçildi. Devam ettirmek için “Haftalık program”ı seçin.',
+      'Chosen by hand. Choose “Weekly program” to continue with it.',
+    ],
+    runByHomeAssistant: ['Home Assistant yürütüyor', 'Run by Home Assistant'],
     changesProfile: [
       name => `${name} sıcaklığını kalıcı olarak değiştirir. Bu profili kullanan bütün saatler etkilenir.`,
       name => `Permanently changes the ${name} temperature, for every hour that uses this preset.`,
@@ -286,6 +308,7 @@ const TABLE = {
   program: {
     heading: ['Haftalık program', 'Weekly program'],
     readFromDevice: ['Cihazdan okunan program', 'Program read from the device'],
+    runByHomeAssistant: ['programı Home Assistant yürütüyor', 'Home Assistant runs the program'],
     nextChange: ['Sonraki değişim: ', 'Next change: '],
     restored: ['Kaydedilmemiş taslağınız geri yüklendi.', 'Your unsaved draft was restored.'],
     phoneHint: [

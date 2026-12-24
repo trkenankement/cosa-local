@@ -19,17 +19,19 @@ def chromium():
 
 @pytest.fixture
 def open_panel(chromium):
-    """Opens the panel; ``setup`` is JavaScript that runs before it, on every load."""
+    """Opens the panel; ``setup`` is JavaScript that runs before it, on every load, ``now`` a time that stands still."""
     import panel_page  # needs playwright, which other tests run without
     import test_weekly_panel as base
 
     contexts, errors = [], []
 
-    def open_page(options=panel_page.DESKTOP, setup='', language='tr'):
+    def open_page(options=panel_page.DESKTOP, setup='', language='tr', now=None):
         context = chromium.new_context(**options)
         contexts.append(context)
         page = context.new_page()
         page.set_default_timeout(4000)
+        if now:
+            page.clock.set_fixed_time(now)
         page.on('pageerror', lambda error: errors.append(str(error)))
         script = f"{panel_page.BACKEND}\nfakeHass.language='{language}';\n{setup}"
         base.serve(page, panel_page.PAGE % (base.FIXTURE, script))
