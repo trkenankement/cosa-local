@@ -8,7 +8,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
         ('child_lock','Child lock',None,False),
         ('window_detected','Window detected',None,False),
         ('ventilation_active','Ventilation active',None,False),
-        ('heating','Heating active',BinarySensorDeviceClass.HEAT,False),
+        ('heating','Heating active',None,False),
         ('connected','Connected',BinarySensorDeviceClass.CONNECTIVITY,True),
         ('pending','Write review required',BinarySensorDeviceClass.PROBLEM,True),
     )])

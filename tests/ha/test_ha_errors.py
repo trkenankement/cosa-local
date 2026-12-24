@@ -56,6 +56,13 @@ async def test_simulation_is_named_in_the_language_of_home_assistant(hass):
     await hass.async_block_till_done()
 
 
+async def test_heating_sensor_reads_on_and_off(hass, simulation):
+    """The "heat" device class made the frontend say "Hot" and "Normal"."""
+    heating = hass.states.get(entity_id(hass, 'binary_sensor', simulation, 'heating'))
+    assert heating.state in ('on', 'off')
+    assert 'device_class' not in heating.attributes
+
+
 async def test_ventilation_is_a_visible_preset_only_while_it_runs(hass, simulation):
     climate = entity_id(hass, 'climate', simulation, 'climate')
     normal = ['home', 'sleep', 'away', 'custom', 'schedule']
