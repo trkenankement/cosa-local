@@ -4,6 +4,7 @@ The entries here have LAN addresses this machine does not have, so the entry
 setup itself is replaced and nothing is opened on the network.
 """
 import asyncio
+from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -277,7 +278,8 @@ async def test_flow_options_of_older_versions_stay_the_same(hass, ports):
 
 
 @pytest.mark.parametrize(('field', 'value', 'low', 'high'), [
-    ('flow_min_flow', 15, '20', '60'), ('flow_max_flow', 81, '30', '80'), ('flow_slope', 4, '0.1', '3.5')])
+    ('flow_min_flow', 15, '20', '60'), ('flow_max_flow', 81, '30', '80'), ('flow_slope', 4, '0.1', '3.5'),
+    ('flow_design_return', 71, '20', '70')])
 async def test_flow_value_out_of_range_names_the_range(hass, ports, field, value, low, high):
     """H10: the raw English text of the form check was shown."""
     entry = await running_entry(hass)
@@ -287,7 +289,9 @@ async def test_flow_value_out_of_range_names_the_range(hass, ports, field, value
     (values if field in values else values['flow_advanced'])[field] = value
     result = await hass.config_entries.options.async_configure(form['flow_id'], values)
     assert result['type'] is FlowResultType.FORM
-    assert list(result['errors'].values()) == ['out_of_range']
+    # The page shows no errors inside the folded part, only above the form: that text names the field.
+    basic = field in ('flow_min_flow', 'flow_max_flow')
+    assert result['errors'] == ({field: 'out_of_range'} if basic else {'base': f'{field}_range'})
     assert (result['description_placeholders']['low'], result['description_placeholders']['high']) == (low, high)
     assert entry.options == {}
 
@@ -549,3 +553,19 @@ async def test_entry_approved_by_hand_still_opens_its_own_page(hass):
     assert done['reason'] == 'startup_approved' and approved
     entry.runtime_data.plan = None
     assert (await options.async_init(entry.entry_id))['reason'] == 'discovery_only'
+
+
+# ---- Repairs --------------------------------------------------------------
+
+async def test_date_question_shows_a_readable_date(hass):
+    """It showed "2026-12-24T19:05+03:00"."""
+    from homeassistant.util import dt as dt_util
+    from custom_components.cosa_local.repairs import async_create_fix_flow
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    entry = MockConfigEntry(domain=DOMAIN, data={'kind': 'device'})
+    entry.add_to_hass(hass)
+    entry.runtime_data = SimpleNamespace(statistics_shadow=object(), shadow_offset=0)
+    flow = await async_create_fix_flow(hass, 'statistics_clock_' + entry.entry_id, {'entry_id': entry.entry_id})
+    flow.hass = hass
+    shown_date = (await flow.async_step_init())['description_placeholders']['date']
+    assert abs((datetime.strptime(shown_date, '%Y-%m-%d %H:%M') - dt_util.now().replace(tzinfo=None)).total_seconds()) < 120

@@ -14,6 +14,7 @@ from homeassistant.helpers import selector
 from . import flow
 
 ADVANCED = 'flow_advanced'
+BASIC_NUMBERS = ('flow_min_flow', 'flow_max_flow')
 OUTPUT = 'flow_output_entity'
 MODULATION = 'flow_modulation_entity'
 
@@ -55,8 +56,9 @@ def flatten(user_input: dict[str, Any]) -> dict[str, Any]:
     return {**values.pop(ADVANCED, {}), **values}
 
 
-def form(values: dict[str, Any], excluded_outputs: list[str], *, opened: bool = False) -> vol.Schema:
-    """The form filled with ``values``; ``opened`` unfolds the advanced part."""
+def form(values: dict[str, Any], excluded_outputs: list[str]) -> vol.Schema:
+    """The form filled with ``values``. The advanced part is always folded: were
+    it open, the message above the form would be scrolled out of sight."""
     current = {'flow_' + key: value for key, value in flow.settings(values).items()}
 
     def number(field):
@@ -68,7 +70,7 @@ def form(values: dict[str, Any], excluded_outputs: list[str], *, opened: bool = 
 
     advanced = {vol.Required('flow_method', default=current['flow_method']): _choice('flow_method', flow.METHODS)}
     for field in RANGES:
-        if field not in ('flow_min_flow', 'flow_max_flow'):
+        if field not in BASIC_NUMBERS:
             advanced |= number(field)
     advanced |= entity(MODULATION, _entity('sensor'))
     return vol.Schema({
@@ -77,28 +79,32 @@ def form(values: dict[str, Any], excluded_outputs: list[str], *, opened: bool = 
         **number('flow_max_flow'),
         vol.Required('flow_learn', default=current['flow_learn']): bool,
         **entity(OUTPUT, _entity('number', excluded_outputs)),
-        vol.Required(ADVANCED): section(vol.Schema(advanced), {'collapsed': not opened}),
+        vol.Required(ADVANCED): section(vol.Schema(advanced), {'collapsed': True}),
     })
 
 
 def check(values: dict[str, Any], output_state, excluded_outputs: list[str]) -> tuple[dict[str, str], dict[str, str]]:
     """(form errors, placeholders) of flat ``values``; the first problem only.
 
+    The frontend shows no errors inside the folded part. They appear above the
+    form instead, and their text names the field.
+
     ``output_state``: state of the chosen output entity, None when unknown.
     """
     for field, (low, high, _step, _unit) in RANGES.items():
         if not low <= values[field] <= high:
-            return {field: 'out_of_range'}, {'low': str(low), 'high': str(high)}
+            error = {field: 'out_of_range'} if field in BASIC_NUMBERS else {'base': f'{field}_range'}
+            return error, {'low': str(low), 'high': str(high)}
     cfg = flow.settings(values)
     output = values.get(OUTPUT)
     if cfg['min_flow'] >= cfg['max_flow']:
         return {'flow_max_flow': 'flow_limits_swapped'}, {}
     if cfg['design_return'] >= cfg['design_flow']:
-        return {'flow_design_return': 'flow_return_too_high'}, {}
+        return {'base': 'flow_return_too_high'}, {}
     # The load span must stay wide enough, otherwise the curve is flat or
     # saturates already in mild weather.
     if 20 - cfg['gains'] - cfg['design_outdoor'] < 10:
-        return {'flow_design_outdoor': 'flow_outdoor_too_high'}, {}
+        return {'base': 'flow_outdoor_too_high'}, {}
     if not output and flow.hand_limits(cfg) is None:
         return {'flow_max_flow': 'invalid_hand_range'}, {}
     if output and not _usable_output(cfg, output, output_state, excluded_outputs):
@@ -112,8 +118,3 @@ def _usable_output(cfg, output: str, state, excluded_outputs: list[str]) -> bool
     if state is None or state.state in ('unavailable', 'unknown'):
         return True  # its limits are checked again before every write
     return flow.output_limits(cfg, state.attributes) is not None
-
-
-def in_advanced(errors: dict[str, str]) -> bool:
-    """The problem is in the folded part, so it must be shown unfolded."""
-    return any(field in RANGES and field not in ('flow_min_flow', 'flow_max_flow') for field in errors)

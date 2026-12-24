@@ -784,7 +784,7 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
                 return self.async_create_entry(data=options)
         return self.async_show_form(
             step_id='flow', errors=errors, description_placeholders=limits,
-            data_schema=flow_options.form(values, excluded, opened=flow_options.in_advanced(errors)))
+            data_schema=flow_options.form(values, excluded))
 
     # ---- entries of the first versions, approved by hand ----
 

@@ -80,6 +80,9 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
 
     # Options menu for an automatic entry.
     menu = await hass.config_entries.options.async_init(entry.entry_id)
+    assert menu['step_id'] == 'connect'  # opened by the page right after setup (F02)
+    hass.config_entries.options.async_abort(menu['flow_id'])
+    menu = await hass.config_entries.options.async_init(entry.entry_id)
     assert menu['type'] is FlowResultType.MENU and menu['step_id'] == 'init_waiting'
     assert menu['menu_options'] == ['native', 'pair', 'services', 'outdoor', 'flow', 'control', 'history']
     history = await hass.config_entries.options.async_configure(menu['flow_id'], {'next_step_id': 'history'})
