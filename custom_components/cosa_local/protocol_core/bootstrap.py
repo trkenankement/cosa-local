@@ -207,11 +207,18 @@ class DeviceState:
             version = stored['node'].get('version')
             if isinstance(version, str) and _VERSION.fullmatch(version):
                 self.node['version'] = version
+        # Settings that a sent but unconfirmed command may have changed. Older
+        # versions ignore this key; the marker itself is in pending.json.
+        names = stored.get('unconfirmed') if isinstance(stored, Mapping) else None
+        self.unconfirmed = frozenset(name for name in names if isinstance(name, str)
+                                     ) & p.SETTING_FIELDS if isinstance(names, list) else frozenset()
 
     def to_json(self) -> dict[str, Any]:
         out: dict[str, Any] = {'version': 1, 'endpoint': deepcopy(self.endpoint)}
         if self.node:
             out['node'] = dict(self.node)
+        if self.unconfirmed:
+            out['unconfirmed'] = sorted(self.unconfirmed)
         return out
 
     def update(self, action: str, data: Mapping[str, Any]) -> bool:

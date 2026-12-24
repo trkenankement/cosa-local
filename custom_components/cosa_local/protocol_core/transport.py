@@ -184,10 +184,12 @@ class _Session:
     node_sent: bool = False
     subscription_sent: bool = False
     # After an unconfirmed write the startup settings wait for the device's own
-    # report: settings it has not reported yet, the deadline, and the thermostat
-    # messages that must be answered after the startup settings.
+    # report: settings it has not reported yet, the deadline, and the messages
+    # that must be answered after the startup settings.
     unknown: frozenset[str] = frozenset()
     report_until: float | None = None
+    # When settings were left out: the time to send them after all.
+    complete_at: float | None = None
     waiting: list[tuple[str, bytes]] = field(default_factory=list)
     boot_complete: bool = False
     update_check_at: float | None = None
@@ -215,6 +217,8 @@ class LocalMQTT:
     REFUSED_LOG_INTERVAL = 60.0
     # The device publishes its state right after it subscribes (docs/protokol.md).
     REPORT_FIRST_SECONDS = 3.0
+    # A device that needs a setting that was left out never reports in full.
+    COMPLETE_AFTER_SECONDS = 15.0
     MAX_WAITING = 16
     PACKET_RATE = 128
     PACKET_BURST = 256
@@ -259,6 +263,9 @@ class LocalMQTT:
         self.startup_timeout=startup_timeout
         self.controller=Controller(identity,self,store,timeout=command_timeout,ready_check=self._routes_ready,
                                    auto_reconcile=auto_reconcile)
+        if auto is not None:
+            self.controller.restore_unconfirmed(auto.state.unconfirmed)
+        self._settling: asyncio.Task | None=None
         self._listener: socket.socket | None=None
         self._accept_task: asyncio.Task | None=None
         self._connections: dict[asyncio.Task, socket.socket] = {}
@@ -841,19 +848,42 @@ class LocalMQTT:
                     self._session=None
 
     async def _next_packet(self, s: _Session, reader: asyncio.StreamReader, wait: float):
-        """The next packet; sends the startup settings when their deadline passes first."""
-        if s.report_until is None:
+        """The next packet; startup settings that fall due before it are sent first."""
+        if s.report_until is None and s.complete_at is None:
             return await asyncio.wait_for(w.read_packet(reader),wait)
+        end=monotonic()+wait
         # A separate task: cancelling a read halfway would lose packet bytes.
         read=asyncio.create_task(w.read_packet(reader))
         try:
-            done,_=await asyncio.wait({read},timeout=max(0,s.report_until-monotonic()))
-            if not done:
-                _LOGGER.info('Cosa Local: device did not report first; startup settings omit those of the unconfirmed write')
-                await self._send_startup(s)
-            return await asyncio.wait_for(read,wait)
+            while (due:=s.report_until if s.report_until is not None else s.complete_at) is not None and due<end:
+                if due<=monotonic():
+                    await self._startup_overdue(s)
+                    continue
+                done,_=await asyncio.wait({read},timeout=due-monotonic())
+                if done:
+                    break
+            return await asyncio.wait_for(read,max(0,end-monotonic()))
         finally:
             read.cancel()
+
+    async def _startup_overdue(self, s: _Session) -> None:
+        if s.report_until is not None:
+            _LOGGER.info('Cosa Local: device did not report first; startup settings omit those of the unconfirmed write')
+            await self._send_startup(s)
+            s.complete_at=monotonic()+self.COMPLETE_AFTER_SECONDS
+            return
+        s.complete_at=None
+        # A known older state is better than a device that stays unavailable.
+        _LOGGER.info('Cosa Local: device did not report its full state; sending the complete startup settings')
+        s.unknown=frozenset()
+        await self._send(s,w.publish_packet(self.identity.control_topic,self._auto.config()))
+        self.controller.startup_repeated()
+        self._settle()
+
+    def _settle(self) -> None:
+        """Clear a settled write from disk without holding up the packet loop."""
+        if self.controller.settled and (self._settling is None or self._settling.done()):
+            self._settling=asyncio.create_task(self.controller.settle())
 
     async def _begin_startup(self, s: _Session) -> None:
         """Send the startup settings, normally at once.
@@ -864,8 +894,7 @@ class LocalMQTT:
         """
         if s.report_until is not None:
             return
-        # Without any stored state no command was ever sent to this device.
-        s.unknown=self.controller.startup_unknown() if self._auto.state.endpoint else frozenset()
+        s.unknown=self.controller.startup_unknown(self._auto.state.endpoint.get('mode'))
         if s.unknown:
             s.report_until=monotonic()+self.REPORT_FIRST_SECONDS
         else:
@@ -885,7 +914,7 @@ class LocalMQTT:
             await self._receive(s,topic,raw)
 
     async def _send_subscription(self, s: _Session) -> None:
-        if (self._auto is None or not s.config_sent or s.subscription_sent
+        if (self._auto is None or s.report_until is not None or s.subscription_sent
                 or self._auto.subscription_topic not in s.subscriptions):
             return
         message=self._auto.subscription()
@@ -894,9 +923,10 @@ class LocalMQTT:
         s.subscription_sent=True
 
     def _must_wait(self, topic: str, obj: dict) -> bool:
-        """Thermostat messages: registration comes after the startup settings."""
+        """Requests are answered, and the thermostat registered, only after the
+        startup settings; its readings count only once it is registered."""
         data=obj.get('telemetries')
-        return topic==self._node_topic or (isinstance(data,dict) and 'node' in data)
+        return topic in (self._node_topic,self._event_topic) or (isinstance(data,dict) and 'node' in data)
 
     def _update_check(self, s: _Session, now: float) -> int | None:
         """Passive clock watch between reconnects.
@@ -999,11 +1029,13 @@ class LocalMQTT:
             self.controller.receive(s.sid,topic,action,obj)
         else:
             return  # Unknown actions have no side effect and never refresh live state.
-        await self.controller.settle()
-        if s.report_until is not None:
+        self._settle()
+        if s.unknown:
             s.unknown-=p.reported_fields(self.identity,action,data)
-            if not s.unknown:
+            if not s.unknown and s.report_until is not None:
                 await self._send_startup(s)
+        if not s.unknown and self.controller.snapshot() is not None:
+            s.complete_at=None
 
     async def close(self) -> None:
         self._closing=True
@@ -1042,5 +1074,7 @@ class LocalMQTT:
         self._connections.clear()
         self._evicted.clear()
         self._handlers.clear()
+        if self._settling is not None:
+            await asyncio.gather(self._settling, return_exceptions=True)  # two short disk writes
         self._task = None
         self._session = None

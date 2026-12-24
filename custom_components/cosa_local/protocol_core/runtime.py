@@ -18,7 +18,7 @@ from copy import deepcopy
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from time import monotonic
-from typing import Any, Mapping, Protocol, Callable
+from typing import Any, Awaitable, Callable, Collection, Mapping, Protocol
 from uuid import uuid4
 
 from . import protocol as p
@@ -298,10 +298,13 @@ class Controller:
         self._wire_base: p.Snapshot | None = None
         self._writing = False  # pending only because a command is being confirmed now
         # Settings the pending write may have changed and the device has not
-        # reported since, and the session it was sent in. A marker loaded from
-        # disk does not say what was written: anything may have changed.
-        self._unreported: frozenset[str] = p.SETTING_FIELDS
+        # reported since, and the session it was sent in. Empty when the marker
+        # does not come from a command of ours (first pairing, older version).
+        self._unreported: frozenset[str] = frozenset()
         self._unconfirmed_session: str | None = None
+        # HA layer: durably stores these names together with the last reported
+        # settings; raises OSError when that is not possible.
+        self.save_unconfirmed: Callable[[frozenset[str]], Awaitable[None]] | None = None
         self._running_save: _ProgramSave | None = None
         self._last_save: _ProgramSave | None = None  # confirmed without a conflict
         self._confirmed_saves = 0
@@ -313,6 +316,12 @@ class Controller:
         if type(pending) is not bool:
             raise ValueError('invalid pending marker')
         self.pending, self.loaded = pending, True
+        if not pending:
+            self._unreported = frozenset()
+
+    def restore_unconfirmed(self, fields: Collection[str]) -> None:
+        """Before initialize(): what the write behind a stored marker may have changed."""
+        self._unreported = frozenset(fields)
 
     def connected(self) -> str:
         """Called only by a transport after authenticating the peer."""
@@ -451,14 +460,22 @@ class Controller:
 
     def _write_reported(self) -> bool:
         """The device has stated the current value of everything the pending write
-        may have changed: in a later report, or in the full state of a new session."""
-        return not self._unreported or self.session != self._unconfirmed_session
+        may have changed. The full state of a new session states all but the
+        regulation band, which it does not have to contain."""
+        return not self._unreported
 
     def _can_auto_clear(self) -> bool:
         return (self.loaded and self.pending and self.auto_reconcile and self.snapshot() is not None
                 and self._write_reported())
 
+    async def _journal(self, fields: frozenset[str]) -> None:
+        if self.save_unconfirmed is not None:
+            await self.save_unconfirmed(fields)
+
     async def _clear_pending(self) -> None:
+        # The settled settings first: without the marker the next startup
+        # settings repeat what is stored, which must not be an older state.
+        await self._journal(frozenset())
         await self.store.save_pending(False)
         self.pending = False
         self._unreported, self._unconfirmed_session = frozenset(), None
@@ -467,35 +484,50 @@ class Controller:
         if self._can_auto_clear():
             await self._clear_pending()
 
+    @property
+    def settled(self) -> bool:
+        """Only the journal still has to be cleared."""
+        return self._can_auto_clear() and not self._writing
+
     async def settle(self) -> None:
         """Clear the durable marker as soon as the device has settled the write.
 
-        Otherwise it would still be on disk at the next start, where it means
-        "anything may have changed".
+        Otherwise the next start would still treat the write as unconfirmed.
         """
         if not self._can_auto_clear():
             return
         try:
-            # Never queue: this runs in the packet loop, and a command ahead of
-            # it would wait for a confirmation that only this loop delivers.
+            # Never queue: a command ahead of this one settles the write itself.
             async with asyncio.timeout(0):
                 await self._lock.acquire()
         except TimeoutError:
             return
         try:
             await self._auto_clear()
-        except OSError:
+        except (OSError, ValueError):
             _LOGGER.error('Cosa Local: could not clear the pending marker')
         finally:
             self._lock.release()
 
-    def startup_unknown(self) -> frozenset[str]:
-        """Settings whose stored value may be outdated because of the pending write."""
+    def startup_unknown(self, mode: str | None) -> frozenset[str]:
+        """Settings whose stored value may be outdated because of the pending write.
+
+        ``mode`` is the stored one: only in weekly mode the active profile
+        follows a written program.
+        """
         if not self.pending:
             return frozenset()
-        if 'schedule' in self._unreported:  # the active profile can follow the program
+        if 'schedule' in self._unreported and mode == 'schedule':
             return self._unreported | {'option', 'targetTemperature'}
         return self._unreported
+
+    def startup_repeated(self) -> None:
+        """The complete stored settings were sent after an unconfirmed write.
+
+        They replace whatever it changed, so nothing of it is unknown any more;
+        the lock still waits for the device's full state.
+        """
+        self._unreported = frozenset()
 
     @property
     def needs_new_session(self) -> bool:
@@ -545,6 +577,7 @@ class Controller:
             if not self.pending:
                 return
             async def finish_review():
+                await self._journal(frozenset())
                 await self.store.save_pending(False)
                 if self.session != session or self.snapshot() != before:
                     # Fail closed: memory stays pending even if restoring the disk marker fails.
@@ -667,7 +700,7 @@ class Controller:
         """
         asked = self._current_request()
         async with self._lock:
-            if not self._still_valid(asked):
+            if not self._still_valid(asked) or (operation == 'manual_target' and not self._same_target(asked)):
                 raise StaleState('state changed while waiting')
             return await self._execute_bound(self.control_revision(), operation, None, parameters)
 
@@ -699,6 +732,11 @@ class Controller:
         if (now.session, now.band) != (asked.session, asked.band):
             return False
         return now.snapshot == asked.snapshot or self._only_program_saved(asked, now)
+
+    def _same_target(self, asked: _Request) -> bool:
+        """A saved program can turn "Custom and manual" into a permanent change of
+        a profile, or point to another profile. That is not what was asked for."""
+        return p.target_profile(self.snapshot()) == p.target_profile(asked.snapshot)
 
     def _only_program_saved(self, asked: _Request, now: _Request) -> bool:
         save = self._last_save
@@ -798,6 +836,8 @@ class Controller:
                 self.live.combi.pop('pidWindowHigh', None)
 
     async def _send_and_confirm(self, command: p.Command, base: p.Snapshot, session: str) -> Result:
+        # What the write may change is on disk before it can be sent.
+        await self._journal(self._unreported)
         await self.store.save_pending(True)
         if ((self._permit is not None and not self._permit()) or session != self.session
                 or _lockless(self.snapshot()) != _lockless(base) or not self._combi_flags_current(command)):

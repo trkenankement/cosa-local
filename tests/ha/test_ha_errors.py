@@ -148,6 +148,26 @@ async def test_resync_only_while_a_write_is_unconfirmed(hass, hass_ws_client, ha
     controller.pending = False
 
 
+async def test_every_panel_command_is_for_administrators(hass, hass_ws_client, hass_admin_user, simulation):
+    client = await hass_ws_client(hass)
+    entry = {'entry_id': simulation.entry_id}
+    commands = {
+        'cosa_local/entries': {},
+        'cosa_local/program/get': entry,
+        'cosa_local/control': {**entry, 'revision': REVISION, 'operation': 'manual', 'profile': 'sleep'},
+        'cosa_local/program/draft': {**entry, 'revision': REVISION, 'rows': ['3' * 96] * 7},
+        'cosa_local/resync': entry,
+        'cosa_local/statistics': {**entry, 'days': 7, 'tolerance': 0.5},
+        'cosa_local/statistics/clear': {**entry, 'confirm': True}}
+    registered = {name for name in hass.data['websocket_api'] if name.startswith('cosa_local/')}
+    assert registered == commands.keys()  # a new command must be added here
+    hass_admin_user.groups = []
+    for number, (command, fields) in enumerate(commands.items(), 1):
+        await client.send_json({'id': number, 'type': command, **fields})
+        msg = await client.receive_json()
+        assert not msg['success'] and msg['error']['code'] == 'unauthorized', command
+
+
 async def test_panel_entries_carry_the_entry_title(hass, hass_ws_client, simulation):
     client = await hass_ws_client(hass)
     hass.config_entries.async_update_entry(simulation, title='Salon')

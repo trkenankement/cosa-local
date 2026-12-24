@@ -157,15 +157,31 @@ class ReleaseTests(ControllerCase):
         self.assertFalse(self.device.store.value)
 
     async def test_unknown_startup_settings(self):
-        self.assertEqual(self.c.startup_unknown(), frozenset())
+        self.assertEqual(self.c.startup_unknown('manual'), frozenset())
         await self.unconfirmed('manual', profile='away')
-        self.assertEqual(self.c.startup_unknown(), p.CONTROL_FIELDS)
+        self.assertEqual(self.c.startup_unknown('manual'), p.CONTROL_FIELDS)
         self.device.control()
-        self.assertEqual(self.c.startup_unknown(), frozenset())
+        self.assertEqual(self.c.startup_unknown('manual'), frozenset())
         await self.c.settle()
-        self.c.pending = True  # a marker from disk does not say what was written
-        self.c._unreported = p.SETTING_FIELDS
-        self.assertEqual(self.c.startup_unknown(), p.SETTING_FIELDS)
+        # A marker from disk alone: no command of ours is known to be unconfirmed.
+        self.c.pending = True
+        self.assertEqual(self.c.startup_unknown('manual'), frozenset())
+
+    async def test_active_profile_is_unknown_after_a_program_in_weekly_mode(self):
+        self.assertEqual((await self.c.apply_program_draft(self.c.program_revision(), SLEEP_WEEK))['result'], 'interrupted')
+        self.assertEqual(self.c.startup_unknown('manual'), {'schedule'})
+        self.assertEqual(self.c.startup_unknown('schedule'), {'schedule', 'option', 'targetTemperature'})
+
+    async def test_reports_before_the_answer_do_not_release(self):
+        # The device reports its old state while our command is on its way.
+        self.device.transport.callback = lambda _: self.device.control()
+        await self.unconfirmed('manual', profile='away')
+
+    async def test_partial_control_report_does_not_release(self):
+        await self.unconfirmed('manual', profile='away')
+        self.device.receiver(mode='manual', option='home')  # unchanged, but not the whole state
+        self.assertIsNotNone(self.c.snapshot())
+        self.assertTrue(self.c.review_required)
 
 
 class WaitingServiceCallTests(ControllerCase):
@@ -284,7 +300,7 @@ class Thermostat:
     def __init__(self, case, *, reports_first=True):
         self.case, self.reports_first = case, reports_first
         self.mode, self.option = 'manual', 'home'
-        self.configs, self.commands = [], []
+        self.configs, self.commands, self.actions = [], [], []
         self.answers = True
 
     async def connect(self):
@@ -320,6 +336,7 @@ class Thermostat:
             if head >> 4 != 3:
                 continue
             message = json.loads(w.parse_publish(head, body)[1])
+            self.actions.append(message['action'])
             if message['action'] == 'config':
                 self.configs.append(message['endpoint'])
                 self.apply(message['endpoint'])
@@ -401,8 +418,7 @@ class ResyncTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse({'mode', 'option', 'targetTemperature'} & config.keys())
         self.assertEqual((config['homeTemperature'], config['operationMode']), (22, 'heating'))
 
-    async def test_restart_with_an_unconfirmed_write(self):
-        # Only the marker survives a restart: no setting may be repeated blindly.
+    async def test_every_setting_can_be_left_out(self):
         await self.start(reports_first=False)
         await self.lose_answer('manual', profile='away')
         self.c._unreported, self.c._unconfirmed_session = p.SETTING_FIELDS, None
@@ -435,6 +451,70 @@ class ResyncTests(unittest.IsolatedAsyncioTestCase):
         self.c.pending = True
         await self.start(reports_first=False)
         self.assertEqual(self.device.configs[0]['option'], 'home')
+
+    async def reconnect_silently(self):
+        """After an unconfirmed write: connected, but nothing is reported yet."""
+        await self.start()
+        await self.lose_answer('manual', profile='away')
+        self.assertTrue(await self.runtime.resync())
+        await asyncio.wait({self.device.task}, timeout=2)
+        report, self.device.report = self.device.report, lambda: None
+        await self.device.connect()
+        await self.wait(lambda: self.t._session is not None and self.t._session.report_until is not None)
+        self.device.actions.clear()
+        return report
+
+    async def test_requests_wait_for_the_startup_settings(self):
+        self.t.outdoor_temperature = lambda: 4.5
+        await self.reconnect_silently()
+        self.device.publish('/event/' + ID.endpoint, {'action': 'WeatherInfoRequest'})
+        self.device.publish('/node/' + ID.endpoint, {'action': 'nodeSetup', 'node': auto.NODE_REQ})
+        self.device.telemetry(node=ID.node, temperature=21.4, humidity=50.0)  # not sent again
+        self.device.control()
+        self.device.telemetry(openWindowEnable=True, openWindowDuration=15, combiState='off', pairState='connected',
+                              failState='false', schedule=PROGRAM, schedulePresetType=4)
+        self.device.publish(ID.telemetry_topic, {'action': 'deviceSetTemp', 'targetTemperatures': PROFILES})
+        await self.ready()
+        await self.wait(lambda: len(self.device.actions) >= 5)
+        self.assertEqual(self.device.actions, ['config', 'configRelaySchedule', 'subscription',
+                                               'WeatherInfoResponse', 'nodeSetup'])
+
+    async def test_waiting_messages_are_limited(self):
+        for count, ends in ((self.t.MAX_WAITING, False), (self.t.MAX_WAITING + 1, True)):
+            with self.subTest(count):
+                await self.reconnect_silently()
+                session = self.c.session
+                for _ in range(count):
+                    self.device.telemetry(node=ID.node, temperature=21.4, humidity=50.0)
+                self.device.writer.write(w.packet(0xC0))
+                await asyncio.sleep(.2)
+                self.assertEqual(self.c.session != session, ends)
+                self.device.task.cancel()
+                self.device.writer.close()
+                await self.wait(lambda: self.c.session is None)
+                self.c.pending, self.c._unreported = False, frozenset()
+
+    async def test_packet_that_arrives_in_two_halves_around_the_deadline(self):
+        report = await self.reconnect_silently()
+        session = self.c.session
+        packet = w.publish_packet(ID.telemetry_topic, json.dumps({'action': 'telemetries', 'telemetries': {
+            'endpoint': ID.endpoint, 'openWindowEnable': True, 'openWindowDuration': 45}}).encode())
+        self.device.writer.write(packet[:20])
+        await self.wait(lambda: 'config' in self.device.actions)
+        self.device.writer.write(packet[20:])
+        await self.wait(lambda: self.c.live.settings.get('openWindowDuration') == 45)
+        report()
+        await self.ready()
+        self.assertEqual(self.c.session, session)
+
+    async def test_resync_gives_a_new_session_time_to_report(self):
+        report = await self.reconnect_silently()
+        session = self.c.session
+        self.assertTrue(await self.runtime.resync())
+        self.assertEqual(self.c.session, session)
+        report()
+        await self.ready()
+        self.assertFalse(self.c.review_required)
 
     async def test_not_needed_without_an_unconfirmed_write(self):
         await self.start()

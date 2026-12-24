@@ -177,19 +177,33 @@ class SyntheticDevice:
     * ``drop_replies``: a command is applied but its confirmation is lost.
     * ``on_command``: optional callable; it gets the ``updates`` of each command,
       and returning ``False`` drops that one command.
+
+    Kinds of device, to be set before it connects. How the real one behaves is
+    not known in every detail, so the integration must cope with all of them:
+
+    * ``reports_first``: publishes its state right after subscribing; otherwise
+      it sends nothing at all before the server's ``config``.
+    * ``temperatures_on_request``: ``deviceSetTemp`` comes only as the answer to
+      all four temperatures in a ``config``, or to a command.
+    * ``obeys_config``: takes over the settings in ``config``.
     """
 
     PING_SECONDS = 20
     ROOM_SECONDS = 15
 
-    def __init__(self, host: str, source_ip: str, identity: Identity, thermostat: Thermostat | None = None):
-        self.host, self.source_ip, self.identity = host, source_ip, identity
+    def __init__(self, host: str, source_ip: str, identity: Identity, thermostat: Thermostat | None = None,
+                 *, port: int = PORT):
+        self.host, self.source_ip, self.identity, self.port = host, source_ip, identity, port
         self.thermostat = thermostat or Thermostat()
         self.password = secrets.token_hex(16).encode()  # synthetic, new for every device
         self.reply_delay = 0.3
         self.drop_commands = False
         self.drop_replies = False
         self.on_command: Callable[[dict[str, Any]], bool | None] | None = None
+        self.serial = 'SYNTH0001'
+        self.reports_first = False
+        self.temperatures_on_request = False
+        self.obeys_config = False
         self.retry_seconds = 1.0
         self.clock_offset = 26.0  # device clock minus real time, reported on connect
         self.simulate_heating = True  # False: only set_heating() switches the boiler
@@ -369,7 +383,7 @@ class SyntheticDevice:
         context.check_hostname = False  # the device accepts the self-signed certificate
         context.verify_mode = ssl.CERT_NONE
         reader, self._writer = await asyncio.wait_for(asyncio.open_connection(
-            self.host, PORT, ssl=context, local_addr=(self.source_ip, 0)), 10)
+            self.host, self.port, ssl=context, local_addr=(self.source_ip, 0)), 10)
         self._server_messages: asyncio.Queue[str] = asyncio.Queue()
         try:
             await self._login(reader)
@@ -396,24 +410,32 @@ class SyntheticDevice:
         await self._send(0x82, b'\0\1' + b''.join(wire.text_field(topic) + b'\0' for topic in topics))
 
     async def _boot(self) -> None:
-        """Startup sequence: config, thermostat registration, then the full state."""
-        await self._wait_server_message('config')
+        """Startup sequence: config, thermostat registration, and the full state."""
+        if self.reports_first:
+            await self._send_state()
+        else:
+            await self._wait_server_message('config')
         event = 'boot' if self.sessions == 0 else 'reconnect'
         await self._publish('/event/', {'action': 'event', 'event': {'event': event, 'details': {}}})
         await self._publish('/node/', {'action': 'nodeSetup', 'node': {
             'device': self.identity.receiver, 'macAddress': '02:00:00:00:00:01', 'name': 'thermostat',
-            'version': '3.4.0', 'serialNo': 'SYNTH0001'}})
+            'version': '3.4.0', 'serialNo': self.serial}})
         await self._wait_server_message('nodeSetup')
-        local = self.thermostat.now()
-        clock = int(time.time() + local.utcoffset().total_seconds() + self.clock_offset)
-        await self._telemetry({**self.thermostat.full(), 'hasTime': 'boot', 'time': clock})
-        await self._send_temperatures()
+        if not self.reports_first:
+            await self._send_state()
         await self._send_room()
         await self._telemetry({'childLock': self.thermostat.child_lock}, device=False)
         await self._publish('/event/', {'action': 'WeatherInfoRequest'})
         self.sessions += 1
         self._ready.set()
         self._spawn(self._live())
+
+    async def _send_state(self) -> None:
+        local = self.thermostat.now()
+        clock = int(time.time() + local.utcoffset().total_seconds() + self.clock_offset)
+        await self._telemetry({**self.thermostat.full(), 'hasTime': 'boot', 'time': clock})
+        if not self.temperatures_on_request:
+            await self._send_temperatures()
 
     async def _wait_server_message(self, action: str) -> None:
         async with asyncio.timeout(10):
@@ -428,7 +450,17 @@ class SyntheticDevice:
             self._spawn(self._execute(message['updates']))
             return
         self.received.append(message)
+        if message.get('action') == 'config':
+            self._spawn(self._take_config(message['endpoint']))
         self._server_messages.put_nowait(message.get('action'))
+
+    async def _take_config(self, settings: dict[str, Any]) -> None:
+        before = dict(self.thermostat.profiles)
+        if self.obeys_config:
+            await self._telemetry(self.thermostat.apply(settings))
+        requested = all(profile + 'Temperature' in settings for profile in PROFILE_CODES)
+        if requested if self.temperatures_on_request else self.thermostat.profiles != before:
+            await self._send_temperatures()
 
     async def _execute(self, updates: dict[str, Any]) -> None:
         with self._changed:

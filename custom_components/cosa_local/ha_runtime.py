@@ -36,7 +36,7 @@ class EntryRuntime:
         self.executor = executor
         self._save_task = None
         self._state_revision = 0
-        self._state_write_running = False
+        self._state_lock = asyncio.Lock()
         self._pair_task = None
         self.boiler_set = None  # hand-set boiler flow temperature (number entity)
         self.boiler_mode = 'follow'  # 'follow' the recommendation or keep it 'fixed'
@@ -155,16 +155,37 @@ class EntryRuntime:
             await asyncio.sleep(2)
             while not self.closed:
                 revision = self._state_revision
-                self._state_write_running = True
                 try:
-                    await self.executor(self.device_store.save_state, self.auto.state.to_json())
+                    await self._write_state()
                 except (OSError, ValueError):
                     _LOGGER.error('Cosa Local could not save device state')
-                finally:
-                    self._state_write_running = False
                 if revision == self._state_revision:
                     break
         self._save_task = self.create_task(save(), 'cosa_local_save_state')
+
+    async def _write_state(self):
+        """One write at a time, so an older state never replaces a newer one."""
+        async with self._state_lock:
+            write = asyncio.ensure_future(self.executor(self.device_store.save_state, self.auto.state.to_json()))
+            try:
+                await asyncio.shield(write)
+            except asyncio.CancelledError:
+                # The disk write itself cannot be stopped; the next one waits for it.
+                await asyncio.gather(write, return_exceptions=True)
+                raise
+
+    async def save_unconfirmed(self, fields):
+        """Controller: the settings a command may change, stored with the last reported ones."""
+        state = self.auto.state
+        before, state.unconfirmed = state.unconfirmed, fields
+        try:
+            await self._write_state()
+        except ValueError:
+            state.unconfirmed = before
+            raise OSError('device state not saved') from None
+        except BaseException:
+            state.unconfirmed = before
+            raise
 
     # HA sets this to entry.async_create_task so shutdown waits for the saves.
     create_task = staticmethod(lambda coro, name: asyncio.ensure_future(coro))
@@ -349,14 +370,12 @@ class EntryRuntime:
                         await asyncio.wait({self._pair_task}, timeout=5)  # do not lose a pairing
                     if self.device_store is not None and self.auto is not None:
                         if self._save_task and not self._save_task.done():
-                            # Cancelling an executor await does not stop its disk
-                            # write. Let an active write finish before the final
-                            # save so an older snapshot cannot overwrite it.
-                            if not self._state_write_running:
+                            # Let an active write finish before the final save.
+                            if not self._state_lock.locked():
                                 self._save_task.cancel()
                             await asyncio.gather(self._save_task, return_exceptions=True)
                         try:
-                            await self.executor(self.device_store.save_state, self.auto.state.to_json())
+                            await self._write_state()
                         except (OSError, ValueError):
                             pass
         finally:
@@ -409,6 +428,7 @@ async def create_runtime(config_dir, data, executor):
         if auth is None:
             runtime._bind_known_device()
         holder['runtime'] = runtime
+        backend.controller.save_unconfirmed = runtime.save_unconfirmed
         try:
             await backend.start(profile['host'], profile['port'])
             if services is not None:
