@@ -333,10 +333,12 @@ def test_late_device_is_selected_again(open_panel):
 
 def test_stored_draft_holds_only_what_it_needs(page):
     paint(page)
-    kept = page.evaluate("Object.fromEntries(Object.entries(sessionStorage).map(([k,v])=>[k,JSON.parse(v)]))")
-    assert sorted(kept) == ['cosa-local:draft:fixture-entry', 'cosa-local:place']
+    kept, lasting = page.evaluate("""[sessionStorage,localStorage].map(
+      storage=>Object.fromEntries(Object.entries(storage).map(([k,v])=>[k,JSON.parse(v)])))""")
+    assert list(kept) == ['cosa-local:draft:fixture-entry']
+    assert list(lasting) == ['cosa-local:place']  # for the next visit, see A07
     assert sorted(kept['cosa-local:draft:fixture-entry']) == ['base', 'entry', 'rows', 'user']
-    assert kept['cosa-local:place'] == {'user': 'fixture-user', 'entry': 'fixture-entry', 'tab': 'program'}
+    assert lasting['cosa-local:place'] == {'user': 'fixture-user', 'entry': 'fixture-entry', 'tab': 'program'}
 
 
 @pytest.mark.parametrize('end', ['save', 'discard', 'undo'])

@@ -55,6 +55,26 @@ def undo_steps(page):
     return page.evaluate('ui().draft.undoSteps.length')
 
 
+# ---- A07: the right device and the last place ------------------------------
+
+def test_a07_real_device_comes_before_the_simulation(open_panel):
+    page = open_panel(setup=THREE)
+    expect(page.locator('#device-select')).to_have_value('fixture-entry')
+    assert page.locator('#device-select option').all_inner_texts() == ['Salon', 'Ofis', 'Simülasyon']
+
+
+def test_a07_last_device_and_tab_after_closing_the_browser_tab(open_panel):
+    page = open_panel(setup=THREE)
+    page.locator('#device-select').select_option('second')
+    page.wait_for_function('!ui().busy')
+    tab(page, 'device')
+    page.evaluate('sessionStorage.clear()')  # what closing the tab or the app does
+    page.reload()
+    page.wait_for_function('window.ui && ui()?.entry && !ui().busy')
+    expect(page.locator('#device-select')).to_have_value('second')
+    expect(page.locator('#tab-device')).to_have_attribute('aria-selected', 'true')
+
+
 # ---- A57, E03: failures have their real reason -----------------------------
 
 def test_a57_an_entry_that_cannot_reconnect_by_itself(page):

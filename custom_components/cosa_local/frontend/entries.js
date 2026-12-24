@@ -1,8 +1,9 @@
-/* The devices (config entries) offered at the top of the panel. */
+/* The devices (config entries) offered at the top of the panel; a simulation comes after the real ones. */
 export function knownEntries(list) {
   if (!Array.isArray(list)) return [];
-  return list.filter(entry => typeof entry.entry_id === 'string' && entry.entry_id.length <= 128
+  const known = list.filter(entry => typeof entry.entry_id === 'string' && entry.entry_id.length <= 128
     && typeof entry.simulation === 'boolean');
+  return [...known.filter(entry => !entry.simulation), ...known.filter(entry => entry.simulation)];
 }
 
 /** Names for the list: the entry's name in Home Assistant; equal names get a running number. */
