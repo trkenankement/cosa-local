@@ -344,7 +344,8 @@
               "sleep": "Sleep",
               "away": "Away",
               "custom": "Custom",
-              "schedule": "Weekly schedule"
+              "schedule": "Weekly schedule",
+              "ventilation": "Ventilation"
             }
           }
         }

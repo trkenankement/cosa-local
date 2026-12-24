@@ -41,6 +41,19 @@ def entity_id(hass, domain, entry, key):
     return found
 
 
+async def test_ventilation_is_a_visible_preset_only_while_it_runs(hass, simulation):
+    climate = entity_id(hass, 'climate', simulation, 'climate')
+    normal = ['home', 'sleep', 'away', 'custom', 'schedule']
+    assert hass.states.get(climate).attributes['preset_modes'] == normal
+    for key, preset, modes in (('ventilation_start', 'ventilation', [*normal, 'ventilation']),
+                               ('ventilation_stop', 'home', normal)):
+        await hass.services.async_call('button', 'press', {'entity_id': entity_id(hass, 'button', simulation, key)},
+                                       blocking=True)
+        await hass.async_block_till_done()
+        attributes = hass.states.get(climate).attributes
+        assert (attributes['preset_mode'], attributes['preset_modes']) == (preset, modes)
+
+
 async def test_climate_errors_use_translated_messages(hass, simulation, monkeypatch):
     runtime = simulation.runtime_data
     climate = entity_id(hass, 'climate', simulation, 'climate')

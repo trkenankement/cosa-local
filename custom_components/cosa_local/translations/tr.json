@@ -344,7 +344,8 @@
               "sleep": "Uyku",
               "away": "Dışarıda",
               "custom": "Özel",
-              "schedule": "Haftalık program"
+              "schedule": "Haftalık program",
+              "ventilation": "Havalandırma"
             }
           }
         }

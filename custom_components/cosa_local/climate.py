@@ -17,7 +17,6 @@ class CosaClimate(CosaEntity, ClimateEntity):
     _attr_min_temp = p.MIN_TEMP
     _attr_max_temp = p.MAX_TEMP
     _attr_target_temperature_step = p.TEMP_STEP
-    _attr_preset_modes = list(p.PROFILES) + ['schedule']
 
     def __init__(self, entry):
         super().__init__(entry, 'climate', None)
@@ -64,11 +63,19 @@ class CosaClimate(CosaEntity, ClimateEntity):
     native_target_temperature = property(_target)
 
     @property
+    def preset_modes(self):
+        # Ventilation is shown while it runs; it is started with its own button.
+        running = ['ventilation'] if self.preset_mode == 'ventilation' else []
+        return [*p.PROFILES, 'schedule', *running]
+
+    @property
     def preset_mode(self):
         snap = self.snap
         if snap is None:
             return None
-        return snap.option if snap.mode == 'manual' else 'schedule' if snap.mode == 'schedule' else None
+        if snap.mode == 'manual':
+            return snap.option
+        return snap.mode if snap.mode in ('schedule', 'ventilation') else None
 
     async def async_set_hvac_mode(self, hvac_mode):
         if hvac_mode != HVACMode.HEAT or self.snap is None:
@@ -87,5 +94,7 @@ class CosaClimate(CosaEntity, ClimateEntity):
             await self.command('schedule')
         elif preset_mode in p.PROFILES:
             await self.command('manual', profile=preset_mode)
+        elif preset_mode == 'ventilation':
+            return  # offered only while it already runs
         else:
             raise HomeAssistantError('Unsupported preset')
