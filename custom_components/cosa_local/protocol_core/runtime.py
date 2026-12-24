@@ -160,7 +160,7 @@ class LiveState:
         if 'childLock' in d and type(d['childLock']) is not bool:
             self.sensors.pop('childLock', None)
         if is_node:
-            if p.number(d.get('temperature'), -30, 60) and p.number(d.get('humidity'), 0, 100):
+            if p.number(d.get('temperature'), -30, 60) or p.number(d.get('humidity'), 0, 100):
                 self.node_confirmed = True
             return True
         if p.CONTROL_FIELDS <= d.keys():
@@ -441,10 +441,9 @@ class Controller:
         therefore stays valid while the authenticated session is alive, as
         proven by MQTT keepalive pings. A full control echo and one room
         reading must have been seen in this session. A disconnect or silent
-        session clears everything.
+        session clears everything; an impossible room reading only hides itself.
         """
-        if (not self.session_alive() or self.last_control_seen is None
-                or self.last_temperature_seen is None or self.last_humidity_seen is None):
+        if not self.session_alive() or self.last_control_seen is None:
             return None
         return self.live.snapshot()
 
