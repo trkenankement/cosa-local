@@ -104,8 +104,10 @@ async def _open_runtime(hass, entry):
 async def _attach_helpers(hass, entry, runtime):
     """Statistics, notices, flow advice and program control, with their timers."""
     from . import clock_health, flow_ha, statistics_ha
+    from homeassistant.util import dt as dt_util
     from .templates import Templates
 
+    runtime.local_now = dt_util.now
     runtime.templates = Templates(hass, entry.entry_id)
     await statistics_ha.attach(hass, entry, runtime)
     if runtime.auto is not None and hasattr(runtime.backend, 'outdoor_temperature'):

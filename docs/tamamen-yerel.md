@@ -54,7 +54,7 @@ Bu yol gerçek cihazla henüz doğrulanmadı. Denerseniz sonucu bir issue olarak
 
 **Cosa Local → Yapılandır → Haftalık program ve manuel mod** altında iki seçenek vardır. İkisi de yalnız Home Assistant çalışırken işler.
 
-- **Haftalık programı Home Assistant yürütsün:** programı Home Assistant'ın saatiyle uygular; Cosa'nın saati artık önemli değildir. Açtığınızda o an çalışması gereken profil hemen uygulanır. İki geçiş arasında elle yaptığınız değişikliğe dokunulmaz. Termostat bu sırada manuel modda görünür.
+- **Haftalık programı Home Assistant yürütsün:** programı Home Assistant'ın saatiyle uygular; Cosa'nın saati artık önemli değildir. Açtığınızda o an çalışması gereken profil hemen uygulanır. İki geçiş arasında elle seçtiğiniz profil ya da sıcaklık bir sonraki geçişe kadar kalır; hemen programa dönmek için "Haftalık program"ı seçin. "Özel" profili programda kullanılıyorsa sıcaklık değişikliği geçici değildir: o an çalışan profilin sıcaklığı değişir. Termostat bu sırada manuel modda görünür.
 - **Elektrik kesilince manuel moda geri dön:** bazı kesintilerden sonra Cosa kendi istasyon moduna geçer. Açıksa Home Assistant onu son manuel ayara geri getirir. Yukarıdaki seçenek bunu da içerir.
 
 Bilmeniz gerekenler:

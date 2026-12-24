@@ -7,6 +7,7 @@ and the panel read and set these fields; none is added later on the fly.
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import datetime
 from typing import Any
 
 
@@ -15,6 +16,7 @@ class SharedState:
     simulation = False
 
     # Set by the Home Assistant layer (__init__.py).
+    local_now: Callable[[], datetime] = staticmethod(datetime.now)  # in Home Assistant's time zone
     create_task: Callable[..., Any] | None = None
     on_listener_failed: Callable[[], Any] | None = None  # Repairs notice and reload
     remove_tick: Callable[[], None] | None = None

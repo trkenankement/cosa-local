@@ -127,6 +127,18 @@ class WeeklyProgram:
         self._index(day, slot)
         return CODE_PROFILES.get(self.rows[day][slot])
 
+    def next_change(self, day: int, slot: int) -> tuple[int, int, str] | None:
+        """(day, slot, profile) of the first change after this slot, within a week."""
+        self._index(day, slot)
+        codes = ''.join(self.rows)
+        now = day * 96 + slot
+        for offset in range(1, len(codes)):
+            later = (now + offset) % len(codes)
+            if codes[later] != codes[now]:
+                profile = CODE_PROFILES.get(codes[later])
+                return None if profile is None else (*divmod(later, 96), profile)
+        return None
+
     @staticmethod
     def _index(day: int, slot: int) -> None:
         if type(day) is not int or type(slot) is not int or not 0 <= day < 7 or not 0 <= slot < 96:
