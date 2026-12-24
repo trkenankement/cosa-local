@@ -229,7 +229,7 @@ def service_issue(hass, entry, runtime):
     if not failed:
         ir.async_delete_issue(hass, DOMAIN, issue_id)
         return None
-    ports = ', '.join({'dns': 'DNS 53', 'clock': 'HTTP 80'}[name] for name in failed)
+    ports = ', '.join({'dns': '53', 'clock': '80'}[name] for name in failed)
     ir.async_create_issue(hass, DOMAIN, issue_id, is_fixable=False, severity=ir.IssueSeverity.WARNING,
                           translation_key='service_port_busy', translation_placeholders={'ports': ports})
     return lambda: ir.async_delete_issue(hass, DOMAIN, issue_id)

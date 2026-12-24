@@ -502,8 +502,8 @@
       "description": "The Cosa clock differs from the Home Assistant clock by more than 5 minutes ({offset} s). Weekly program transitions happen at the wrong time. Correct the thermostat clock or power-cycle the thermostat and control unit; the issue clears automatically."
     },
     "service_port_busy": {
-      "title": "A local service for the Cosa is not running: {ports}",
-      "description": "Another program uses port {ports}; for 80 that may be a web server, for 53 AdGuard or Pi-hole. Your thermostat keeps working, but the Cosa cannot use this service.\n\nStop that program, or turn the service off under Settings → Devices & services → Cosa Local → Configure → **Local name and clock service**. The notice goes away once Cosa Local is reloaded."
+      "title": "A local service for the Cosa is not running (port {ports})",
+      "description": "Another program uses this port: {ports}. Port 80 may be taken by a web server, port 53 by AdGuard or Pi-hole. Your thermostat keeps working, but the Cosa cannot use this service.\n\nStop that program, or turn the service off under Settings → Devices & services → Cosa Local → Configure → **Local name and clock service**. The notice goes away once Cosa Local is reloaded."
     },
     "bootstrap_file_left": {
       "title": "Delete the Cosa startup file: {file}",

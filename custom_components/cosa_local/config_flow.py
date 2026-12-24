@@ -478,9 +478,9 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
             return self.async_abort(reason='entry_unavailable')
         if getattr(runtime, 'auto', None) is None:
             return await self.async_step_legacy(user_input)
-        if self._follows_setup():
+        follows_setup, status = self._follows_setup(), runtime.diagnostics()
+        if follows_setup and not status.get('connected'):
             return await self.async_step_connect()
-        status = runtime.diagnostics()
         if status.get('live_ready'):
             return await self.async_step_init_ready()
         if status.get('connected'):

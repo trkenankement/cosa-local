@@ -384,7 +384,7 @@ async def test_setup_goes_on_with_connecting_the_device(hass, ports, monkeypatch
     import custom_components.cosa_local as integration
 
     async def setup(hass, entry):
-        entry.runtime_data = SimpleNamespace(auto=object(), pairing_ip=None)
+        entry.runtime_data = SimpleNamespace(auto=object(), pairing_ip=None, diagnostics=dict)
         return True
     monkeypatch.setattr(integration, 'async_setup_entry', setup)
     result = await submit_setup(hass, 'fresh', host=HOST, device_ip='')
@@ -399,9 +399,18 @@ async def test_setup_goes_on_with_connecting_the_device(hass, ports, monkeypatch
     assert [flow['flow_id'] for flow in hass.config_entries.options.async_progress()] == [page['flow_id']]
     done = await hass.config_entries.options.async_configure(page['flow_id'], {'next_step_id': 'connect_later'})
     assert done['type'] is FlowResultType.ABORT and done['reason'] == 'connect_later'
-    entry = hass.config_entries.async_get_entry(entry_id)
-    entry.runtime_data.diagnostics = dict
     assert (await hass.config_entries.options.async_init(entry_id))['step_id'] == 'init_waiting'
+
+
+async def test_connected_device_is_not_connected_again(hass, ports, monkeypatch):
+    """Setup prepared "connect your Cosa", but the window was closed and the device connected by itself."""
+    entry = await running_entry(hass)
+    entry.runtime_data.status.update(connected=True, live_ready=True)
+    options = hass.config_entries.options
+    await options.async_init(entry.entry_id, context={'source': 'setup'})
+    page = await options.async_init(entry.entry_id)
+    assert page['step_id'] == 'init_ready'
+    assert [flow['flow_id'] for flow in options.async_progress()] == [page['flow_id']]
 
 
 async def test_entry_that_could_not_start_offers_no_connecting(hass, ports, monkeypatch):

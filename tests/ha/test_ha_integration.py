@@ -374,7 +374,7 @@ async def test_service_port_issue_created_and_removed(hass):
     remove = service_issue(hass, entry, runtime)
     registry = ir.async_get(hass)
     issue = registry.async_get_issue(DOMAIN, 'service_port_' + entry.entry_id)
-    assert issue is not None and issue.translation_placeholders == {'ports': 'HTTP 80'}
+    assert issue is not None and issue.translation_placeholders == {'ports': '80'}
     remove()
     assert registry.async_get_issue(DOMAIN, 'service_port_' + entry.entry_id) is None
     runtime.services.status['clock_error'] = False

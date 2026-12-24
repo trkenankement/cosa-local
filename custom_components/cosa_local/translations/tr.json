@@ -502,8 +502,8 @@
       "description": "Cosa saati Home Assistant saatinden 5 dakikadan fazla ({offset} sn) farklı. Haftalık program geçişleri yanlış saatte olur. Termostat saatini düzeltin veya termostatı ve kontrol ünitesini yeniden başlatın; bildirim düzelince kendiliğinden kalkar."
     },
     "service_port_busy": {
-      "title": "Cosa'nın yerel hizmeti çalışmıyor: {ports}",
-      "description": "{ports} portunu başka bir program kullanıyor; 80 için bir web sunucusu, 53 için AdGuard ya da Pi-hole olabilir. Termostatınız çalışmaya devam eder, ama Cosa bu hizmeti kullanamaz.\n\nO programı durdurun ya da Ayarlar → Cihazlar ve hizmetler → Cosa Local → Yapılandır → **Yerel ad ve saat hizmeti** sayfasında hizmeti kapatın. Bildirim, Cosa Local yeniden yüklenince kalkar."
+      "title": "Cosa'nın yerel hizmeti çalışmıyor (port {ports})",
+      "description": "Bu portu başka bir program kullanıyor: {ports}. 80 numarayı bir web sunucusu, 53 numarayı AdGuard ya da Pi-hole kullanıyor olabilir. Termostatınız çalışmaya devam eder, ama Cosa bu hizmeti kullanamaz.\n\nO programı durdurun ya da Ayarlar → Cihazlar ve hizmetler → Cosa Local → Yapılandır → **Yerel ad ve saat hizmeti** sayfasında hizmeti kapatın. Bildirim, Cosa Local yeniden yüklenince kalkar."
     },
     "bootstrap_file_left": {
       "title": "Cosa başlangıç dosyasını silin: {file}",
