@@ -12,6 +12,7 @@ from homeassistant.helpers import entity_registry
 from homeassistant.helpers.storage import Store
 
 from . import flow, outdoor
+from .demo import NoStore
 from .verified_storage import blocked, report, save_checked
 
 _LOGGER = logging.getLogger(__name__)
@@ -220,7 +221,8 @@ class FlowAdvisor:
             self._saved_mode = mode
             self._save()
         snap = runtime.snapshot()
-        sample = outdoor_observation(self.hass, self.entry, now)
+        sample = (runtime.backend.outdoor() if runtime.simulation
+                  else outdoor_observation(self.hass, self.entry, now))
         if snap is None or sample is None or snap.operation_mode != 'heating':
             self._pause(now, snap, mode)
             return
@@ -465,7 +467,8 @@ class FlowAdvisor:
             if self.runtime.closed or self.runtime.statistics_closing:
                 raise RuntimeError('Entry closing')
             try:
-                await save_checked(self.store, 'flow_storage', {**self.storage_data(), 'mode': option})
+                if not self.runtime.simulation:
+                    await save_checked(self.store, 'flow_storage', {**self.storage_data(), 'mode': option})
             except Exception:
                 self.runtime.boiler_mode = 'fixed'
                 self.mode_uncertain = True
@@ -526,7 +529,9 @@ class FlowAdvisor:
 
 async def attach(hass, entry, runtime):
     if runtime.simulation:
-        return None
+        advisor = FlowAdvisor(hass, entry, runtime, NoStore(), {'cold': runtime.simulated_cold})
+        await advisor.tick(write=False)
+        return advisor
     store = Store(hass, 1, f'cosa_local_flow.{entry.entry_id}', private=True, atomic_writes=True)
     try:
         stored = await store.async_load()

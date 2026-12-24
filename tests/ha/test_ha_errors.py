@@ -69,12 +69,37 @@ async def test_ventilation_is_a_visible_preset_only_while_it_runs(hass, simulati
     normal = ['home', 'sleep', 'away', 'custom', 'schedule']
     assert hass.states.get(climate).attributes['preset_modes'] == normal
     for key, preset, modes in (('ventilation_start', 'ventilation', [*normal, 'ventilation']),
-                               ('ventilation_stop', 'home', normal)):
+                               ('ventilation_stop', 'schedule', normal)):
         await hass.services.async_call('button', 'press', {'entity_id': entity_id(hass, 'button', simulation, key)},
                                        blocking=True)
         await hass.async_block_till_done()
         attributes = hass.states.get(climate).attributes
         assert (attributes['preset_mode'], attributes['preset_modes']) == (preset, modes)
+
+
+async def test_whole_panel_can_be_tried_without_a_device(hass, hass_ws_client, simulation):
+    """F01: statistics, boiler card and program had nothing to show in a simulation."""
+    client = await hass_ws_client(hass)
+
+    async def ask(number, kind, **fields):
+        await client.send_json({'id': number, 'type': f'cosa_local/{kind}', 'entry_id': simulation.entry_id, **fields})
+        answer = await client.receive_json()
+        assert answer['success'], answer
+        return answer['result']
+    view = await ask(1, 'program/get')
+    assert view['control']['temperature'] and len({code for row in view['rows'] for code in row}) == 3
+    assert view['flow']['manual'] and view['boiler_entity'] and view['mode_entity']
+    month = await ask(2, 'statistics', days='month', tolerance=0.5)
+    assert month['simulation'] and month['heat'] > 0 and month['comparison']['heat'] > 0
+    assert month['efficiency']['available'] and month['hours_stored'] > 1400
+
+    await hass.services.async_call('number', 'set_value', {'entity_id': view['boiler_entity'], 'value': 65}, blocking=True)
+    await hass.services.async_call('select', 'select_option', {'entity_id': view['mode_entity'], 'option': 'fixed'}, blocking=True)
+    flow = (await ask(3, 'program/get'))['flow']
+    assert (flow['boiler_set'], flow['boiler_mode']) == (65, 'fixed')
+    assert (await ask(4, 'statistics', days=30, tolerance=0.5))['efficiency']['flow']['saving'] > 0
+    assert (await ask(5, 'statistics/clear', confirm=True))['cleared']
+    assert (await ask(6, 'statistics', days=7, tolerance=0.5))['hours_stored'] == 0
 
 
 async def test_climate_errors_use_translated_messages(hass, simulation, monkeypatch):
@@ -145,7 +170,7 @@ async def test_sensor_rejects_values_outside_its_options(hass, simulation):
     runtime = simulation.runtime_data
     temperature = entity_id(hass, 'sensor', simulation, 'temperature')
     power = entity_id(hass, 'sensor', simulation, 'powerSource')
-    assert float(hass.states.get(temperature).state) == 23.8
+    assert 15 < float(hass.states.get(temperature).state) < 24
     assert hass.states.get(power).state == 'battery'
     runtime.controller.live.sensors['powerSource'] = 'synthetic-unknown'
     runtime.refresh()
@@ -187,7 +212,7 @@ async def test_panel_websocket_error_codes(hass, hass_ws_client, simulation, mon
     assert not msg['success'] and msg['error']['code'] == 'invalid_format'
 
     msg = await call(7, type='cosa_local/statistics', entry_id=entry_id, days=7, tolerance=0.5)
-    assert msg['success'] and msg['result'] == {'available': False, 'simulation': True}
+    assert msg['success'] and msg['result']['available'] and msg['result']['simulation']
 
     revision = (await call(8, type='cosa_local/program/get', entry_id=entry_id))['result']['revision']
 

@@ -7,8 +7,7 @@ from .entity import CosaEntity
 from .protocol_core import protocol as p
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    async_add_entities([ProfileNumber(entry, profile) for profile in p.PROFILES]
-                       + ([] if entry.runtime_data.simulation else [BoilerSetNumber(entry)]))
+    async_add_entities([ProfileNumber(entry, profile) for profile in p.PROFILES] + [BoilerSetNumber(entry)])
 
 class ProfileNumber(CosaEntity, NumberEntity):
     _attr_native_min_value = p.MIN_TEMP

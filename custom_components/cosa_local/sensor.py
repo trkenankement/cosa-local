@@ -13,7 +13,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
         ('mode','Operating mode', None, None, None),
     )] + ([DeviceClockSensor(entry, 'time_source'), DeviceClockSensor(entry, 'clock_offset')]
           if entry.runtime_data.auto is not None else [])
-        + ([] if entry.runtime_data.simulation else [FlowSensor(entry)]))
+        + [FlowSensor(entry)])
 
 ENUMS = {
     'mode': p.READ_MODES,

@@ -5,9 +5,11 @@ from time import monotonic, time
 
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
 
 from .statistics import LocalStatistics, numeric
 from .const import DOMAIN
+from . import demo
 
 _LOGGER = logging.getLogger(__name__)
 SETTLE_AFTER = 15 * 60          # s of steady clock before a gap is taken as time switched off
@@ -16,12 +18,24 @@ CLOCKS_AGREE = 5 * 60           # s between this clock and the thermostat's
 
 
 async def attach(hass, entry, runtime):
-    if runtime.simulation:
-        return
     runtime.statistics_hass = hass
     runtime.statistics_entry = entry
     runtime.statistics_lock = asyncio.Lock()
-    await _load(runtime)
+    if runtime.simulation:
+        await _simulate(hass, runtime)
+    else:
+        await _load(runtime)
+
+
+async def _simulate(hass, runtime):
+    """A made-up history in memory; from here on the flat lives in real time."""
+    peer = runtime.backend
+    house, stats, cold = await hass.async_add_executor_job(
+        demo.past, dict(peer.profiles), time(), dt_util.DEFAULT_TIME_ZONE)
+    peer.live(house, dt_util.now)
+    runtime.statistics, runtime.statistics_store = stats, demo.NoStore()
+    runtime.statistics_saved_at = monotonic()
+    runtime.simulated_cold = cold
 
 
 async def load_again(runtime):

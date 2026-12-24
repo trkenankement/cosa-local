@@ -207,7 +207,9 @@ async def ws_statistics(hass, connection, msg):
         result = stats.summary(msg['days'], msg['tolerance'], hass.config.time_zone, **dates)
         result['recording'] = runtime.statistics_entry.options.get('history_enabled', True)
         result['hours_stored'] = len(stats.hours)
-        result['size_bytes'] = await hass.async_add_executor_job(_file_size, runtime.statistics_store.path)
+        result['simulation'] = runtime.simulation
+        result['size_bytes'] = 0 if runtime.simulation else await hass.async_add_executor_job(
+            _file_size, runtime.statistics_store.path)
         if runtime.closed or runtime.statistics is not stats or runtime.clearing:
             connection.send_error(msg['id'], 'history_changed', 'History changed during read')
             return

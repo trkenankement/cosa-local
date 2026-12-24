@@ -8,8 +8,7 @@ from .entity import CosaEntity, invalid
 from .protocol_core import protocol as p
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    async_add_entities([DurationSelect(entry)]
-                       + ([] if entry.runtime_data.simulation else [BoilerModeSelect(entry)]))
+    async_add_entities([DurationSelect(entry), BoilerModeSelect(entry)])
 
 class DurationSelect(CosaEntity, SelectEntity):
     _attr_options = [str(x) for x in p.DURATIONS]

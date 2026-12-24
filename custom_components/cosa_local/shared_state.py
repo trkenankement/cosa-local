@@ -49,6 +49,8 @@ class SharedState:
     clearing = False                   # the user is deleting the history
     history_outdoor = True             # outdoor temperature was recorded at the last sample
 
+    simulated_cold: list | None = None  # simulation: made-up coldest hours for the flow advice
+
     # A clock that does not fit the saved history: record separately until settled.
     statistics_offset: float | None = None              # wall clock minus elapsed time, trusted
     statistics_jump: tuple[float, float] | None = None  # (new offset, elapsed when first seen)
