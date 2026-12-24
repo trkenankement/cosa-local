@@ -258,6 +258,9 @@ async def test_every_panel_command_is_for_administrators(hass, hass_ws_client, h
         'cosa_local/control': {**entry, 'revision': REVISION, 'operation': 'manual', 'profile': 'sleep'},
         'cosa_local/program/draft': {**entry, 'revision': REVISION, 'rows': ['3' * 96] * 7},
         'cosa_local/resync': entry,
+        'cosa_local/templates/list': entry,
+        'cosa_local/templates/save': {**entry, 'name': 'x', 'rows': ['3' * 96] * 7},
+        'cosa_local/templates/delete': {**entry, 'template_id': 'x'},
         'cosa_local/statistics': {**entry, 'days': 7, 'tolerance': 0.5},
         'cosa_local/statistics/clear': {**entry, 'confirm': True}}
     registered = {name for name in hass.data['websocket_api'] if name.startswith('cosa_local/')}
@@ -344,6 +347,9 @@ async def test_unknown_entry_is_answered_by_every_command(hass, hass_ws_client, 
         'control': {'revision': REVISION, 'operation': 'manual', 'profile': 'sleep'},
         'program/draft': {'revision': REVISION, 'rows': ['3' * 96] * 7},
         'resync': {},
+        'templates/list': {},
+        'templates/save': {'name': 'x', 'rows': ['3' * 96] * 7},
+        'templates/delete': {'template_id': 'x'},
         'statistics/clear': {'confirm': True}}
     for number, (command, fields) in enumerate(commands.items(), 1):
         await client.send_json({'id': number, 'type': f'cosa_local/{command}', 'entry_id': 'missing', **fields})

@@ -29,6 +29,7 @@ class SharedState:
     services: Any = None               # local DNS and clock helpers
     pairing_ip: str | None = None      # address from the options; pairing logins only from there
     local_control: Any = None          # manual hold and program run by Home Assistant
+    templates: Any = None              # the user's own weekly programs (templates.py)
 
     # Boiler water (flow_ha.py, number.py, select.py).
     flow_advisor: Any = None
@@ -37,7 +38,7 @@ class SharedState:
     boiler_mode = 'follow'             # 'follow' the recommendation or keep it 'fixed'
 
     # Heating statistics (statistics_ha.py).
-    statistics: Any = None             # None: simulation, or the history could not be read
+    statistics: Any = None             # None: the history could not be read
     statistics_hass: Any = None
     statistics_entry: Any = None
     statistics_store: Any = None

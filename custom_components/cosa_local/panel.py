@@ -18,6 +18,7 @@ from homeassistant.helpers import entity_registry as er
 from . import efficiency, statistics_ha
 from .const import DOMAIN
 from .program_editor import apply_draft
+from .templates import TemplateError
 from .control_panel import panel_view, control, ACTIONS
 from .protocol_core.runtime import StaleState, UncertainWrite, Unavailable, describe
 from .protocol_core.protocol import PROFILES
@@ -61,7 +62,8 @@ async def setup(hass):
     # data, and Home Assistant does not list its content.
     await hass.http.async_register_static_paths([StaticPathConfig(ASSETS_URL, str(FRONTEND), True)])
     hass.data[DOMAIN] = {'entries': {}, 'panel_registered': False, 'panel_lock': asyncio.Lock()}
-    for command in (ws_entries, ws_program, ws_control, ws_draft, ws_resync, ws_statistics, ws_clear_statistics):
+    for command in (ws_entries, ws_program, ws_control, ws_draft, ws_resync, ws_statistics, ws_clear_statistics,
+                    ws_templates, ws_save_template, ws_delete_template):
         websocket_api.async_register_command(hass, command)
 
 
@@ -274,3 +276,42 @@ async def ws_clear_statistics(hass, connection, msg):
         connection.send_error(msg['id'], 'clear_failed', 'Statistics could not be cleared')
         return
     connection.send_result(msg['id'], {'cleared': True})
+
+
+async def _answer_templates(hass, connection, msg, request):
+    """The list after ``request(templates)``, or why it was not done."""
+    runtime = _runtime(hass, msg['entry_id'])
+    try:
+        if runtime is None or runtime.closed:
+            raise TemplateError('not_found')
+        connection.send_result(msg['id'], {'templates': await request(runtime.templates)})
+    except TemplateError as err:
+        connection.send_error(msg['id'], err.code, 'Program templates not available or not changed')
+
+
+# Name, rows and id are checked in templates.py: every wrong value gets the same answer, 'invalid'.
+# ``id`` is taken by the number of the WebSocket message, so a template is named by ``template_id``.
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required('type'): 'cosa_local/templates/list',
+    vol.Required('entry_id'): vol.All(str, vol.Length(min=1, max=128))})
+@websocket_api.async_response
+async def ws_templates(hass, connection, msg):
+    await _answer_templates(hass, connection, msg, lambda templates: templates.list())
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required('type'): 'cosa_local/templates/save',
+    vol.Required('entry_id'): vol.All(str, vol.Length(min=1, max=128)),
+    vol.Optional('name'): object, vol.Optional('rows'): object, vol.Optional('template_id'): object})
+@websocket_api.async_response
+async def ws_save_template(hass, connection, msg):
+    await _answer_templates(hass, connection, msg, lambda templates: templates.save(
+        msg.get('name'), msg.get('rows'), msg.get('template_id')))
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required('type'): 'cosa_local/templates/delete',
+    vol.Required('entry_id'): vol.All(str, vol.Length(min=1, max=128)), vol.Optional('template_id'): object})
+@websocket_api.async_response
+async def ws_delete_template(hass, connection, msg):
+    await _answer_templates(hass, connection, msg, lambda templates: templates.delete(msg.get('template_id')))

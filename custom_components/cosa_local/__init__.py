@@ -98,6 +98,8 @@ async def _open_runtime(hass, entry):
 async def _attach_helpers(hass, entry, runtime):
     """Statistics, notices, flow advice and program control, with their timers."""
     from . import clock_health, flow_ha, statistics_ha
+    from .templates import Templates
+    runtime.templates = Templates(hass, entry.entry_id)
     await statistics_ha.attach(hass, entry, runtime)
     if runtime.auto is not None and hasattr(runtime.backend, 'outdoor_temperature'):
         runtime.backend.outdoor_temperature = lambda: outdoor_temperature(hass, entry)
@@ -322,6 +324,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     from . import statistics_ha
     try:
         await remove_entry(hass, entry)
+        await entry.runtime_data.templates.close()
         _remove_issues(entry.runtime_data)
     finally:
         # Same order as the stop handler: statistics first, then the runtime.
@@ -340,7 +343,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     import logging
     from homeassistant.helpers.storage import Store
     log = logging.getLogger(__name__)
-    for key in ('cosa_local_flow', 'cosa_local_stats', 'cosa_local_guard'):
+    for key in ('cosa_local_flow', 'cosa_local_stats', 'cosa_local_guard', 'cosa_local_templates'):
         try:
             await Store(hass, 1, f'{key}.{entry.entry_id}', private=True).async_remove()
         except Exception:
