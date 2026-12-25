@@ -13,6 +13,8 @@ OUTDOOR = SIZE_V1  # outdoor C*s and its covered seconds (version 2)
 SIZE = SIZE_V1 + 2
 SIGNED = (4, 5, OUTDOOR)  # room, target and outdoor sums may be negative
 RETENTION = 367 * 86400
+COMPARED = 520 * 86400  # hours past the retention stay in short form: a bill is compared with last year's
+SHORT = (0, 1, 4, OUTDOOR, OUTDOOR + 1)  # recorded s, heating s, room C*s, outdoor C*s and its s
 MAX_GAP = 90
 MIN_CYCLES = 3
 MIN_CYCLE_SHARE = 0.8
@@ -95,6 +97,7 @@ class LocalStatistics:
         self.last = None
         self.cycle_start = None
         self.dirty = False
+        self.older = {}  # hour: the SHORT columns; only with the longest retention
         self.warmups = []
         self.warming = None  # the warm-up that goes on now
         kept = stored.get('warmups') if isinstance(stored, dict) else None
@@ -120,12 +123,9 @@ class LocalStatistics:
                 if not isinstance(key, str) or len(key) > 12 or not key.isascii() or not key.isdecimal():
                     continue
                 hour = int(key)
-                if hour < now - RETENTION:
-                    self.dirty = True
-                    continue
                 if (
                     hour % 3600
-                    or not now - RETENTION <= hour <= upper
+                    or not now - COMPARED <= hour <= upper
                     or not isinstance(row, list)
                     or len(row) != SIZE
                     or not all(numeric(x, -1e9, 1e9) for x in row)
@@ -135,7 +135,28 @@ class LocalStatistics:
                     or any(x < 0 for i, x in enumerate(row) if i not in SIGNED)
                 ):
                     continue
+                if hour < now - RETENTION:
+                    self.dirty = True
+                    self.older[hour] = [round(row[i]) for i in SHORT]
+                    continue
                 self.hours[hour] = list(row)
+            older = stored.get('older')
+            for key, row in older.items() if isinstance(older, dict) else ():
+                if (
+                    isinstance(key, str)
+                    and len(key) <= 12
+                    and key.isascii()
+                    and key.isdecimal()
+                    and now - COMPARED <= int(key) <= upper
+                    and int(key) % 3600 == 0
+                    and int(key) not in self.hours
+                    and isinstance(row, list)
+                    and len(row) == len(SHORT)
+                    and all(numeric(x, -1e9, 1e9) for x in row)
+                    and 0 <= row[1] <= row[0] <= 3601
+                    and 0 <= row[4] <= row[0]
+                ):
+                    self.older[int(key)] = list(row)
 
             if self.through is not None and self.through > now + 86400 and anchor not in self.hours:
                 self.through = None
@@ -147,6 +168,7 @@ class LocalStatistics:
             'version': 2,
             'through': self.through,
             'hours': {str(k): [round(x, 2) for x in v] for k, v in self.hours.items()},
+            'older': {str(k): v for k, v in self.older.items()},
             'warmups': [[None if x is None else round(x, 1) for x in row] for row in self.warmups],
         }
 
@@ -155,14 +177,31 @@ class LocalStatistics:
         cutoff = int(now // 3600) * 3600 - self.retention
         self.pruned_hour = int(now // 3600)
         if self.hours and min(self.hours) < cutoff:
-            self.hours = {k: v for k, v in self.hours.items() if k >= cutoff}
+            self._expire(cutoff)
             self.warmups = [row for row in self.warmups if row[0] >= cutoff]
             self.dirty = True
+        # A shorter retention was chosen to have older records deleted.
+        first = now - COMPARED if self.retention >= RETENTION else math.inf
+        if self.older and min(self.older) < first:
+            self.older = {k: v for k, v in self.older.items() if k >= first}
+            self.dirty = True
+
+    def _expire(self, cutoff):
+        for hour in [k for k in self.hours if k < cutoff]:
+            row = self.hours.pop(hour)
+            if self.retention >= RETENTION:
+                self.older[hour] = [round(row[i]) for i in SHORT]
+
+    def long_history(self):
+        """(hour, recorded s, heating s, room C*s, outdoor C*s, its s), also past the retention."""
+        yield from ((hour, *row) for hour, row in self.older.items())
+        yield from ((hour, *(row[i] for i in SHORT)) for hour, row in self.hours.items())
 
     def _hour(self, t):
         key = int(t // 3600) * 3600
         if key not in self.hours:
-            self.hours = {k: v for k, v in self.hours.items() if key - self.retention <= k <= key}
+            self._expire(key - self.retention)
+            self.hours = {k: v for k, v in self.hours.items() if k <= key}
             self.hours[key] = [0.0] * SIZE
         return self.hours[key]
 

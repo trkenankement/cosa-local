@@ -105,6 +105,12 @@ class EstimateTests(unittest.TestCase):
         rows[0] = (*rows[0][:4], 0.02 * 48 * 3600, *rows[0][5:])
         self.assertTrue(e.estimate(rows, flow.DEFAULTS, self.curve)['available'])
 
+    def test_days_without_heating_do_not_count_as_saved_heat(self):
+        winter = self.rows()
+        summer = [('2027-07-01', 26.0, 20.0, 3600.0, 0.0, 3600.0, 21.0)] * 24
+        alone, year = (e.estimate(rows, flow.DEFAULTS, self.curve, 21.0) for rows in (winter, winter + summer))
+        self.assertEqual(year, alone)
+
     def test_a_few_hours_give_a_preliminary_estimate(self):
         r = e.estimate(self.rows(hours=18), flow.DEFAULTS, self.curve, cycle=0)
         self.assertIsNone(r['cycling_loss'])

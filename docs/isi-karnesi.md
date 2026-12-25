@@ -47,7 +47,7 @@ Kartın altındaki "ev yaklaşık 17:40 saatinde 22 °C olur" cümlesi bu ölç�
 bedel = (gaz − sıcak su payı) / Σ max(0, Ti − 2,8 − To) × 24          (1 °C ve gün başına)
 ```
 
-Yalnız en az %80'inde dış sıcaklık kaydı olan ve ısıtma gerektiren dönemler sayılır. 2,8 K, güneş, insan ve cihazların ısısıdır ([kaynağı](verim-ve-tasarruf.md#bedava-ısı-g-enerji-imzası-prism)).
+Isıtma yapılmayan günlerin (ısı talebi sürenin %1'inden az) ihtiyacı sıfır sayılır. Yalnız en az %80'inde dış sıcaklık kaydı olan ve ısıtma gerektiren dönemler sayılır. 2,8 K, güneş, insan ve cihazların ısısıdır ([kaynağı](verim-ve-tasarruf.md#bedava-ısı-g-enerji-imzası-prism)).
 
 **Sıcak su ve ocak payı** sırayla şuradan bulunur:
 
@@ -64,7 +64,7 @@ havanın etkisi = ısıtma_önce × (soğuk_şimdi / soğuk_önce − 1) / gaz_�
 kalan fark     = toplam değişim − havanın etkisi
 ```
 
-`soğuk`, iki dönemde de aynı oda sıcaklığıyla hesaplanan derece-saattir. Böylece odayı daha serin tutmak ya da programı değiştirmek "Kalan fark" bölümünde görünür. Bu bölüme misafir, tatil, rüzgâr ve güneş gibi hesaba girmeyen her şey de dâhildir. Cosa kaydı olmayan eski faturalarda yalnız toplam fark yazar.
+`soğuk`, iki dönemde de aynı oda sıcaklığıyla (ısıtma yapılan günlerin ortalaması) hesaplanan derece-saattir. Böylece odayı daha serin tutmak ya da programı değiştirmek "Kalan fark" bölümünde görünür. Bu bölüme misafir, tatil, rüzgâr ve güneş gibi hesaba girmeyen her şey de dâhildir. Cosa kaydı olmayan eski faturalarda yalnız toplam fark yazar.
 
 Gaz kaynağı yoksa iki takvim ayının ısıtma süreleri aynı yöntemle karşılaştırılır; her iki ayda da en az 7 gün kayıt gerekir. Isıtma süresi gaz değildir: petek suyu sıcaklığı değişirse aynı sürede farklı gaz yanar.
 

@@ -71,11 +71,12 @@ function comparisonPart({ t: { gas }, format }, { comparison, gas: source, hot_w
   const share = format.percent(Math.round(Math.abs(total) * 100));
   const verdict = Math.abs(total) < HARDLY ? words.same : words[total < 0 ? 'less' : 'more'](share);
   const hasWeather = Number.isFinite(weather);
+  const isYears = first[1].slice(0, 4) !== second[1].slice(0, 4);
   const ownText = format.change(own)
     + (Number.isFinite(money) && Math.abs(own) >= HARDLY ? ` · ${gas[money < 0 ? 'saved' : 'spent'](format.money(Math.abs(money), source.currency))}` : '');
   return [
     h('div.statVal.big', { id: 'gas-verdict' }, verdict),
-    h('p.muted', null, gas.compared(format.span(second), format.span(first))),
+    h('p.muted', null, gas.compared(format.span(second, isYears), format.span(first, isYears))),
     hasWeather
       ? [row('wind', gas.weather, format.change(weather)), row('home', gas.own, ownText, gas.ownNote)]
       : h('p.small', null, gas.noWeather),

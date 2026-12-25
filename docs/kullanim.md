@@ -49,6 +49,7 @@ Panel, termostatın ısı istediği süreyi gösterir. Bu, brülörün yandığ�
 | Saklama süresi | 7, 30, 90, 180, 367 gün | 367 gün |
 
 - Kayıt aralığı uzadıkça elektrik kesintisinde kaybolabilecek son ölçümler artar. Normal kapanışta hiçbir şey kaybolmaz.
+- 367 gün seçiliyse daha eski saatlerin kısa özeti (ısıtma süresi, oda ve dış sıcaklık) toplam 520 güne kadar kalır. Yalnız geçen yılın aynı dönemiyle karşılaştırmada kullanılır; daha kısa bir süre seçerseniz silinir.
 - Saklama süresini kısaltınca eski kayıtlar silinir. Silinecek kayıt varsa önce tarih yazılır ve onayınız istenir.
 - Dış sıcaklık kaydını kapatırsanız anlık öneriler çalışır, ama tasarruf tahmini için kayıt birikmez.
 - [Isı karnesi ve gaz karşılaştırması](isi-karnesi.md) bütün kayıtları kullanır; yukarıda seçilen dönemden etkilenmez.

@@ -231,6 +231,28 @@ class WeatherTests(unittest.TestCase):
         self.assertEqual(hr._partner(spans, lambda i: i == 1, 2), 1)
         self.assertIsNone(hr._partner(spans, lambda _i: False, 2))
 
+    def test_a_year_ago_is_still_known_after_the_retention(self):
+        stats = recorded(430, lambda day: 8.0 if day % 365 < 90 else 20.0, lambda day: 900.0 if day % 365 < 90 else 0.0)
+        now = START + timedelta(days=430)
+        stats.prune(now.timestamp(), 367)
+        bills = [gas.Period(date(y, m, 1), date(y, m + 1, 1), 60.0, 600.0, None) for y, m in ((2026, 11), (2027, 11))]
+        summer = gas.Period(date(2027, 7, 1), date(2027, 8, 1), 9.3, 93.0, None)
+        found = hr.report(stats, 'UTC', now.timestamp(), [bills[0], summer, bills[1]])['comparison']
+        self.assertEqual(found['first'], ['2026-11-01', '2026-11-30'])
+        self.assertAlmostEqual(found['weather'], 0.0)
+
+    def test_a_warm_summer_does_not_change_what_the_cold_costs(self):
+        def loss(days):
+            stats = recorded(days, lambda day: 8.0 if day < 60 else 20.0, lambda day: 900.0 if day < 60 else 0.0)
+            for hour, values in stats.hours.items():
+                if hour >= START.timestamp() + 60 * 86400:
+                    stats.hours[hour] = row(26.0, 20.0)
+            return hr._daily(stats, UTC, 2.8)
+
+        (winter, room), (year, room_after) = loss(60), loss(200)
+        self.assertEqual((room, winter[date(2026, 11, 5)]), (room_after, year[date(2026, 11, 5)]))
+        self.assertEqual(max(day[4] for key, day in year.items() if key.year == 2027), 0.0)
+
     def test_a_new_home_says_what_is_missing(self):
         result = self.report(LocalStatistics(now=START.timestamp()))
         self.assertEqual(result['comparison'], {'kind': 'none', 'missing_days': 7})
