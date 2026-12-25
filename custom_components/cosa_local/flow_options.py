@@ -13,6 +13,7 @@ from homeassistant.data_entry_flow import section
 from homeassistant.helpers import selector
 
 from . import flow
+from .outdoor_choice import EntityPicker
 
 ADVANCED = 'flow_advanced'
 BASIC_NUMBERS = ('flow_min_flow', 'flow_max_flow')
@@ -51,7 +52,7 @@ def _choice(field: str, options: tuple[str, ...]) -> selector.SelectSelector:
 
 
 def _entity(domain: str, excluded: list[str] | None = None) -> selector.EntitySelector:
-    return selector.EntitySelector(selector.EntitySelectorConfig(domain=domain, exclude_entities=excluded or []))
+    return EntityPicker(selector.EntitySelectorConfig(domain=domain, exclude_entities=excluded or []))
 
 
 def flatten(user_input: dict[str, Any]) -> dict[str, Any]:

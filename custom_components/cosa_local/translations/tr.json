@@ -109,7 +109,8 @@
       "bootstrap_unreadable": "{file} okunamadı. Home Assistant'ın bu dosyayı okuma izni olduğunu ve bunun bir klasör ya da kısayol olmadığını kontrol edin.",
       "bootstrap_location": "Yalnız dosya adını yazın. Dosya, alt klasörde değil doğrudan yapılandırma klasöründe durmalı ve adı .json ile bitmelidir.",
       "bootstrap_unsupported": "{file} geçerli, ama ısıtma için kurulmamış bir cihaza ait. Cosa Local yalnız ısıtmada çalışan cihazları destekler.",
-      "bootstrap_invalid": "{file} bir Cosa başlangıç dosyası değil ya da eksik. Dosyayı yeniden kopyalayın."
+      "bootstrap_invalid": "{file} bir Cosa başlangıç dosyası değil ya da eksik. Dosyayı yeniden kopyalayın.",
+      "own_outdoor_source": "Bu değer Cosa'nın kendisinden geliyor, dış sıcaklık değildir. Bir hava durumu ya da dışarıdaki bir sensörü seçin."
     },
     "abort": {
       "already_configured": "Bu cihaz zaten kurulu.",
@@ -177,12 +178,14 @@
         "data": {
           "ssid": "Wi-Fi adı",
           "password": "Wi-Fi şifresi",
+          "open_network": "Ağımın şifresi yok",
           "bssid": "Modemin Wi-Fi adresi (BSSID)",
           "confirm": "Cosa'nın ışığı hızlı yanıp sönüyor"
         },
         "data_description": {
           "ssid": "Cosa yalnız 2,4 GHz ağlara bağlanır. Büyük ve küçük harflere dikkat edin.",
-          "password": "Bir kez kullanılır, saklanmaz. Ağınız şifresizse boş bırakın.",
+          "password": "Bir kez kullanılır, saklanmaz.",
+          "open_network": "Yalnız Wi-Fi ağınız şifresizse işaretleyin.",
           "bssid": "aa:bb:cc:dd:ee:ff biçiminde 12 haneli bir adrestir. Listede ağınız varsa onu seçin. Yoksa modemin arayüzünde 2,4 GHz kablosuz ağ sayfasına bakın ya da o ağa bağlı bir Windows bilgisayarda Komut İstemi'ne netsh wlan show interfaces yazın; BSSID satırında yazar."
         }
       },
@@ -332,7 +335,10 @@
       "address_in_other_entry": "Bu adres başka bir Cosa Local kaydında yazılı. Her Cosa için tek kayıt olur; adresi kontrol edin.",
       "port_busy": "Bu portu başka bir program kullanıyor; 80 için bir web sunucusu, 53 için AdGuard ya da Pi-hole olabilir. Bu hizmeti kapalı bırakın ya da önce o programı durdurun.",
       "invalid_wifi": "Wi-Fi adını yazın. Ad en fazla 32 karakter olabilir; Türkçe harfler iki karakter sayılır.",
-      "invalid_wifi_password": "Wi-Fi şifresi en fazla 64 karakter olabilir.",
+      "invalid_wifi_password": "Wi-Fi şifresi en fazla 64 karakter olabilir. Şifreyi yeniden yazın.",
+      "retype_password": "Şifreyi yeniden yazın; güvenlik için saklanmadı.",
+      "password_missing": "Wi-Fi şifresini yazın. Ağınızın şifresi yoksa alttaki kutuyu işaretleyin.",
+      "password_not_expected": "Şifre yazdınız, ama \"Ağımın şifresi yok\" işaretli. Şifreyi yeniden yazıp işareti kaldırın ya da şifreyi boş bırakın.",
       "invalid_bssid": "Bu adres 12 haneli olmalı; yalnız rakam ve a-f harfleri, örneğin aa:bb:cc:dd:ee:ff.",
       "wifi_mode_required": "Önce Wi-Fi tuşuna basın. Işık hızlı yanıp sönünce alttaki kutuyu işaretleyin.",
       "acknowledge_required": "Devam etmek için kutuyu işaretleyin.",
@@ -355,7 +361,8 @@
       "flow_return_too_high": "İleri ayarlar: O gün kombiye dönen su, o gün gereken su sıcaklığından soğuk olmalıdır.",
       "flow_outdoor_too_high": "İleri ayarlar: Bu değerlerle hesap yapılamıyor. En soğuk gün için daha düşük bir sıcaklık yazın ya da güneş, insan ve cihazların ısısını azaltın.",
       "invalid_hand_range": "En düşük ve en yüksek sıcaklık arasında, 30 ile 80 °C içinde en az bir tam derece olmalıdır. Yerden ısıtmada üst sınır 45 °C'dir.",
-      "invalid_flow_output": "Bu varlık kullanılamıyor. Kombinize ait, °C gösteren ve sınırları yukarıdaki sıcaklıklarla örtüşen bir varlık seçin."
+      "invalid_flow_output": "Bu varlık kullanılamıyor. Kombinize ait, °C gösteren ve sınırları yukarıdaki sıcaklıklarla örtüşen bir varlık seçin.",
+      "own_outdoor_source": "Bu değer Cosa'nın kendisinden geliyor, dış sıcaklık değildir. Bir hava durumu ya da dışarıdaki bir sensörü seçin."
     },
     "abort": {
       "entry_unavailable": "Cosa Local şu anda çalışmıyor. Ayarlar → Onarımlar sayfasında bir bildirim olup olmadığına bakın, sonra Cosa Local'i yeniden yükleyin.",
@@ -579,6 +586,10 @@
     "device_clock_slow": {
       "title": "Cosa cihazının saati {hours} sa {minutes} dk geri",
       "description": "Cosa cihazının saati Home Assistant saatinden {hours} sa {minutes} dk geri. Bu yüzden haftalık program yanlış saatte geçiş yapar. Termostatın saatini düzeltin ya da termostatı ve kontrol ünitesini yeniden başlatın. Saatler uyuşunca bu bildirim kendiliğinden kalkar."
+    },
+    "outdoor_own_source": {
+      "title": "Dış sıcaklık kaynağı olarak Cosa'nın kendi değeri seçili",
+      "description": "Cosa'nın evin içinde ölçtüğü değer dış sıcaklık gibi kullanılıyor. Petek suyu önerisi ve tasarruf tahmini bu yüzden yanlış çıkar.\n\nAyarlar → Cihazlar ve hizmetler → Cosa Local → Yapılandır → **Dış sıcaklık kaynağı** sayfasında bir hava durumu ya da dışarıdaki bir sensörü seçin. Bildirim o zaman kalkar."
     }
   },
   "selector": {

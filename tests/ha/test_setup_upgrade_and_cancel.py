@@ -244,7 +244,7 @@ async def test_closing_the_dialog_after_a_failed_wifi_setup(hass, loopback, monk
     progress = await hass.config_entries.options.async_configure(form['flow_id'], WIFI)
     await settle(hass)
     form = await hass.config_entries.options.async_configure(progress['flow_id'])
-    assert form['errors'] == {'base': 'native_esptouch_timeout'}
+    assert form['errors'] == {'base': 'native_esptouch_timeout', 'password': 'retype_password'}
     hass.config_entries.options.async_abort(form['flow_id'])
     await settle(hass)
     assert running(hass) == ([], {}, [], [])

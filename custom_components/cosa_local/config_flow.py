@@ -14,10 +14,10 @@ import probatio as vol
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntryState, FlowType
 from homeassistant.core import callback
-from homeassistant.helpers import entity_registry, selector
+from homeassistant.helpers import selector
 from homeassistant.util import dt as dt_util
 
-from . import flow_options, outdoor, wifi_scan
+from . import flow_options, outdoor_choice, wifi_scan
 from .bootstrap_file import StartupFileError, read_bootstrap
 from .const import DEFAULT_BOOTSTRAP, DEMO, DOMAIN, PAIRING_SECONDS, PHYSICAL
 from .device_store import DeviceStore
@@ -28,16 +28,6 @@ from .protocol_core.bootstrap import fresh_template
 from .protocol_core.esptouch import MultipleAnswersError
 from .protocol_core.pending_file import FilePendingStore
 
-# Outdoor temperature source: a temperature sensor or a weather entity (for
-# example the Norwegian Meteorological Institute integration).
-_OUTDOOR_SELECTOR = selector.EntitySelector(
-    selector.EntitySelectorConfig(
-        filter=[
-            selector.EntityFilterSelectorConfig(domain='sensor', device_class='temperature'),
-            selector.EntityFilterSelectorConfig(domain='weather'),
-        ]
-    )
-)
 _PASSWORD_SELECTOR = selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD))
 
 HISTORY_MINUTES = (15, 30, 60, 120)
@@ -319,6 +309,7 @@ class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             clients = [_private_ipv4(typed)] if (typed := _typed_ip(user_input)) else []
         except ValueError:
             errors['device_ip'] = 'invalid_address'
+        errors |= outdoor_choice.errors(self.hass, user_input.get('outdoor_entity'))
         if not errors and clients:
             if error := await _device_ip_error(self.hass, clients[0], host):
                 errors['device_ip'] = error
@@ -333,7 +324,7 @@ class CosaLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             _optional_text('device_ip', shown.get('device_ip')): str,
             vol.Optional(
                 'outdoor_entity', description={'suggested_value': shown.get('outdoor_entity')}
-            ): _OUTDOOR_SELECTOR,
+            ): outdoor_choice.picker(self.hass),
         }
 
     async def async_step_device(self, user_input=None):
@@ -651,7 +642,7 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
             if user_input is None:
                 return await self._wifi_form(self._wifi_error)
             if errors := self._wifi_errors(user_input):
-                return await self._wifi_form(errors)
+                return await self._wifi_form(self._password_again(errors))
             try:
                 profile = await self.hass.async_add_executor_job(runtime.device_store.load)
             except (OSError, ValueError, KeyError):
@@ -677,11 +668,14 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
         """Checks the form and keeps what was typed, except the password:
         it is never sent back to the browser."""
         name, bssid = user_input.get('ssid', ''), user_input.get('bssid', '')
-        self._wifi_typed = {'ssid': name, 'bssid': bssid}
+        password, open_network = user_input.get('password', ''), user_input.get('open_network') is True
+        self._wifi_typed = {'ssid': name, 'bssid': bssid, 'open_network': open_network}
         if not name or len(name.encode()) > 32:
             return {'ssid': 'invalid_wifi'}
-        if len(user_input.get('password', '').encode()) > 64:
+        if len(password.encode()) > 64:
             return {'password': 'invalid_wifi_password'}
+        if bool(password) == open_network:
+            return {'password': 'password_not_expected' if password else 'password_missing'}
         try:
             self._wifi_typed['bssid'] = wifi_scan.clean_bssid(bssid)
         except ValueError:
@@ -689,6 +683,12 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
         if user_input.get('confirm') is not True:
             return {'base': 'wifi_mode_required'}
         return {}
+
+    def _password_again(self, errors: dict[str, str]) -> dict[str, str]:
+        """The form comes back without the password: say so at the field."""
+        if self._wifi_typed.get('open_network'):
+            return errors
+        return {'password': 'retype_password', **errors}
 
     async def _wifi_form(self, errors: dict[str, str]):
         if self._networks is None:
@@ -713,6 +713,7 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
                 {
                     vol.Required('ssid', default=typed.get('ssid', '')): str,
                     vol.Optional('password', default=''): _PASSWORD_SELECTOR,
+                    vol.Required('open_network', default=typed.get('open_network', False)): bool,
                     vol.Required('bssid', default=typed.get('bssid', '')): bssid,
                     vol.Required('confirm', default=False): bool,
                 }
@@ -724,7 +725,7 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
             self._wait_seconds = CONNECT_SECONDS
             return await self.async_step_wait_device()
         # Back to the form with the reason: usually one field needs correcting.
-        self._wifi_error = {'base': 'native_' + self._wifi_result}
+        self._wifi_error = self._password_again({'base': 'native_' + self._wifi_result})
         return await self._wifi_form(self._wifi_error)
 
     # ---- local DNS and clock ----
@@ -855,46 +856,30 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
     async def async_step_outdoor(self, user_input=None):
         """Where the outdoor temperature comes from (efficiency and flow recommendation; read only)."""
         options = dict(self.config_entry.options)
-        if user_input is not None:
+        # Also when the page opens: an older choice may be one that is refused now.
+        shown = options if user_input is None else user_input
+        errors = outdoor_choice.errors(self.hass, shown.get('outdoor_entity'))
+        if user_input is not None and not errors:
             options.pop('outdoor_entity', None)
             if user_input.get('outdoor_entity'):
                 options['outdoor_entity'] = user_input['outdoor_entity']
             return self.async_create_entry(data=options)
         return self.async_show_form(
             step_id='outdoor',
-            description_placeholders={'source': self._outdoor_now(options.get('outdoor_entity'))},
+            errors=errors,
+            description_placeholders={'source': outdoor_choice.in_use(self.hass, options.get('outdoor_entity'))},
             data_schema=vol.Schema(
                 {
                     vol.Optional(
-                        'outdoor_entity', description={'suggested_value': options.get('outdoor_entity')}
-                    ): _OUTDOOR_SELECTOR
+                        'outdoor_entity', description={'suggested_value': shown.get('outdoor_entity')}
+                    ): outdoor_choice.picker(self.hass)
                 }
             ),
         )
 
-    def _outdoor_now(self, wanted: str | None) -> str:
-        """Name and value of the source in use, chosen or automatic."""
-        states = self.hass.states
-        state = outdoor.pick_source(wanted, states.get, [] if wanted else states.async_all('weather'))
-        if state is None:
-            return UNKNOWN
-        value = outdoor.read_state(
-            state.domain,
-            state.state,
-            state.attributes,
-            default_unit=outdoor.CELSIUS,
-            ha_unit=self.hass.config.units.temperature_unit,
-        )
-        return f'{state.name} ({UNKNOWN if value is None else round(value, 1)} °C)'
-
     async def async_step_flow(self, user_input=None):
         """Boiler flow temperature curve and optional output entity."""
-        registry = entity_registry.async_get(self.hass)
-        excluded = [
-            entity.entity_id
-            for entity in registry.entities.values()
-            if entity.platform == DOMAIN and entity.entity_id.startswith('number.')
-        ]
+        excluded = outdoor_choice.own_entities(self.hass, 'number')
         options = dict(self.config_entry.options)
         errors, limits, values = {}, {}, options
         if user_input is not None:

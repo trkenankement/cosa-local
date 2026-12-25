@@ -109,7 +109,8 @@
       "bootstrap_unreadable": "{file} could not be read. Check that Home Assistant is allowed to read it and that it is not a folder or a shortcut.",
       "bootstrap_location": "Enter only the file name. The file must be directly in the configuration folder, not in a subfolder, and its name must end in .json.",
       "bootstrap_unsupported": "{file} is valid, but belongs to a device that is not set up for heating. Cosa Local supports only devices used for heating.",
-      "bootstrap_invalid": "{file} is not a Cosa startup file, or it is incomplete. Copy the file again."
+      "bootstrap_invalid": "{file} is not a Cosa startup file, or it is incomplete. Copy the file again.",
+      "own_outdoor_source": "This value comes from the Cosa itself, it is not the outdoor temperature. Choose a weather entity or a sensor outside."
     },
     "abort": {
       "already_configured": "This device is already set up.",
@@ -177,12 +178,14 @@
         "data": {
           "ssid": "Wi-Fi name",
           "password": "Wi-Fi password",
+          "open_network": "My network has no password",
           "bssid": "Wi-Fi address of the router (BSSID)",
           "confirm": "The light of the Cosa blinks fast"
         },
         "data_description": {
           "ssid": "The Cosa connects only to 2.4 GHz networks. Upper and lower case matter.",
-          "password": "Used once and not stored. Leave it empty if your network has no password.",
+          "password": "Used once, not stored.",
+          "open_network": "Select this only if your Wi-Fi network is open.",
           "bssid": "A 12-digit address like aa:bb:cc:dd:ee:ff. If a list shows your network, choose it. Otherwise look at the 2.4 GHz wireless page of your router, or type netsh wlan show interfaces in the Command Prompt of a Windows computer on that network; it is in the BSSID line."
         }
       },
@@ -332,7 +335,10 @@
       "address_in_other_entry": "Another Cosa Local entry has this address. Each Cosa has one entry; check the address.",
       "port_busy": "Another program uses this port; for 80 that may be a web server, for 53 AdGuard or Pi-hole. Leave this service off or stop that program first.",
       "invalid_wifi": "Enter the Wi-Fi name. It can have up to 32 characters; letters with accents count twice.",
-      "invalid_wifi_password": "A Wi-Fi password can have up to 64 characters.",
+      "invalid_wifi_password": "The Wi-Fi password can have at most 64 characters. Enter it again.",
+      "retype_password": "Enter the password again; for safety it was not kept.",
+      "password_missing": "Enter the Wi-Fi password. If your network has none, select the box below.",
+      "password_not_expected": "You entered a password, but \"My network has no password\" is selected. Enter the password again and clear the box, or leave the password empty.",
       "invalid_bssid": "This address must have 12 digits; only numbers and the letters a-f, for example aa:bb:cc:dd:ee:ff.",
       "wifi_mode_required": "Press the Wi-Fi button first. When the light blinks fast, tick the box below.",
       "acknowledge_required": "Tick the box to continue.",
@@ -355,7 +361,8 @@
       "flow_return_too_high": "Advanced settings: The returning water on that day must be colder than the water needed on that day.",
       "flow_outdoor_too_high": "Advanced settings: No calculation is possible with these values. Enter a lower temperature for the coldest day or reduce the heat from sun, people and appliances.",
       "invalid_hand_range": "There must be at least one full degree from 30 to 80 °C between the lowest and the highest temperature. With underfloor heating the upper limit is 45 °C.",
-      "invalid_flow_output": "This entity cannot be used. Choose one of your boiler that shows °C and whose limits overlap the temperatures above."
+      "invalid_flow_output": "This entity cannot be used. Choose one of your boiler that shows °C and whose limits overlap the temperatures above.",
+      "own_outdoor_source": "This value comes from the Cosa itself, it is not the outdoor temperature. Choose a weather entity or a sensor outside."
     },
     "abort": {
       "entry_unavailable": "Cosa Local is not running at the moment. Look for a notice under Settings → Repairs, then reload Cosa Local.",
@@ -579,6 +586,10 @@
     "device_clock_slow": {
       "title": "The Cosa device clock is {hours} h {minutes} min slow",
       "description": "The clock of the Cosa device is {hours} h {minutes} min behind Home Assistant. The weekly program therefore switches at the wrong time. Correct the clock of the thermostat, or restart the thermostat and the control unit. This notice disappears once the clocks agree."
+    },
+    "outdoor_own_source": {
+      "title": "A value of the Cosa itself is chosen as the outdoor temperature",
+      "description": "A value that the Cosa measures inside the house is used as the outdoor temperature. The heating water recommendation and the savings estimate are wrong because of this.\n\nChoose a weather entity or a sensor outside under Settings → Devices & services → Cosa Local → Configure → **Outdoor temperature source**. This notice then disappears."
     }
   },
   "selector": {

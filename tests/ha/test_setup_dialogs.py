@@ -369,7 +369,7 @@ async def test_second_wifi_dialog_joins_the_running_setup(hass, ports):
     await hass.async_block_till_done(wait_background_tasks=True)
     assert started == ['Home']
     done = await options.async_configure(second['flow_id'])
-    assert done['errors'] == {'base': 'native_esptouch_timeout'}
+    assert done['errors'] == {'base': 'native_esptouch_timeout', 'password': 'retype_password'}
     # Over: the next try starts with a form again.
     again = await open_options(hass, entry, 'native')
     assert again['type'] is FlowResultType.FORM and not again['errors']
@@ -402,8 +402,14 @@ async def test_failed_wifi_setup_keeps_what_was_typed(hass, ports):
         await hass.async_block_till_done(wait_background_tasks=True)
         form = await options.async_configure(progress['flow_id'])
         name = {OSError: 'error', MultipleAnswersError: 'conflict'}.get(type(outcome), outcome)
-        assert form['errors'] == {'base': f'native_{name}'}
-        assert shown(form) == {'ssid': 'Home', 'password': '', 'bssid': '00:11:22:33:44:55', 'confirm': False}
+        assert form['errors'] == {'base': f'native_{name}', 'password': 'retype_password'}
+        assert shown(form) == {
+            'ssid': 'Home',
+            'password': '',
+            'open_network': False,
+            'bssid': '00:11:22:33:44:55',
+            'confirm': False,
+        }
 
 
 @pytest.mark.parametrize(
@@ -420,7 +426,7 @@ async def test_wifi_form_names_the_wrong_field(hass, ports, typed, error):
     entry = await running_entry(hass)
     form = await open_options(hass, entry, 'native')
     result = await hass.config_entries.options.async_configure(form['flow_id'], {**WIFI, **typed})
-    assert result['errors'] == error
+    assert result['errors'] == {'password': 'retype_password', **error}
 
 
 # ---- from the new entry to the connected device ---------------------------
@@ -635,7 +641,7 @@ async def test_outdoor_page_shows_the_source_in_use(hass, ports):
         'weather.home', 'sunny', {'friendly_name': 'Home', 'temperature': 4.25, 'temperature_unit': '°C'}
     )
     form = await open_options(hass, entry, 'outdoor')
-    assert form['description_placeholders'] == {'source': 'Home (4.2 °C)'}
+    assert form['description_placeholders'] == {'source': 'Home (4 °C)'}
     hass.states.async_set('weather.second', 'sunny', {'temperature': 9})
     form = await open_options(hass, entry, 'outdoor')
     assert form['description_placeholders'] == {'source': '–'}
