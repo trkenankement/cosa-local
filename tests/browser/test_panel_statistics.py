@@ -82,6 +82,7 @@ def test_the_numbers_are_also_a_table(open_panel):
     page.locator('#stats-table').click()
     assert page.locator('#stats-values tbody tr').all_inner_texts() == [
         '1 Ara\t1 sa 0 dk\t20,5 °C\t21,0 °C',
+        '2 Ara\tkayıt yok\t—\t—',
         '3 Ara\t2 sa 0 dk\t1,2 °C\t21,0 °C',
         '4 Ara\t12 sa 0 dk\t21,5 °C\t22,0 °C',
     ]
@@ -115,20 +116,20 @@ def test_the_daily_mean_stands_first_and_the_sum_below(open_panel):
             'month',
             {'heat': 666000 + 7200, 'coverage': 1},
             'tr',
-            'Geçen ayın bu gününe göre 2 sa 0 dk az (geçen ay 187 sa 0 dk)',
+            'Geçen ay aynı güne kadar: 187 sa 0 dk. Bu ay 2 sa 0 dk daha az.',
         ),
         (
             'month',
             {'heat': 666000 - 3600, 'coverage': 1},
             'en',
-            '1 h 0 min more than last month by this day (184 h 0 min)',
+            'Last month up to the same day: 184 h 0 min. This month is 1 h 0 min more.',
         ),
-        ('1', {'heat': 666000 + 30, 'coverage': 1}, 'tr', 'Dün bu saatte de aynıydı (185 sa 0 dk)'),
+        ('1', {'heat': 666000 + 30, 'coverage': 1}, 'tr', 'Dün bu saate kadar: 185 sa 0 dk. Bugün hemen hemen aynı.'),
         (
             '1',
             {'heat': 3600, 'coverage': 0.5},
             'tr',
-            'Dün bu saate kadar 1 sa 0 dk. Kayıtlar eksik olduğu için fark hesaplanmadı.',
+            'Dün bu saate kadar: 1 sa 0 dk. Kayıtlar eksik olduğu için fark hesaplanmadı.',
         ),
         ('month', None, 'tr', None),
     ],
@@ -194,6 +195,7 @@ def test_the_period_is_a_list_on_a_phone(open_panel):
             [
                 'Dönem;Isıtma (sn);Kayıtlı süre (sn);Ortalama oda (°C);Ortalama hedef (°C)',
                 '2026-12-01;3600;86400;20,5;21',
+                '2026-12-02;kayıt yok;0;;',
                 '2026-12-03;7200;86400;1,23;21',
                 '2026-12-04;43200;86400;21,5;22',
             ],
@@ -203,6 +205,7 @@ def test_the_period_is_a_list_on_a_phone(open_panel):
             [
                 'Period,Heating (s),Recorded time (s),Mean room (°C),Mean target (°C)',
                 '2026-12-01,3600,86400,20.5,21',
+                '2026-12-02,no records,0,,',
                 '2026-12-03,7200,86400,1.23,21',
                 '2026-12-04,43200,86400,21.5,22',
             ],
@@ -233,3 +236,92 @@ def test_deleting_asks_and_says_when_it_failed(open_panel):
     page.locator('#dialog-ok').click()
     expect(page.locator('#panelStatus')).to_contain_text('İstatistikler silinemedi.')
     assert page.evaluate('clears') == 1
+
+
+# ---- what is missing or still running
+
+
+NOW = '2026-12-04T09:00:00Z'  # 12:00 in Istanbul
+
+
+def test_a_question_about_the_clock_is_told_with_the_way_to_answer(open_panel):
+    page = statistics(open_panel, FULL + 'stats.clock_question=true;')
+    expect(page.locator('#clock-question')).to_contain_text('saat')
+    expect(page.locator('#clock-question a')).to_have_attribute('href', '/config/repairs')
+    page.evaluate('stats.clock_question=false')
+    page.locator('#stats-refresh').click()
+    expect(page.locator('#clock-question')).to_have_count(0)
+
+
+@pytest.mark.parametrize(('missing', 'columns'), [(['2026-12-02'], 4), (['2026-12-02', '2026-12-05', '2026-12-06'], 6)])
+def test_only_today_is_called_unfinished(open_panel, missing, columns):
+    page = open_panel(setup=THREE_DAYS, now='2026-12-06T09:00:00Z')
+    page.evaluate('missing=>{stats.without_records=missing}', missing)
+    tab(page, 'statistics')
+    expect(page.locator('.column')).to_have_count(columns)
+    expect(page.locator('.column.running')).to_have_count(int(columns == 6))
+    expect(page.get_by_text('Son sütun henüz bitmedi.')).to_have_count(int(columns == 6))
+
+
+def test_a_partly_recorded_day_is_marked(open_panel):
+    page = statistics(open_panel, THREE_DAYS + 'Object.assign(stats.series[0],{recorded_hours:6,expected_hours:24});')
+    page.locator('.column').first.hover()
+    expect(page.locator('.chartTip')).to_contain_text('24 saatin 6,0 saati kayıtlı')
+    page.locator('#stats-table').click()
+    expect(page.locator('#stats-values tbody tr').first).to_contain_text('24 saatin 6,0 saati kayıtlı')
+    expect(page.locator('#stats-values tbody tr').last).not_to_contain_text('kayıtlı')
+
+
+def choose_dates(page, start, end):
+    page.locator('#stats-dates').click()
+    page.locator('#stats-start').fill(start)
+    page.locator('#stats-end').fill(end)
+    page.locator('#stats-custom').click()
+    page.wait_for_function("ui().stats.period==='custom'&&ui().stats.current&&!ui().stats.isReading")
+
+
+@pytest.mark.parametrize(('day', 'asked'), [('2026-12-04', 1), ('2026-12-03', 'yesterday'), ('2026-12-01', 'custom')])
+def test_one_chosen_day_has_no_daily_mean(open_panel, day, asked):
+    page = open_panel(setup=THREE_DAYS, now=NOW)
+    tab(page, 'statistics')
+    choose_dates(page, day, day)
+    assert page.evaluate("sent('statistics').at(-1).days") == asked
+    expect(page.locator('.statHero')).not_to_contain_text('günde ortalama')
+    expect(page.locator('.statHero .big')).to_have_text('15 sa 0 dk')
+
+
+def test_chosen_dates_are_there_at_the_next_visit(open_panel):
+    page = open_panel(setup=THREE_DAYS, now=NOW)
+    tab(page, 'statistics')
+    choose_dates(page, '2026-12-01', '2026-12-03')
+    page.evaluate('ui().remove();mount()')
+    tab(page, 'statistics')
+    expect(page.locator('#shown-range')).to_have_text('1 Aralık 2026 – 3 Aralık 2026')
+    expect(page.locator('#stats-start')).to_have_value('2026-12-01')
+
+
+def test_deleting_says_that_it_is_done(open_panel):
+    page = statistics(
+        open_panel,
+        FULL + "const other=fakeHass.callWS;fakeHass.callWS=m=>m.type.endsWith('/clear')?Promise.resolve({}):other(m);",
+    )
+    page.locator('summary', has_text='Kayıtları indir').click()
+    page.locator('#stats-clear').click()
+    page.locator('#dialog-ok').click()
+    expect(page.locator('#panelStatus')).to_have_text('Kayıtlar silindi.')
+
+
+@pytest.mark.parametrize('size', [PHONE, DESKTOP])
+@pytest.mark.parametrize('font', [16, 32])
+def test_the_names_stand_below_their_columns_without_touching(open_panel, size, font):
+    page = open_panel(size, setup=FULL)
+    page.evaluate("font=>{document.documentElement.style.fontSize=font+'px'}", font)
+    tab(page, 'statistics')
+    page.locator('.columnName').first.wait_for()
+    boxes = page.locator('.columnName').evaluate_all(
+        """list=>list.map(e=>{const a=e.getBoundingClientRect(),b=e.parentElement.getBoundingClientRect();
+        return [a.left,a.right,a.left+a.width/2-b.left-b.width/2];})"""
+    )
+    assert all(abs(offset) < 1 for *_, offset in boxes)
+    assert all(left[1] < right[0] for left, right in zip(boxes, boxes[1:], strict=False))
+    assert boxes[-1][1] <= size['viewport']['width']

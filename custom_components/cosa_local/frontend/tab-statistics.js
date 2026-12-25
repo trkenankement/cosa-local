@@ -103,6 +103,7 @@ function results(panel, answer) {
   return [
     answer.simulation === true && h('p.notice', { id: 'exampleNote' }, statistics.example),
     answer.recording === false && h('p.notice', null, statistics.recordingOff),
+    answer.clock_question === true && clockQuestion(statistics),
     h('div.statColumns', null,
       demandCard(panel, answer),
       h('div.stack', null, comfortCard(panel, answer), efficiencyCard(panel, answer.efficiency))),
@@ -111,13 +112,19 @@ function results(panel, answer) {
   ];
 }
 
+/** Recording waits until the user says in Repairs which clock was right. */
+function clockQuestion(statistics) {
+  return noticeBox('warn', 'info', { id: 'clock-question' },
+    h('p', null, statistics.clockQuestion), h('a.button', { href: '/config/repairs' }, statistics.openRepairs));
+}
+
 /** What a homeowner asks first: how long did the boiler run? Over several days the day's mean says more than the sum. */
 function demandCard(panel, answer) {
   const { t: { statistics }, format, stats } = panel;
-  const perDay = ![1, 'yesterday'].includes(stats.period) && answer.valid >= DAY;
-  const columns = columnsOf(recordedPeriods(answer));
+  const perDay = !stats.isOneDay() && answer.valid >= DAY;
+  const columns = columnsOf(recordedPeriods(answer), answer.without_records);
   const isTable = panel.open.statsTable === true;
-  const isRunning = stats.isPeriodOpen() && columns.length > 1;
+  const running = columns.length > 1 ? columns.find(column => stats.isNow(column.label))?.label : null;
   const toggle = () => {
     panel.open.statsTable = !isTable;
     panel.render();
@@ -132,10 +139,10 @@ function demandCard(panel, answer) {
     comparisonLine(panel, answer),
     recordedNote(panel, answer),
     columns.length > 0 ? [
-      columnChart(panel, columns, { label: statistics.byPeriod, running: isRunning ? columns.at(-1).label : null }),
-      isRunning && h('p.small', null, statistics.stillRunning),
+      columnChart(panel, columns, { label: statistics.byPeriod, running }),
+      running && running === columns.at(-1).label && h('p.small', null, statistics.stillRunning),
       h('button.quiet', { id: 'stats-table', 'aria-expanded': isTable, onclick: toggle }, isTable ? statistics.hideTable : statistics.showTable),
-      isTable && columnTable(panel, columns),
+      isTable && columnTable(panel, columns, answer.without_records),
     ] : h('p.small', null, statistics.noRecords),
     h('p.small', null, statistics.demandNote));
 }
@@ -146,7 +153,7 @@ function comparisonLine(panel, { comparison, heat, coverage }) {
   const part = comparison?.same_part;
   if (!part) return null;
   const { t: { statistics: { compare } }, format, stats } = panel;
-  const words = stats.period === 1 ? compare.day : compare.month;
+  const words = stats.asked === 1 ? compare.day : compare.month;
   const line = text => h('p', { id: 'stats-comparison' }, text);
   const before = format.duration(part.heat);
   if (!(coverage >= COMPARABLE && part.coverage >= COMPARABLE)) return line(words.gaps(before));

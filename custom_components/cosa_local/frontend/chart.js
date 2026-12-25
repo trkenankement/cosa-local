@@ -12,16 +12,24 @@ const MOST_LINES = 4;
 const isDay = label => /^\d{4}-\d{2}-\d{2}$/.test(label);
 const isMonth = label => /^\d{4}-\d{2}$/.test(label);
 
-/** One column for every hour, day or month between the first and the last record, also for those without records. */
-export function columnsOf(parts) {
-  const labels = parts.map(part => part.label);
-  if (!labels.length) return [];
+const PARTLY = 0.9; // share of the hours; below it a column is marked as incomplete
+
+/** One part for every hour, day or month from the first record on, also for those without records. ``missing``: labels
+    without records; they can reach further than the last record. */
+export function wholePeriod(parts, missing = []) {
+  const labels = [...parts.map(part => part.label), ...missing].sort();
+  if (!parts.length) return [];
   const all = labels.every(isDay) ? daysBetween(labels[0], labels.at(-1))
     : labels.every(isMonth) ? monthsBetween(labels[0], labels.at(-1))
       : range(0, 24).map(hour => String(hour).padStart(2, '0') + ':00');
   const known = new Map(parts.map(part => [part.label, part]));
-  const columns = all.map(label => known.get(label) ?? { label, seconds: 0, valid: 0 });
-  return labels.every(isDay) && columns.length > LONGEST_BY_DAY ? byMonth(columns) : columns;
+  return all.map(label => known.get(label) ?? { label, seconds: 0, valid: 0 });
+}
+
+/** What the chart and the table show: many days are put together by month. */
+export function columnsOf(parts, missing) {
+  const columns = wholePeriod(parts, missing);
+  return columns.length > LONGEST_BY_DAY ? byMonth(columns) : columns;
 }
 
 function daysBetween(first, last) {
@@ -37,11 +45,13 @@ function monthsBetween(first, last) {
 
 function byMonth(days) {
   const months = new Map();
-  for (const { label, seconds, valid, room, target } of days) {
+  for (const { label, seconds, valid, room, target, recorded_hours: recorded = valid / HOUR, expected_hours: expected = 24 } of days) {
     const name = label.slice(0, 7);
-    const sum = months.get(name) ?? { label: name, seconds: 0, valid: 0, room: 0, target: 0 };
+    const sum = months.get(name) ?? { label: name, seconds: 0, valid: 0, room: 0, target: 0, recorded_hours: 0, expected_hours: 0 };
     sum.seconds += seconds;
     sum.valid += valid;
+    sum.recorded_hours += recorded;
+    sum.expected_hours += expected;
     sum.room += valid ? room * valid : 0;
     sum.target += valid ? target * valid : 0;
     months.set(name, sum);
@@ -95,7 +105,7 @@ export function columnChart(panel, columns, { label, running }) {
       onclick: () => pick(column.label),
     },
     h('i', { style: `height: ${(100 * column.seconds) / top}%;` }),
-    i % every === 0 && h('span.columnName', { class: i > columns.length / 2 ? 'late' : '', 'aria-hidden': 'true' }, columnName(format, column.label, true))))),
+    i % every === 0 && h('span.columnName', { 'aria-hidden': 'true' }, columnName(format, column.label, true))))),
     tip(panel, columns));
 }
 
@@ -117,26 +127,40 @@ function pickByKey(event, columns, picked, pick) {
   pick(columns[next].label);
 }
 
-function description({ format, t: { statistics } }, { label, seconds, valid, room, target }) {
+/** "24 saatin 6 saati kayıtlı", or null when (nearly) everything was recorded. */
+function partlyRecorded({ format, t: { statistics } }, { recorded_hours: recorded, expected_hours: expected }) {
+  if (!(recorded < expected * PARTLY)) return null;
+  return statistics.recordedHours(format.number(recorded), format.number(expected, '', expected % 1 ? 1 : 0));
+}
+
+function description(panel, column) {
+  const { format, t: { statistics } } = panel;
+  const { label, seconds, valid, room, target } = column;
   const name = columnName(format, label);
   if (!valid) return [name, statistics.notRecorded];
-  return [name, format.duration(seconds), statistics.roomAndTarget(format.celsius(room), format.celsius(target))];
+  return [name, format.duration(seconds), statistics.roomAndTarget(format.celsius(room), format.celsius(target)),
+    partlyRecorded(panel, column)].filter(Boolean);
 }
 
 function tip(panel, columns) {
   const at = columns.findIndex(column => column.label === panel.stats.picked);
   if (at < 0) return null;
-  const [name, value, note] = description(panel, columns[at]);
+  const [name, value, ...notes] = description(panel, columns[at]);
   const middle = (100 * (at + 0.5)) / columns.length;
   const side = middle < 50 ? `left: ${middle}%;` : `right: ${100 - middle}%;`;
-  return h('div.chartTip', { style: side, 'aria-hidden': 'true' }, h('b', null, value), h('span', null, name), note && h('span', null, note));
+  return h('div.chartTip', { style: side, 'aria-hidden': 'true' }, h('b', null, value), h('span', null, name), notes.map(note => h('span', null, note)));
 }
 
-export function columnTable({ format, t: { statistics } }, columns) {
+export function columnTable(panel, columns, missing = []) {
+  const { format, t: { statistics } } = panel;
+  const isHour = label => !isDay(label) && !isMonth(label); // those still to come today are left out
+  const shown = columns.filter(({ label, valid }) => valid > 0 || !isHour(label) || missing.includes(label));
   const names = [statistics.table.period, statistics.table.heating, statistics.table.room, statistics.table.target];
   return h('table', { id: 'stats-values' },
     h('thead', null, h('tr', null, names.map(name => h('th', { scope: 'col' }, name)))),
-    h('tbody', null, columns.filter(column => column.valid > 0).map(({ label, seconds, room, target }) => h('tr', { key: label },
-      h('th', { scope: 'row' }, columnName(format, label)),
-      [format.duration(seconds), format.celsius(room), format.celsius(target)].map(value => h('td', null, value))))));
+    h('tbody', null, shown.map(column => h('tr', { key: column.label },
+      h('th', { scope: 'row' }, columnName(format, column.label), noteBelow(partlyRecorded(panel, column))),
+      [column.valid ? format.duration(column.seconds) : statistics.notRecorded, format.celsius(column.room), format.celsius(column.target)].map(value => h('td', null, value))))));
 }
+
+const noteBelow = text => text && h('small.partly', null, text);
