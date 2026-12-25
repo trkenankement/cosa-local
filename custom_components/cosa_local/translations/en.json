@@ -401,7 +401,12 @@
         }
       },
       "time_source": {
-        "name": "Device time source"
+        "name": "Device time source",
+        "state": {
+          "na": "No time yet",
+          "boot": "Its own clock",
+          "nuvia": "Time server"
+        }
       },
       "clock_offset": {
         "name": "Device clock offset"
@@ -427,7 +432,7 @@
         "name": "Connected"
       },
       "pending": {
-        "name": "Write review required"
+        "name": "Last setting not confirmed"
       }
     },
     "number": {

@@ -643,3 +643,31 @@ async def test_panel_knows_that_repairs_waits_for_an_answer(hass, hass_ws_client
         await client.send_json({**request, 'days': 7, 'tolerance': 0.5})
         assert (await client.receive_json())['result']['clock_question'] is asked
     simulation.runtime_data.statistics_clock_issue = False
+
+
+async def test_a_lost_answer_does_not_change_what_the_thermostat_can_do(hass, simulation, state, monkeypatch):
+    """Each unconfirmed setting or open window changed the features of the entity in the
+    registry; Home Assistant warned that it "is updating its capabilities too often"."""
+    registry = er.async_get(hass)
+    climate = entity_id(hass, 'climate', simulation, 'climate')
+    before = registry.async_get(climate)
+    runtime = simulation.runtime_data
+    monkeypatch.setattr(runtime.controller, 'pending', True)
+    assert not runtime.controller.writable
+    runtime.refresh()
+    state(open_window_state=True)
+    await hass.async_block_till_done()
+    after = registry.async_get(climate)
+    assert (after.supported_features, after.capabilities) == (before.supported_features, before.capabilities)
+
+
+async def test_diagnostic_words_are_plain(hass):
+    """The entity said "boot"; the raw value stays the state, for automations."""
+    for language, own_clock, name in (
+        ('tr', 'Kendi saati', 'Son ayar doğrulanmadı'),
+        ('en', 'Its own clock', 'Last setting not confirmed'),
+    ):
+        texts = await async_get_translations(hass, language, 'entity', [DOMAIN])
+        prefix = f'component.{DOMAIN}.entity'
+        assert texts[f'{prefix}.sensor.time_source.state.boot'] == own_clock
+        assert texts[f'{prefix}.binary_sensor.pending.name'] == name

@@ -401,7 +401,12 @@
         }
       },
       "time_source": {
-        "name": "Cihaz saat kaynağı"
+        "name": "Cihaz saat kaynağı",
+        "state": {
+          "na": "Henüz saat yok",
+          "boot": "Kendi saati",
+          "nuvia": "Saat sunucusu"
+        }
       },
       "clock_offset": {
         "name": "Cihaz saat farkı"
@@ -427,7 +432,7 @@
         "name": "Bağlantı"
       },
       "pending": {
-        "name": "Yazma incelemesi gerekli"
+        "name": "Son ayar doğrulanmadı"
       }
     },
     "number": {
