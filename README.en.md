@@ -51,7 +51,7 @@ Without internet the question of the time remains. The device normally gets it f
 | Way | What it needs | Its limit |
 | --- | --- | --- |
 | The thermostat's clock | Nothing | Does not come back if the unit and the thermostat lose the time together |
-| Time from Home Assistant | DNS redirection and a free port 80 (Home Assistant OS uses 8123 for its own pages by default) | Not yet verified on a real device with the current version |
+| Time from Home Assistant | DNS redirection and a free port 80 (new Home Assistant OS installations since 2026.8 also use port 80 for the web interface; check the configured port under Settings → System → Network) | Not yet verified on a real device with the current version |
 | Home Assistant runs the program | One option | The program does not advance while Home Assistant is off |
 
 For most users **the thermostat's clock** is enough. If you have trouble with the time, turn on **Let Home Assistant run the weekly program** under **Configure → Weekly program and manual mode**. Details: [fully local use](docs/tamamen-yerel.md) (Turkish).
