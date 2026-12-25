@@ -647,29 +647,30 @@ async def test_outdoor_page_shows_the_source_in_use(hass, ports):
     assert form['description_placeholders'] == {'source': '–'}
 
 
-async def test_entry_approved_by_hand_still_opens_its_own_page(hass):
-    """Entries of the first versions have no automatic start."""
+async def test_the_simulation_has_nothing_to_configure(hass):
     from pytest_homeassistant_custom_component.common import MockConfigEntry
 
     entry = MockConfigEntry(
-        domain=DOMAIN,
-        state=config_entries.ConfigEntryState.LOADED,
-        data={'kind': 'device', 'storage': 'f' * 32, 'profile': 'home'},
+        domain=DOMAIN, state=config_entries.ConfigEntryState.LOADED, data={'kind': 'simulation', 'storage': 'f' * 32}
     )
     entry.add_to_hass(hass)
-    approved = []
-    entry.runtime_data = SimpleNamespace(
-        simulation=False, plan=object(), diagnostics=dict, auto=None, approve=lambda: approved.append(True)
-    )
-    options = hass.config_entries.options
-    form = await options.async_init(entry.entry_id)
-    assert form['step_id'] == 'legacy'
-    refused = await options.async_configure(form['flow_id'], {'action': 'approve_startup', 'confirm': False})
-    assert refused['errors'] == {'base': 'acknowledge_required'} and not approved
-    done = await options.async_configure(form['flow_id'], {'action': 'approve_startup', 'confirm': True})
-    assert done['reason'] == 'startup_approved' and approved
-    entry.runtime_data.plan = None
-    assert (await options.async_init(entry.entry_id))['reason'] == 'discovery_only'
+    entry.runtime_data = SimpleNamespace(simulation=True, auto=None)
+    assert (await hass.config_entries.options.async_init(entry.entry_id))['reason'] == 'simulation'
+
+
+async def test_entry_of_a_version_before_1_0_says_what_to_do(hass, tmp_path):
+    """Its start was approved by hand. It is not started, and it can still be deleted."""
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    hass.config.config_dir = str(tmp_path)
+    entry = MockConfigEntry(domain=DOMAIN, data={'kind': 'device', 'storage': 'f' * 32, 'profile': 'home'})
+    entry.add_to_hass(hass)
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is config_entries.ConfigEntryState.SETUP_ERROR
+    assert entry.error_reason_translation_key == 'entry_too_old'
+    await hass.config_entries.async_remove(entry.entry_id)
+    assert not hass.config_entries.async_entries(DOMAIN)
 
 
 # ---- Repairs --------------------------------------------------------------
@@ -691,3 +692,154 @@ async def test_date_question_shows_a_readable_date(hass):
         abs((datetime.strptime(shown_date, '%Y-%m-%d %H:%M') - dt_util.now().replace(tzinfo=None)).total_seconds())
         < 120
     )
+
+
+# ---- what rarely goes wrong -----------------------------------------------
+
+
+def failing(error):
+    def fail(*_args, **_kwargs):
+        raise error
+
+    return fail
+
+
+async def test_address_check_that_does_not_work_is_named(hass, ports, monkeypatch):
+    import custom_components.cosa_local.config_flow as cf
+
+    entry = await running_entry(hass)
+    monkeypatch.setattr(cf, 'check_ports', failing(OSError('no sockets')))
+    for step, addresses in (('fresh', {'host': OTHER_HOST}), ('network_check', {'host': OTHER_HOST, 'device': COSA})):
+        assert (await submit_setup(hass, step, **addresses))['errors'] == {'host': 'address_check_failed'}
+    # A helper may still start: its own start tells when the port is taken.
+    form = await open_options(hass, entry, 'services')
+    result = await hass.config_entries.options.async_configure(
+        form['flow_id'], {'device_ip': COSA, 'dns': True, 'clock': True}
+    )
+    assert result['type'] is FlowResultType.CREATE_ENTRY
+
+
+async def test_every_dialog_names_the_wrong_address(hass, ports):
+    wrong = 'cosa.home'
+    result = await submit_setup(hass, 'network_check', host=wrong, device=wrong)
+    assert result['errors'] == {'host': 'invalid_address', 'device': 'invalid_address'}
+    result = await submit_setup(hass, 'fresh', host=wrong, device_ip=wrong)
+    assert result['errors'] == {'host': 'invalid_address', 'device_ip': 'invalid_address'}
+    form = await open_options(hass, await running_entry(hass), 'services')
+    result = await hass.config_entries.options.async_configure(
+        form['flow_id'], {'device_ip': wrong, 'dns': False, 'clock': False}
+    )
+    assert result['errors'] == {'device_ip': 'invalid_address'}
+
+
+@pytest.mark.parametrize(
+    ('mqtt', 'page'),
+    [('available', 'network_ok'), ('own', 'network_own'), ('in_use', 'network_busy'), ('denied', 'network_failed')],
+)
+async def test_network_result_survives_a_reloaded_page(hass, ports, mqtt, page):
+    ports['mqtt'] = mqtt
+    result = await submit_setup(hass, 'network_check', host=OTHER_HOST)
+    again = await hass.config_entries.flow.async_configure(result['flow_id'])
+    assert again['step_id'] == result['step_id'] == page
+    assert again['description_placeholders'] == result['description_placeholders']
+
+
+async def test_address_field_is_empty_when_home_assistant_does_not_know_its_own(hass, ports, monkeypatch):
+    from homeassistant.components import network
+
+    monkeypatch.setattr(network, 'async_get_source_ip', AsyncMock(side_effect=OSError('no network')))
+    form = await open_setup(hass, 'fresh')
+    assert {str(key): key for key in form['data_schema'].schema}['host'].default() == ''
+
+
+async def test_running_helpers_count_as_own_ports(hass, ports):
+    entry = await running_entry(hass)
+    entry.runtime_data.services = SimpleNamespace(status={'dns_running': True, 'clock_running': True})
+    ports.update(dict.fromkeys(ports, 'in_use'))
+    result = await submit_setup(hass, 'network_check', host=HOST)
+    assert result['step_id'] == 'network_own'
+    assert (result['description_placeholders']['dns'], result['description_placeholders']['clock']) == ('✓', '✓')
+
+
+async def test_another_entry_with_damaged_files_does_not_stop_a_new_one(hass, ports):
+    entry = await running_entry(hass)
+    await hass.async_add_executor_job((entry.runtime_data.device_store.directory / 'device.json').unlink)
+    await add_entry(hass, OTHER_HOST, '192.168.1.51')
+
+
+async def test_new_address_of_home_assistant_cannot_be_saved(hass, ports, monkeypatch):
+    from custom_components.cosa_local.device_store import DeviceStore, StoreError
+
+    entry = await running_entry(hass)
+    store = entry.runtime_data.device_store
+    profile = await hass.async_add_executor_job(store.load)
+    profile['services']['dns'] = True
+    await hass.async_add_executor_job(store.save, profile)
+    ports['dns_udp'] = 'in_use'
+    flows = hass.config_entries.flow
+    again = {'source': config_entries.SOURCE_RECONFIGURE, 'entry_id': entry.entry_id}
+    form = await flows.async_init(DOMAIN, context=again)
+    form = await flows.async_configure(form['flow_id'], {'host': OTHER_HOST})
+    assert form['errors'] == {'host': 'port_busy'}  # the DNS helper would not start there
+    ports['dns_udp'] = 'available'
+    with monkeypatch.context() as patch:
+        patch.setattr(DeviceStore, 'change_host', failing(StoreError('disk full')))
+        result = await flows.async_configure(form['flow_id'], {'host': OTHER_HOST})
+        assert result['type'] is FlowResultType.ABORT and result['reason'] == 'reconfigure_failed'
+    assert (await hass.async_add_executor_job(store.load))['host'] == HOST
+    with monkeypatch.context() as patch:
+        patch.setattr(DeviceStore, 'load', failing(StoreError('device profile corrupt')))
+        assert (await flows.async_init(DOMAIN, context=again))['reason'] == 'reconfigure_failed'
+
+
+@pytest.mark.parametrize('step', ['pair', 'native', 'services'])
+async def test_entry_that_stops_while_configure_is_open(hass, ports, step):
+    entry = await running_entry(hass)
+    options = hass.config_entries.options
+    menu = await options.async_init(entry.entry_id)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    result = await options.async_configure(menu['flow_id'], {'next_step_id': step})
+    assert result['type'] is FlowResultType.ABORT and result['reason'] == 'entry_unavailable'
+    assert (await options.async_init(entry.entry_id))['reason'] == 'entry_unavailable'
+
+
+async def test_entry_that_stops_while_the_wifi_is_sent(hass, ports):
+    entry = await running_entry(hass)
+    release = asyncio.Event()
+
+    async def native_setup(*_args):
+        await release.wait()
+        return {'result': 'configured'}
+
+    entry.runtime_data.native_setup = native_setup
+    options = hass.config_entries.options
+    form = await open_options(hass, entry, 'native')
+    progress = await options.async_configure(form['flow_id'], WIFI)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    release.set()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    result = await options.async_configure(progress['flow_id'])
+    assert result['type'] is FlowResultType.ABORT and result['reason'] == 'entry_unavailable'
+
+
+@pytest.mark.parametrize(
+    ('step', 'broken', 'values'),
+    [
+        ('native', 'load', WIFI),
+        ('services', 'load', None),
+        ('services', 'save', {'device_ip': COSA, 'dns': False, 'clock': False}),
+    ],
+)
+async def test_damaged_files_end_the_dialog_with_the_reason(hass, ports, monkeypatch, step, broken, values):
+    from custom_components.cosa_local.device_store import StoreError
+
+    entry = await running_entry(hass)
+    store = entry.runtime_data.device_store
+    if values is not None:
+        result = await open_options(hass, entry, step)
+        monkeypatch.setattr(store, broken, failing(StoreError('damaged')))
+        result = await hass.config_entries.options.async_configure(result['flow_id'], values)
+    else:
+        monkeypatch.setattr(store, broken, failing(StoreError('damaged')))
+        result = await open_options(hass, entry, step)
+    assert result['type'] is FlowResultType.ABORT and result['reason'] == 'storage_error'

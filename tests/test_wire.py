@@ -46,6 +46,20 @@ class WireTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(w.WireError):
                 w.parse_subscribe(0x82, invalid)
 
+    def test_limits(self):
+        for make in (
+            lambda: w.packet(0x30, b'x' * (w.MAX_PACKET + 1)),
+            lambda: w.field_bytes(b'x' * (w.MAX_STRING + 1)),
+            lambda: w.publish_packet('', b'{}'),
+            lambda: w.publish_packet('/device/+', b'{}'),
+            lambda: w.parse_connect(0x20, b''),
+            lambda: w.parse_connect(0x10, w.text_field('MQTT') + b'\x05\xc2\x00\x3c'),
+            lambda: w.parse_connect(0x10, w.text_field('MQTT') + b'\x04\x02\x00\x3c' + w.text_field('x' * 129)),
+            lambda: w.parse_subscribe(0x80, b'\x00\x01'),
+        ):
+            with self.assertRaises(w.WireError):
+                make()
+
     def test_publish_flags(self):
         body = w.text_field('/example') + b'{}'
         self.assertEqual(w.parse_publish(0x30, body), ('/example', b'{}'))

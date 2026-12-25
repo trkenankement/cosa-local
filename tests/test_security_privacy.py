@@ -7,8 +7,9 @@ import unittest
 
 from custom_components.cosa_local.diagnostics import export_diagnostics, async_get_config_entry_diagnostics
 from custom_components.cosa_local.protocol_core import mqtt_wire as wire
-from custom_components.cosa_local.protocol_core.transport import _PacketBudget, LocalMQTT, StartupPlan
-from tests.test_tls_transport import plan, ID, encode
+from custom_components.cosa_local.protocol_core.bootstrap import TemplateError, import_bootstrap
+from custom_components.cosa_local.protocol_core.transport import _PacketBudget, LocalMQTT
+from tests.test_local_auto import bootstrap
 
 
 class SecurityTests(unittest.IsolatedAsyncioTestCase):
@@ -72,11 +73,8 @@ class SecurityTests(unittest.IsolatedAsyncioTestCase):
             'PSK',
             'credential_digest',
         ):
-            with self.subTest(key=key):
-                obj = wire.decode_json(plan().config)
-                obj['endpoint']['nested'] = [{'settings': {key: 'synthetic-secret'}}]
-                with self.assertRaises(ValueError):
-                    StartupPlan(ID, encode(obj), plan().node_setup)
+            with self.subTest(key=key), self.assertRaises(TemplateError):
+                import_bootstrap(bootstrap(nested=[{'settings': {key: 'synthetic-secret'}}]))
 
     def test_diagnostics_allowlist_and_strict_types(self):
         source = {
@@ -104,13 +102,13 @@ class SecurityTests(unittest.IsolatedAsyncioTestCase):
                     'ssid': 'synthetic',
                     'profile': {'home': 22},
                     'access_token': 'synthetic',
-                    'startup_approved': True,
+                    'paired': True,
                 }
             )
         )
         self.assertEqual(
             await async_get_config_entry_diagnostics(None, entry),
-            {'simulation': True, 'closed': False, 'startup_approved': True},
+            {'simulation': True, 'closed': False, 'paired': True},
         )
 
     def test_diagnostic_details_allowlist(self):

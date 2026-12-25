@@ -1,6 +1,6 @@
 # Unit tests (no Home Assistant). Exact pins; update deliberately.
-pytest==9.1.1
-pytest-asyncio==1.4.0
-cryptography==50.0.1
-ruff==0.16.9
+pytest==9.2.0
+pytest-asyncio==1.5.0
+cryptography==51.0.1
+ruff==0.17.8
 mypy==2.5.0

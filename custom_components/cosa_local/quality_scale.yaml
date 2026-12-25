@@ -11,7 +11,7 @@ rules:
   brands: done
   common-modules: done
   config-flow: done
-  config-flow-test-coverage: todo
+  config-flow-test-coverage: done
   dependency-transparency:
     status: exempt
     comment: No Python packages beyond those of Home Assistant.
@@ -47,7 +47,7 @@ rules:
   reauthentication-flow:
     status: exempt
     comment: No account or password; a replaced device is paired from the options.
-  test-coverage: todo
+  test-coverage: done
 
   # Gold
   devices: done
@@ -59,12 +59,12 @@ rules:
     status: exempt
     comment: The device connects to Home Assistant, so its own address is not needed.
   docs-data-update: done
-  docs-examples: todo
+  docs-examples: done
   docs-known-limitations: done
   docs-supported-devices: done
   docs-supported-functions: done
   docs-troubleshooting: done
-  docs-use-cases: todo
+  docs-use-cases: done
   dynamic-devices:
     status: exempt
     comment: One entry is one device.

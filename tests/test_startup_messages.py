@@ -208,7 +208,6 @@ class StartupMessageTests(unittest.IsolatedAsyncioTestCase):
             packet_timeout=3,
             connect_timeout=2,
             command_timeout=0.5,
-            startup_timeout=2,
         )
         case.port = await case.t.start('127.0.0.1', 0)
 

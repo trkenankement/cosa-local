@@ -19,12 +19,12 @@ Program evde olmadığınız saatleri ele verdiği için yönetici olmayanlara g
 | İstatistik | Isıtma süresi, konfor, tasarruf tahmini; altta **Evinizin ısı karnesi** ve **Gaz ve faturalar** |
 | Cihaz | Termostat ayarları, bağlantı ve teknik bilgiler |
 
-1.3.0 bu ekranlarda yalnız İstatistik sekmesinin altına iki kutu ekledi. Kutular bilgi verir, termostata komut göndermez.
+İstatistik sekmesinin altındaki iki kutu yalnız bilgi verir, termostata komut göndermez.
 
 ![Isı karnesi, gaz ve faturalar](img/isi-karnesi.webp)
 
 - **Isıyı tutma**: 12 saat ısıtmasız kayıt birikince görünür.
-- **Isınma hızı** ve **ev kaçta ısınır**: 1.3.0 kurulduktan sonraki ilk 3 ısınmanın ardından görünür.
+- **Isınma hızı** ve **ev kaçta ısınır**: ölçülebilen ilk 3 ısınmanın ardından görünür.
 - **Soğuğun bedeli** ve fatura karşılaştırması: Enerji sayfasında gaz kaynağı gerekir. Gaz hangi birimle girildiyse o birimle gösterilir.
 
 Hesapların ayrıntısı: [ısı karnesi](isi-karnesi.md).

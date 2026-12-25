@@ -17,7 +17,6 @@ ORIGIN = 'http://panel.test/'  # answered by serve(), no network; the modules im
 FIXTURE = """
 window.requests=[]; window.rows=Array.from({length:7},(_,d)=>'3'.repeat(24)+'2'.repeat(12)+'4'.repeat(32)+'2'.repeat(20)+'3'.repeat(8));
 window.rev='a'.repeat(64); window.editable=true; window.mode='manual'; window.returnMode='manual'; window.interrupt=false;window.option='home';window.profiles={home:22,sleep:19,away:17,custom:23};window.duration=15;window.detection=true;window.online=true;window.pending=false;window.controlFail=false;
-window.oldBackend=false;
 // Like the real backend: depends on the program only, not on mode, profile or temperatures.
 window.programRevision=(week=rows)=>{let h=7;for(const c of week.join(''))h=(h*31+Number(c))>>>0;return h.toString(16).padStart(64,'0');};
 window.targetProfile=()=>rows.some(row=>row.includes('5'))?option:null;
@@ -28,10 +27,10 @@ window.fakeHass={language:'tr',config:{time_zone:'Europe/Istanbul'},user:{id:'fi
     const status={initialized:true,connected:online,live_ready:online,pending_write:pending};
     if(!online)return {available:false,simulation:true,editable:false,status};
     const normal=!pending&&['manual','schedule'].includes(mode);
-    return {available:true,simulation:true,editable:window.editable&&['manual','schedule'].includes(mode)&&!pending,reason:pending?'pending':window.editable&&['manual','schedule'].includes(mode)?null:'manual_required',lock_reason:pending?'pending':['manual','schedule'].includes(mode)?null:mode==='ventilation'?'ventilation':'mode',revision:rev,...(oldBackend?{}:{program_revision:programRevision()}),rows:[...rows],profiles:{...profiles},mode:window.mode,status,control:{target_profile:targetProfile(),temperature:23.8,humidity:54.4,rssi:-63,powerSource:'battery',target:profiles[option],option,heating:false,child_lock:false,detection,window_detected:false,duration,ventilation:mode==='ventilation',rollback_at:mode==='ventilation'?'2026-01-01T12:15:00Z':null,capabilities:{normal,manual_target:normal,ventilation_on:normal&&detection,ventilation_off:!pending&&mode==='ventilation'}}};}
+    return {available:true,simulation:true,editable:window.editable&&['manual','schedule'].includes(mode)&&!pending,lock_reason:pending?'pending':['manual','schedule'].includes(mode)?null:mode==='ventilation'?'ventilation':'mode',revision:rev,program_revision:programRevision(),rows:[...rows],profiles:{...profiles},mode:window.mode,status,control:{target_profile:targetProfile(),temperature:23.8,humidity:54.4,rssi:-63,powerSource:'battery',target:profiles[option],option,heating:false,child_lock:false,detection,window_detected:false,duration,ventilation:mode==='ventilation',rollback_at:mode==='ventilation'?'2026-01-01T12:15:00Z':null,capabilities:{normal,manual_target:normal,ventilation_on:normal&&detection,ventilation_off:!pending&&mode==='ventilation'}}};}
   if(msg.type==='cosa_local/statistics')return window.stats?structuredClone(window.stats):{available:false,simulation:true};
   if(msg.type==='cosa_local/program/draft'){
-    if(![rev,...(oldBackend?[]:[programRevision()])].includes(msg.revision))throw {code:'stale',message:'state changed'};
+    if(msg.revision!==programRevision())throw {code:'stale',message:'state changed'};
     const requested=[...msg.rows.join('')].filter((c,i)=>c!==rows.join('')[i]).length;
     // One command for the whole program: all of it or nothing.
     if(window.interrupt){pending=true;return {result:'interrupted',confirmed:0,requested,pending:true,conflict:false};}

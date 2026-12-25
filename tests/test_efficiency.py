@@ -185,5 +185,42 @@ class StatisticsOutdoorTests(unittest.TestCase):
         self.assertEqual(s.hourly(1, 'UTC', now=t + 120), [])
 
 
+class NothingToSayTests(unittest.TestCase):
+    """Too little to go by gives no number instead of a wrong one."""
+
+    design = e.emitters(flow.DEFAULTS)
+
+    def test_signature_needs_a_spread_and_a_rising_line(self):
+        self.assertIsNone(e.signature([(15 + i / 100, 0.3) for i in range(10)]))  # the same weather every day
+        self.assertIsNone(e.signature([(5 + 3 * i, 0.9 - i / 20) for i in range(10)]))  # colder, yet less heat
+        found = e.signature([(5 + 3 * i, 0.03 * (5 + 3 * i - 2)) for i in range(9)])
+        self.assertAlmostEqual(found['slope'], 0.03)
+        self.assertAlmostEqual(found['gains'], 2.0)
+
+    def test_no_saving_where_nothing_was_heated(self):
+        warm = [(22.0, 25.0, 3600)] * 5
+        self.assertIsNone(e.setpoint_saving(warm, 3.0))
+        self.assertIsNone(e.schedule_saving(warm, 22.0, 3.0))
+        self.assertIsNone(e.flow_saving(warm, lambda _r, _o: 45, 60, self.design, 15, 3.0))
+        self.assertIsNone(e.flow_saving([(21.0, 5.0, 3600)], lambda _r, _o: 45, None, self.design, 15, 3.0))
+
+    def test_warm_hours_do_not_dilute_the_flow_saving(self):
+        cold = [(21.0, 2.0, 3600)] * 4
+        alone, mixed = (
+            e.flow_saving(hours, lambda _r, _o: 45, 65, self.design, 15, 3.0)
+            for hours in (cold, cold + [(24.0, 26.0, 3600)] * 9)
+        )
+        self.assertEqual(alone, mixed)
+        self.assertGreater(alone['saving'], 0)
+
+    def test_cycling_loss_follows_the_published_table(self):
+        self.assertIsNone(e.cycling_loss(None))
+        self.assertIsNone(e.cycling_loss(0))
+        self.assertEqual(e.cycling_loss(5), 11.8)
+        self.assertAlmostEqual(e.cycling_loss(45), (6.8 + 4.1) / 2)
+        self.assertEqual(e.cycling_loss(180), 1.5)
+        self.assertAlmostEqual(e.cycling_loss(360), 0.75)
+
+
 if __name__ == '__main__':
     unittest.main()

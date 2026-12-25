@@ -2,6 +2,18 @@
 
 0.13.6, 0.13.13 ve 1.2.1 ayrı sürümler olarak yayımlanmadı.
 
+## 2.0.0
+
+Sadeleşme ve sağlamlık sürümü. Panelin görünümü, düğmeleri ve ayarları aynıdır; güncelledikten sonra bir şey yapmanız gerekmez.
+
+- **1.0 öncesinin kayıtları kaldırıldı**: 1.0'dan önce elle onaylanarak eklenmiş bir kayıt artık açılmaz; Home Assistant kaydı silip Cosa'yı yeniden eklemenizi söyler. 1.0 ve sonrasında eklenen kayıtlar etkilenmez.
+- **Daha sade**: Artık kullanılmayan bağlantı yolu ve eski panel sürümleri için duran artıklar çıkarıldı.
+- **Hata durumları denendi**: Dolu ya da bozuk disk, yarım kalan kapanış, kopan ağ, hasarlı kayıt gibi onlarca durum ilk kez otomatik olarak sınanıyor. Testler kodun %97'sine uğruyor.
+- **İstatistik**: Okunamayan tek bir saat artık yalnız atlanmaz, ayının kaydından da temizlenir. Diğer saatler aynen kalır.
+- **Örnekler**: Evde kimse yokken, iki saat daha ısıtmak, açık kalan pencere ve kopan bağlantı için [hazır otomasyonlar](https://github.com/trkenankement/cosa-local/blob/main/docs/ornekler.md).
+- **Belgeler**: Programı Home Assistant yürütürken kapalı geçen sürede kaçan program geçişi açılışta uygulanır; belgeler tersini söylüyordu.
+- Home Assistant 2026.12.0 ve 2026.12.3 ile denendi. Kayıtların biçimi değişmedi, gerekirse 1.3.4'e dönebilirsiniz.
+
 ## 1.3.4
 
 - **Biten günler bir daha yazılmaz**: Önceki sürüm, her 15 dakikada bütün geçmişi baştan yazıyordu. Artık her ay kendi dosyasında durur, biten ay bir daha yazılmaz. 15 dakikada yalnız son bir iki günün küçük dosyası yenilenir. Eski kayıtlarınız ilk çalışmada kendiliğinden taşınır.

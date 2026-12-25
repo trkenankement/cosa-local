@@ -74,9 +74,7 @@ export class Commands {
     const pending = this.#panel.isPending();
     if (error) {
       const code = failureCode(error);
-      // Older backends use one code for everything; their views have no program_revision.
-      const vague = code === 'lost' || (code === 'failed' && this.#panel.view?.program_revision === undefined);
-      return vague && pending ? 'unconfirmed' : code;
+      return code === 'lost' && pending ? 'unconfirmed' : code;
     }
     if (result?.conflict === true) return 'conflict';
     if (['confirmed', 'already_set'].includes(result?.result)) return result.result;

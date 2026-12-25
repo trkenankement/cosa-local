@@ -1,11 +1,8 @@
-"""HA-process local-only MQTT/TLS listener; one explicitly enrolled device.
+"""HA-process local-only MQTT/TLS listener for one paired device.
 
 Not a general MQTT broker: it serves the one paired Cosa device (verified on
-hardware, see docs/dogrulama.md) and nothing else. Authenticated, bounded
-discovery can observe a pre-enrolled peer without sending application
-messages. Never automatically replay captured mutable config on reconnect.
-Bootstrap approval is private, one-shot, expiring, and must be from a trusted
-HA layer.
+hardware, see docs/dogrulama.md) and nothing else. Every connection starts with
+the device's own last reported settings, never with a captured message.
 """
 
 from __future__ import annotations
@@ -19,7 +16,6 @@ import hmac
 import ipaddress
 import logging
 import os
-import re
 import ssl
 import socket
 import struct
@@ -29,8 +25,7 @@ from typing import Any
 
 from . import mqtt_wire as w
 from . import protocol as p
-from .credential_keys import has_credential_key
-from .runtime import Controller, LiveState, PendingStore, Unavailable
+from .runtime import Controller, PendingStore, Unavailable
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -58,26 +53,20 @@ def _topic_kind(topic: str) -> str:
 
 @dataclass(frozen=True, repr=False)
 class PeerAuth:
-    """Explicit local enrollment; a client ID alone is NOT authentication."""
+    """Login of the paired device; a client ID alone is NOT authentication."""
 
     client_id: str
-    certificate_sha256: bytes | None = field(default=None, repr=False)
-    credentials_sha256: bytes | None = field(default=None, repr=False)
+    credentials_sha256: bytes = field(repr=False)
     # Random per-entry key: the stored digest is HMAC-SHA256 instead of a bare hash.
     credentials_salt: bytes | None = field(default=None, repr=False)
 
     def __post_init__(self):
         if not isinstance(self.client_id, str) or not self.client_id or len(self.client_id) > 128:
             raise ValueError('invalid enrollment')
-        for digest in (self.certificate_sha256, self.credentials_sha256):
-            if digest is not None and (type(digest) is not bytes or len(digest) != 32):
-                raise ValueError('invalid enrollment digest')
-        if self.certificate_sha256 is None and self.credentials_sha256 is None:
-            raise ValueError('peer authentication required')
+        if type(self.credentials_sha256) is not bytes or len(self.credentials_sha256) != 32:
+            raise ValueError('invalid enrollment digest')
         if self.credentials_salt is not None and (
-            type(self.credentials_salt) is not bytes
-            or len(self.credentials_salt) != 32
-            or self.credentials_sha256 is None
+            type(self.credentials_salt) is not bytes or len(self.credentials_salt) != 32
         ):
             raise ValueError('invalid enrollment salt')
 
@@ -90,99 +79,34 @@ class PeerAuth:
         return hmac.new(salt, data, hashlib.sha256).digest() if salt is not None else hashlib.sha256(data).digest()
 
     @classmethod
-    def enroll(cls, connect: w.Connect, certificate_sha256: bytes | None = None) -> 'PeerAuth':
+    def enroll(cls, connect: w.Connect) -> 'PeerAuth':
         """Salted enrollment of a login that was already accepted."""
         salt = os.urandom(32)
         return cls(
             connect.client_id,
-            certificate_sha256=certificate_sha256,
             credentials_sha256=cls.digest_credentials(connect.username, connect.password, salt),
             credentials_salt=salt,
         )
 
-    def accepts(self, connect: w.Connect, certificate: bytes | None) -> bool:
+    def accepts(self, connect: w.Connect) -> bool:
         if not hmac.compare_digest(connect.client_id.encode(), self.client_id.encode()):
             return False
-        if self.certificate_sha256 is not None:
-            if not certificate or not hmac.compare_digest(
-                hashlib.sha256(certificate).digest(), self.certificate_sha256
-            ):
-                return False
-        if self.credentials_sha256 is not None:
-            if not connect.username or not connect.password:
-                return False
-            try:
-                digest = self.digest_credentials(connect.username, connect.password, self.credentials_salt)
-            except ValueError:
-                return False
-            if not hmac.compare_digest(digest, self.credentials_sha256):
-                return False
-        return True
+        if not connect.username or not connect.password:
+            return False
+        try:
+            digest = self.digest_credentials(connect.username, connect.password, self.credentials_salt)
+        except ValueError:
+            return False
+        return hmac.compare_digest(digest, self.credentials_sha256)
 
 
-def server_context(certfile: str, keyfile: str, *, client_ca: str | None = None) -> ssl.SSLContext:
+def server_context(certfile: str, keyfile: str) -> ssl.SSLContext:
     """No built-in keys, no outbound client, no trust bypass."""
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.set_ciphers('ECDHE+AESGCM')
     context.load_cert_chain(certfile, keyfile)
-    if client_ca is not None:
-        context.load_verify_locations(cafile=client_ca)
-        context.verify_mode = ssl.CERT_REQUIRED
     return context
-
-
-_NODE_KEYS = ('device', 'macAddress', 'name', 'version', 'serialNo')
-
-
-def _node_fields(node: Any) -> tuple[str, ...]:
-    if not isinstance(node, dict) or not all(
-        isinstance(node.get(k), str) and 0 < len(node[k]) <= 128 for k in _NODE_KEYS
-    ):
-        raise ValueError('invalid node identity')
-    if not re.fullmatch(r'[0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5}', node['macAddress']):
-        raise ValueError('invalid node identity')
-    return tuple(node[k].lower() if k == 'macAddress' else node[k] for k in _NODE_KEYS)
-
-
-@dataclass(frozen=True, repr=False)
-class StartupPlan:
-    """Private operator-reviewed config + nodeSetup, never a public payload API."""
-
-    identity: p.DeviceIdentity
-    config: bytes = field(repr=False)
-    node_setup: bytes = field(repr=False)
-
-    def __post_init__(self):
-        c, n = w.decode_json(self.config), w.decode_json(self.node_setup)
-        dev, node, ep = c.get('device'), n.get('node'), c.get('endpoint')
-        if (
-            c.get('action') != 'config'
-            or n.get('action') != 'nodeSetup'
-            or not isinstance(dev, dict)
-            or not isinstance(ep, dict)
-            or not isinstance(node, dict)
-            or dev.get('id') != self.identity.receiver
-            or node.get('device') != self.identity.receiver
-            or node.get('endpoint') != self.identity.endpoint
-            or node.get('id') != self.identity.node
-            or dev.get('hardwareVersion') != 'KKU1_230V'
-            or dev.get('version') != '3.4.0'
-            or node.get('version') != '3.4.0'
-            or ep.get('operationMode') != 'heating'
-        ):
-            raise ValueError('unvalidated startup scope or identity')
-        _node_fields(node)
-        # Reject credential-like keys in the imported startup material; location
-        # and existing device settings may be required by firmware, never log them.
-        if has_credential_key([c, n]):
-            raise ValueError('credential field in startup material')
-
-    def matches_request(self, request: Any) -> bool:
-        try:
-            return _node_fields(request) == _node_fields(w.decode_json(self.node_setup)['node'])
-        except (ValueError, KeyError, TypeError):
-            return False
 
 
 class _PacketBudget:
@@ -210,21 +134,9 @@ class _PacketBudget:
 
 
 @dataclass(repr=False)
-class _Probe:
-    """Disposable state of one observed login; never a Controller session."""
-
-    observed: LiveState
-    plan: Any
-    subscriptions: set[str] = field(default_factory=set)
-    sequence: int = 0
-
-
-@dataclass(repr=False)
 class _Session:
     writer: asyncio.StreamWriter
     sid: str
-    plan: Any
-    approved_until: float
     subscriptions: set[str] = field(default_factory=set)
     config_sent: bool = False
     node_sent: bool = False
@@ -237,7 +149,6 @@ class _Session:
     # When settings were left out: the time to send them after all.
     complete_at: float | None = None
     waiting: list[tuple[str, bytes]] = field(default_factory=list)
-    boot_complete: bool = False
     update_check_at: float | None = None
     send_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     # Source address and handler task of the authenticated login; only the
@@ -281,31 +192,24 @@ class LocalMQTT:
         context: ssl.SSLContext,
         store: PendingStore,
         *,
+        auto: Any,
         packet_timeout: float = 95,
         connect_timeout: float = 10,
         command_timeout: float = 8,
-        startup_timeout: float = 30,
-        auto: Any = None,
         pairing_until: float | None = None,
         on_paired: Any = None,
         on_state: Any = None,
         auto_reconcile: bool = False,
         on_fatal: Any = None,
     ):
-        if (
-            context.protocol != ssl.PROTOCOL_TLS_SERVER
-            or context.minimum_version < ssl.TLSVersion.TLSv1_2
-            or (auth is not None and auth.certificate_sha256 is not None and context.verify_mode != ssl.CERT_REQUIRED)
-        ):
+        if context.protocol != ssl.PROTOCOL_TLS_SERVER or context.minimum_version < ssl.TLSVersion.TLSv1_2:
             raise ValueError('secure TLS server context required')
-        # Automatic mode may start unpaired with the pairing window closed (no
-        # device IP set): every login is refused until open_pairing().
-        if auth is None and auto is None:
-            raise ValueError('peer authentication required')
-        if auto is not None and auto.identity != identity:
+        if auto.identity != identity:
             raise ValueError('startup identity mismatch')
-        # Automatic mode: the HA entry owns a reviewed template and re-states
-        # the device's own last reported settings on every connection.
+        # The HA entry owns a reviewed template and re-states the device's own
+        # last reported settings on every connection. Without ``auth`` it starts
+        # unpaired; with the pairing window closed (no device IP set) every
+        # login is refused until open_pairing().
         self._auto = auto
         # Callable returning the outdoor temperature in C (or None); answers the
         # device's WeatherInfoRequest like the vendor cloud does.
@@ -322,11 +226,10 @@ class LocalMQTT:
         # Called once when the listener stops for good (not on a normal close),
         # so the HA layer can tell the owner and reload instead of sitting idle.
         self._on_fatal = on_fatal
-        if not 0 < packet_timeout <= 120 or not 0 < connect_timeout <= 30 or not 0 < startup_timeout <= 120:
+        if not 0 < packet_timeout <= 120 or not 0 < connect_timeout <= 30:
             raise ValueError('invalid connection timeouts')
         self.identity, self.auth, self.context = identity, auth, context
         self.packet_timeout, self.connect_timeout = packet_timeout, connect_timeout
-        self.startup_timeout = startup_timeout
         self.controller = Controller(
             identity,
             self,
@@ -335,8 +238,7 @@ class LocalMQTT:
             ready_check=self._routes_ready,
             auto_reconcile=auto_reconcile,
         )
-        if auto is not None:
-            self.controller.restore_unconfirmed(auto.state.unconfirmed)
+        self.controller.restore_unconfirmed(auto.state.unconfirmed)
         self._settling: asyncio.Task | None = None
         # Sessions in a row that ended before the device reported what was left out.
         self._shortened_starts = 0
@@ -348,17 +250,6 @@ class LocalMQTT:
         self._session: _Session | None = None
         self._task: asyncio.Task | None = None
         self._handlers: dict[asyncio.Task, asyncio.StreamWriter] = {}
-        self._approval: tuple[StartupPlan, float] | None = None
-        self._discovery_plan: StartupPlan | None = None
-        self._discovery_enabled = False
-        self._probe_writer: asyncio.StreamWriter | None = None
-        self._probe_last: float | None = None
-        self._probe_routes = False
-        self._probe_node = False
-        self._probe_receiver = False
-        self._probe_thermostat = False
-        self._probe_snapshot = False
-        self._probe_retry_after = 0.0
         self._closing = False
         self._stopped = False
         self._subscriptions = frozenset(
@@ -380,7 +271,7 @@ class LocalMQTT:
         return not self._takeover_candidate(peer)
 
     def _takeover_candidate(self, peer: str | None) -> bool:
-        """Automatic mode, paired, and the same source address as the live session.
+        """Paired, and the same source address as the live session.
 
         After a silent drop (Wi-Fi blip) the device reconnects before the old
         TCP session times out. The address alone is not trusted: the newcomer
@@ -388,21 +279,16 @@ class LocalMQTT:
         """
         s = self._session
         return bool(
-            self._auto is not None
-            and self.auth is not None
-            and s is not None
-            and s.task is self._task
-            and s.peer is not None
-            and peer == s.peer
+            self.auth is not None and s is not None and s.task is self._task and s.peer is not None and peer == s.peer
         )
 
-    def _takeover_ok(self, connect: w.Connect, cert, peer: str | None) -> bool:
+    def _takeover_ok(self, connect: w.Connect, peer: str | None) -> bool:
         """A live session yields only to the paired device itself (MQTT 3.1.1 §3.1.4-2).
 
         Unlike _login_ok this never pairs, restores a previous pairing or
         upgrades a digest: during a pairing window no takeover happens.
         """
-        return self.auth is not None and self._takeover_candidate(peer) and self.auth.accepts(connect, cert)
+        return self.auth is not None and self._takeover_candidate(peer) and self.auth.accepts(connect)
 
     async def _take_over(self) -> bool:
         """Close the live session, then let the caller start a fresh one."""
@@ -423,11 +309,8 @@ class LocalMQTT:
         return bool(done)
 
     async def drop_session(self) -> None:
-        """Close the device's connection; it reconnects by itself and reports its
-        full state. Only in automatic mode, where a login needs no approval."""
+        """Close the device's connection; it reconnects by itself and reports its full state."""
         s, task = self._session, self._task
-        if self._auto is None:
-            raise Unavailable('automatic startup mode required')
         if s is None or task is None or s.task is not task:
             return
         _LOGGER.info('Cosa Local: closing the device session to read its state again')
@@ -437,31 +320,14 @@ class LocalMQTT:
         s = self._session
         return bool(s and s.config_sent and s.node_sent and self._subscriptions <= s.subscriptions)
 
-    def enable_discovery(self, plan: StartupPlan | None) -> None:
-        """Observe only an explicitly enrolled peer; never send startup or control.
-
-        Without a bootstrap only CONNECT is visible, not the full device
-        identity or telemetry. Discovery is not first-time provisioning.
-        """
-        if (
-            self._closing
-            or self._stopped
-            or (plan is not None and plan.identity != self.identity)
-            or (plan is None and (self._approval or self._session))
-            or (self._discovery_enabled and self._discovery_plan is None and plan is not None)
-        ):
-            raise ValueError('invalid discovery scope')
-        self._discovery_plan = plan
-        self._discovery_enabled = True
-
     @property
     def pairing(self) -> bool:
         return self.auth is None and self._pairing_until is not None and monotonic() <= self._pairing_until
 
     def open_pairing(self, seconds: float) -> None:
         """Explicit admin action: accept the next device login once (TOFU)."""
-        if self._auto is None or not 0 < seconds <= 3600:
-            raise ValueError('pairing requires automatic startup mode')
+        if not 0 < seconds <= 3600:
+            raise ValueError('invalid pairing window')
         if self.auth is not None:
             # A failed or abandoned re-pair must not lock the paired device out.
             self._previous_auth = self.auth
@@ -492,26 +358,21 @@ class LocalMQTT:
             self._pairing_peer = None
             self._restore_expired_pairing()
 
-    def _login_ok(self, connect: w.Connect, cert, peer) -> bool:
+    def _login_ok(self, connect: w.Connect, peer) -> bool:
         self._restore_expired_pairing()
         if self.auth is not None:
-            ok = self.auth.accepts(connect, cert)
+            ok = self.auth.accepts(connect)
             if ok and peer:
                 self._trusted_peer = peer
-            if (
-                ok
-                and self.auth.credentials_salt is None
-                and self.auth.credentials_sha256 is not None
-                and self._on_paired is not None
-            ):
+            if ok and self.auth.credentials_salt is None and self._on_paired is not None:
                 # One-time upgrade of an unsalted digest, using the login just verified.
                 try:
-                    self.auth = PeerAuth.enroll(connect, self.auth.certificate_sha256)
+                    self.auth = PeerAuth.enroll(connect)
                     self._on_paired(self.auth)
                 except ValueError:
                     pass
             return ok
-        if self._previous_auth is not None and self._previous_auth.accepts(connect, cert):
+        if self._previous_auth is not None and self._previous_auth.accepts(connect):
             # The paired device came back during a re-pair window: keep it.
             self.auth, self._previous_auth, self._pairing_until = self._previous_auth, None, None
             self._trusted_peer = peer or self._trusted_peer
@@ -554,140 +415,13 @@ class LocalMQTT:
         return True
 
     def connection_status(self) -> dict[str, bool]:
-        now = monotonic()
-        approved = bool(self._approval and now <= self._approval[1])
-        recent = self._probe_last is not None and now - self._probe_last <= 120
         # Fixed booleans only; neither peer identity nor occupancy is exported.
         return {
-            'discovery_enabled': self._discovery_enabled and not self._stopped,
-            'discovery_only': self._discovery_enabled and self._discovery_plan is None and not self._stopped,
-            'discovery_peer_recent': bool(recent),
-            'discovery_routes_observed': bool(recent and self._probe_routes),
-            'discovery_node_observed': bool(recent and self._probe_node),
-            'discovery_receiver_observed': bool(recent and self._probe_receiver),
-            'discovery_thermostat_observed': bool(recent and self._probe_thermostat),
-            'discovery_snapshot_observed': bool(recent and self._probe_snapshot),
-            'discovery_active': self._probe_writer is not None,
-            'startup_approved': approved,
-            'automatic_startup': self._auto is not None,
             # A read changes nothing: an expired re-pair counts as paired
             # until the tick or the next login restores it.
             'pairing_open': self.pairing,
             'paired': (self.auth is not None or self._pairing_expired()) and not self._stopped,
-            'startup_approval_required': bool(
-                self._discovery_plan is not None and not self._stopped and self._session is None and not approved
-            ),
         }
-
-    async def _observe(self, reader, writer, plan):
-        """Bounded MQTT control packets only; no config, nodeSetup or writes.
-
-        No Controller session is created. The probe cannot make entities ready,
-        clear a pending write, or accept an arbitrary topic. An authenticated
-        connection remains a limited observation, not proof of operation.
-        """
-        self._probe_last = monotonic()
-        self._probe_routes = False
-        self._probe_node = False
-        self._probe_receiver = False
-        self._probe_thermostat = False
-        self._probe_snapshot = False
-        if self._probe_last < self._probe_retry_after:
-            await self._refuse(writer)
-            return
-        self._probe_retry_after = self._probe_last + 30
-        self._probe_writer = writer
-        deadline = monotonic() + 16
-        probe = _Probe(LiveState(self.identity), plan)
-        budget = self._budget()
-        try:
-            writer.write(w.packet(0x20, b'\x00\x00'))
-            await asyncio.wait_for(writer.drain(), 2)
-            for _ in range(32):
-                remaining = deadline - monotonic()
-                if remaining <= 0 or self._closing or self._approval:
-                    return
-                head, body = await asyncio.wait_for(w.read_packet(reader), remaining)
-                budget.consume(len(body))
-                if head == 0xE0 and not body:
-                    return
-                reply = self._probe_packet(probe, head, body)
-                if reply is not None:
-                    writer.write(reply)
-                    await asyncio.wait_for(writer.drain(), min(2, max(0.01, deadline - monotonic())))
-        finally:
-            if self._probe_writer is writer:
-                self._probe_writer = None
-
-    def _probe_packet(self, probe: _Probe, head: int, body: bytes) -> bytes | None:
-        """Look at one packet of a probed device; the MQTT answer to send, if any."""
-        if head == 0x82:
-            reply = self._subscribed(probe.subscriptions, body)
-            self._probe_routes = self._subscriptions <= probe.subscriptions
-            return reply
-        if head >> 4 == 3:
-            topic, raw = w.parse_publish(head, body)
-            if topic not in (self._node_topic, self.identity.telemetry_topic, self._event_topic, self._update_topic):
-                raise w.WireError('unexpected discovery topic')
-            if topic == self._node_topic:
-                self._probe_node_request(probe, w.decode_json(raw))
-            elif topic == self.identity.telemetry_topic:
-                self._probe_telemetry(probe, topic, w.decode_json(raw))
-            # Event/update payloads are ignored; no application reply.
-            return None
-        if head == 0xC0 and not body:
-            return w.packet(0xD0)
-        raise w.WireError('unsupported discovery packet')
-
-    def _probe_node_request(self, probe: _Probe, request) -> None:
-        node = request.get('node')
-        if (
-            request.get('action') != 'nodeSetup'
-            or not isinstance(node, dict)
-            or node.get('device') != self.identity.receiver
-        ):
-            raise w.WireError('node identity mismatch')
-        _node_fields(node)
-        if probe.plan is not None:
-            if not probe.plan.matches_request(node):
-                raise w.WireError('node identity mismatch')
-            self._probe_node = True
-
-    def _probe_telemetry(self, probe: _Probe, topic: str, message) -> None:
-        action = message.get('action')
-        data = message.get('telemetries') if action == 'telemetries' else message
-        if action not in ('telemetries', 'deviceSetTemp') or not isinstance(data, dict):
-            return
-        probe.sequence += 1
-        if not probe.observed.ingest(p.Telemetry('probe', probe.sequence, topic, action, data)):
-            return
-        if action == 'telemetries':
-            if self.identity.receiver_echo(data) and p.CONTROL_FIELDS <= data.keys():
-                self._probe_receiver = True
-            if (
-                data.get('node') == self.identity.node
-                and p.number(data.get('temperature'), -30, 60)
-                and p.number(data.get('humidity'), 0, 100)
-            ):
-                self._probe_thermostat = True
-        self._probe_snapshot = probe.observed.snapshot() is not None
-
-    def approve_startup(self, plan: StartupPlan, *, ttl: float = 120) -> None:
-        """Explicitly authorize one config send (may change device settings)."""
-        if (
-            self._closing
-            or self._stopped
-            or self._session
-            or plan.identity != self.identity
-            or (self._discovery_enabled and self._discovery_plan is None)
-            or not 0 < ttl <= 300
-        ):
-            raise ValueError('invalid startup approval')
-        self._approval = (plan, monotonic() + ttl)
-        # A probe never becomes a writable session. Close it and require a
-        # fresh authenticated CONNECT for the one-shot startup approval.
-        if self._probe_writer is not None:
-            self._probe_writer.close()
 
     @staticmethod
     def _local_host(host: str) -> bool:
@@ -843,12 +577,10 @@ class LocalMQTT:
     def _budget(self):
         return _PacketBudget(self.PACKET_RATE, self.PACKET_BURST, self.BYTE_RATE, self.BYTE_BURST)
 
-    async def _send(self, session: _Session, data: bytes, *, startup: bool = False) -> None:
+    async def _send(self, session: _Session, data: bytes) -> None:
         async with session.send_lock:
             if self._closing or self._session is not session or session.writer.is_closing():
                 raise ConnectionError('session closed')
-            if startup and monotonic() >= session.approved_until:
-                raise w.WireError('startup approval expired')
             session.writer.write(data)
             await asyncio.wait_for(session.writer.drain(), 5)
 
@@ -883,32 +615,16 @@ class LocalMQTT:
             peer = (writer.get_extra_info('peername') or (None,))[0]
             if not await self._admit(connect, writer, peer):
                 return
-            # No await between claiming the sole authenticated slot and
-            # consuming the one-shot approval. Concurrent peers cannot replace it.
+            # No await between claiming the sole authenticated slot and opening
+            # the session. Concurrent peers cannot replace it.
             if not self._claim_slot():
                 return
-            approval = self._take_approval()
-            if approval is None:
-                del connect, body
-                if self._discovery_enabled:
-                    await self._observe(reader, writer, self._discovery_plan)
-                else:
-                    await self._refuse(writer)
-                return
-            plan, until = approval
-            session = _Session(
-                writer,
-                self.controller.connected(),
-                plan,
-                min(until, monotonic() + self.startup_timeout),
-                peer=peer,
-                task=self._task,
-            )
+            session = _Session(writer, self.controller.connected(), peer=peer, task=self._task)
             self._session = session
             await self._send(session, w.packet(0x20, b'\x00\x00'))
             keepalive = connect.keepalive
             _LOGGER.info('Cosa Local: device connected (keepalive %ss)', keepalive)
-            del connect, body, approval
+            del connect, body
             await self._serve(session, reader, budget, keepalive)
         except (OSError, ValueError, ConnectionError, Unavailable, asyncio.IncompleteReadError, TimeoutError) as exc:
             # Only the exception class and our own fixed WireError texts are
@@ -927,11 +643,10 @@ class LocalMQTT:
     async def _admit(self, connect: w.Connect, writer: asyncio.StreamWriter, peer: str | None) -> bool:
         """Check the login; a refused one is answered and logged here."""
         tls = writer.get_extra_info('ssl_object')
-        cert = tls.getpeercert(binary_form=True) if tls else None
         # A live session is never displaced by an unauthenticated or
         # differently authenticated login, nor by a pairing login.
         live = bool(self._task and not self._task.done())
-        if tls and (self._takeover_ok(connect, cert, peer) if live else self._login_ok(connect, cert, peer)):
+        if tls and (self._takeover_ok(connect, peer) if live else self._login_ok(connect, peer)):
             # Live: the paired device logged in again from the same address;
             # its previous connection is dead or about to be.
             return await self._take_over() if live else True
@@ -969,51 +684,26 @@ class LocalMQTT:
         self._task = current
         return True
 
-    def _take_approval(self) -> tuple[Any, float] | None:
-        """(startup plan, valid until). A one-shot approval cannot be used again,
-        even if the connection ends before the startup settings are sent."""
-        # Automatic mode: every authenticated connection gets the startup sequence.
-        approval = self._approval if self._auto is None else (self._auto, monotonic() + self.startup_timeout)
-        self._approval = None
-        return approval if approval and monotonic() <= approval[1] else None
-
     async def _serve(
         self, session: _Session, reader: asyncio.StreamReader, budget: _PacketBudget, keepalive: int
     ) -> None:
         """Answer the device's packets until it logs out."""
         timeout = min(self.packet_timeout, max(2, 1.5 * keepalive)) if keepalive else self.packet_timeout
         while not self._closing:
-            remaining = session.approved_until - monotonic()
-            if not session.boot_complete and remaining <= 0:
-                self._startup_expired(session)
-                continue
-            # Automatic mode never ends a session because a slow node (e.g.
-            # a battery thermostat after power-on) reports late.
-            wait = timeout if session.boot_complete or self._auto is not None else min(timeout, remaining)
-            head, body = await self._next_packet(session, reader, wait)
+            # A slow node (e.g. a battery thermostat after power-on) may report
+            # late: only silence ends the session, never an incomplete state.
+            head, body = await self._next_packet(session, reader, timeout)
             budget.consume(len(body))
-            if not session.boot_complete and monotonic() >= session.approved_until:
-                # A late packet (e.g. the thermostat's nodeSetup) must not be sent as startup.
-                self._startup_expired(session)
             if head == 0xE0 and not body:
                 _LOGGER.info('Cosa Local: device disconnected')
                 return
             await self._packet(session, head, body)
-            if not session.boot_complete and self.controller.snapshot() is not None:
-                session.boot_complete = True
-
-    def _startup_expired(self, session: _Session) -> None:
-        if self._auto is None:
-            raise w.WireError('startup approval expired')
-        # Automatic mode keeps the device session; entities stay
-        # unavailable until a coherent fresh state is reported.
-        session.boot_complete = True
 
     async def _packet(self, session: _Session, head: int, body: bytes) -> None:
         if head == 0x82:
             await self._send(session, self._subscribed(session.subscriptions, body))
             if self.identity.control_topic in session.subscriptions and not session.config_sent:
-                await self._send_config(session)
+                await self._begin_startup(session)
             await self._send_subscription(session)
         elif head >> 4 == 3:
             topic, raw = w.parse_publish(head, body)
@@ -1034,14 +724,6 @@ class LocalMQTT:
                 subscriptions.add(topic)
             codes.append(0 if known else 0x80)
         return w.packet(0x90, struct.pack('!H', pid) + bytes(codes))
-
-    async def _send_config(self, session: _Session) -> None:
-        if self._auto is not None:
-            await self._begin_startup(session)
-            return
-        await self.controller.mark_startup_pending(session.sid)
-        await self._send(session, w.publish_packet(self.identity.control_topic, session.plan.config), startup=True)
-        session.config_sent = True
 
     async def _next_packet(self, s: _Session, reader: asyncio.StreamReader, wait: float):
         """The next packet; startup settings that fall due before it are sent first."""
@@ -1126,12 +808,7 @@ class LocalMQTT:
             await self._receive(s, topic, raw)
 
     async def _send_subscription(self, s: _Session) -> None:
-        if (
-            self._auto is None
-            or s.report_until is not None
-            or s.subscription_sent
-            or self._auto.subscription_topic not in s.subscriptions
-        ):
+        if s.report_until is not None or s.subscription_sent or self._auto.subscription_topic not in s.subscriptions:
             return
         message = self._auto.subscription()
         if message is not None:
@@ -1207,27 +884,20 @@ class LocalMQTT:
             return
         if action == 'OTACheckUpdateState':
             self._update_check(s, monotonic())
-        if topic == self._node_topic and self._auto is not None:
+        if topic == self._node_topic:
             reply = self._auto.node_reply(obj.get('node')) if action == 'nodeSetup' else None
             if reply is None:
                 if action != 'nodeSetup':
                     return
                 raise w.WireError('node identity mismatch')
             if not s.node_sent:
-                await self._send(s, w.publish_packet(self.identity.control_topic, reply), startup=not s.boot_complete)
+                await self._send(s, w.publish_packet(self.identity.control_topic, reply))
                 s.node_sent = True
                 if getattr(self._auto, 'learned', False) and self._on_state is not None:
                     self._auto.learned = False
                     self._on_state()  # keep the thermostat identity learned from the first request
             return
-        if topic == self._node_topic:
-            if action != 'nodeSetup' or not s.plan.matches_request(obj.get('node')):
-                raise w.WireError('node identity mismatch')
-            if not s.node_sent:
-                await self._send(s, w.publish_packet(self.identity.control_topic, s.plan.node_setup), startup=True)
-                s.node_sent = True
-            return
-        if topic == self._event_topic and action == 'WeatherInfoRequest' and self._auto is not None:
+        if topic == self._event_topic and action == 'WeatherInfoRequest':
             value: Any = None
             if callable(self.outdoor_temperature):
                 try:
@@ -1245,7 +915,7 @@ class LocalMQTT:
         if topic != self.identity.telemetry_topic:
             # Observe nothing else from event/OTA channels, never send an OTA reply.
             return
-        if self._auto is not None and action in ('telemetries', 'deviceSetTemp'):
+        if action in ('telemetries', 'deviceSetTemp'):
             data = obj.get('telemetries') if action == 'telemetries' else obj
             if isinstance(data, dict) and self._auto.state.update(action, data) and self._on_state is not None:
                 self._on_state()
@@ -1272,17 +942,6 @@ class LocalMQTT:
     async def close(self) -> None:
         self._closing = True
         self._stopped = True
-        self._approval = None
-        self._discovery_plan = None
-        self._discovery_enabled = False
-        self._probe_last = None
-        self._probe_routes = False
-        self._probe_node = False
-        self._probe_receiver = False
-        self._probe_thermostat = False
-        self._probe_snapshot = False
-        if self._probe_writer is not None:
-            self._probe_writer.close()
         accept = self._accept_task
         self._accept_task = None
         if accept is not None and accept is not asyncio.current_task():

@@ -114,13 +114,11 @@ class ProgramTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.c.program_revision(), revision)
         self.assertEqual(program_view(self.runtime)['program_revision'], revision)
         self.assertNotEqual(self.c.control_revision(), control)
-        with self.assertRaises(StaleState):
-            await self.apply(revision=control)
+        for other in (control, self.c.control_revision()):  # of all settings, not of the program
+            with self.assertRaises(StaleState):
+                await self.apply(revision=other)
         self.assertEqual((await self.apply(revision=revision))['result'], 'confirmed')
         self.assertNotEqual(self.c.program_revision(), revision)
-
-    async def test_full_control_revision_is_accepted_too(self):
-        self.assertEqual((await self.apply(revision=self.c.control_revision()))['result'], 'confirmed')
 
     async def test_draft_needs_normal_heating(self):
         revision, draft = self.c.program_revision(), self.draft()
@@ -132,15 +130,14 @@ class ProgramTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_pending_read_only(self):
         self.c.pending = True
-        self.assertEqual(program_view(self.runtime)['reason'], 'pending')
+        self.assertEqual(program_view(self.runtime)['lock_reason'], 'pending')
         with self.assertRaises(Unavailable):
             await self.apply()
         self.assertEqual(self.sent, [])
 
     async def test_lock_reason_names_the_cause(self):
-        # Legacy 'reason' stays as before; 'lock_reason' says why for the panel.
         view = program_view(self.runtime)
-        self.assertIsNone(view['reason'])
+        self.assertTrue(view['editable'])
         self.assertIsNone(view['lock_reason'])
         cases = (('ventilation', {'mode': 'ventilation'}), ('mode', {'mode': 'station'}), ('mode', {'mode': 'auto'}))
         for lock, attrs in cases:
@@ -149,7 +146,6 @@ class ProgramTests(unittest.IsolatedAsyncioTestCase):
                     setattr(self.peer, k, v)
                 self.peer._seed()
                 view = program_view(self.runtime)
-                self.assertEqual(view['reason'], 'manual_required')
                 self.assertEqual(view['lock_reason'], lock)
                 self.assertFalse(view['editable'])
         self.peer.mode = 'ventilation'
@@ -161,13 +157,13 @@ class ProgramTests(unittest.IsolatedAsyncioTestCase):
     async def test_lock_reason_open_window(self):
         self.peer._emit({'endpoint': self.peer.identity.endpoint, 'openWindowState': True})
         view = program_view(self.runtime)
-        self.assertEqual(view['reason'], 'manual_required')
+        self.assertFalse(view['editable'])
         self.assertEqual(view['lock_reason'], 'window')
 
     async def test_lock_reason_pending(self):
         self.c.pending = True
         view = program_view(self.runtime)
-        self.assertEqual(view['reason'], 'pending')
+        self.assertFalse(view['editable'])
         self.assertEqual(view['lock_reason'], 'pending')
 
     async def test_schedule_mode_not_changed(self):
@@ -182,7 +178,7 @@ class ProgramTests(unittest.IsolatedAsyncioTestCase):
     async def test_unknown_code_not_overwritten(self):
         self.peer.program = '1' + self.peer.program[1:]
         self.peer._seed()
-        self.assertEqual(program_view(self.runtime)['reason'], 'unknown_code')
+        self.assertEqual(program_view(self.runtime)['lock_reason'], 'unknown_code')
         with self.assertRaises(ValueError):
             await apply_draft(self.runtime, self.c.program_revision(), ['2' * 96] * 7)
         self.assertEqual(self.sent, [])
@@ -281,7 +277,7 @@ class ProgramTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(self.peer.identity.endpoint, json.dumps(view))
         self.assertNotIn(self.c.session, json.dumps(view))
         self.c.disconnected(self.peer.sid)
-        self.assertEqual(set(program_view(self.runtime)), {'available', 'simulation', 'editable', 'reason'})
+        self.assertEqual(set(program_view(self.runtime)), {'available', 'simulation', 'editable'})
 
     async def test_closed_entry(self):
         rev = self.c.program_revision()
@@ -306,6 +302,6 @@ class ProgramTests(unittest.IsolatedAsyncioTestCase):
     async def test_auto_mode_pending_marker_editable(self):
         self.c.pending = True
         self.c.auto_reconcile = True
-        self.assertIsNone(program_view(self.runtime)['reason'])
+        self.assertIsNone(program_view(self.runtime)['lock_reason'])
         self.c.auto_reconcile = False
-        self.assertEqual(program_view(self.runtime)['reason'], 'pending')
+        self.assertEqual(program_view(self.runtime)['lock_reason'], 'pending')

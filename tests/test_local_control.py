@@ -191,6 +191,24 @@ class MissedTransitionTests(unittest.TestCase):
         self.run_until(AT_HOME)
         self.assertEqual(self.stored['data'], {'profile': None})
 
+    def test_unreadable_store_starts_without_a_memory(self):
+        async def fail():
+            raise OSError('secret path')
+
+        lc, calls = fake({'ha_schedule': True}, [snap()], [0.0])
+        with self.assertLogs('custom_components.cosa_local', 'WARNING') as logged:
+            asyncio.run(lc.attach(SimpleNamespace(async_load=fail)))
+        self.assertIn('could not be loaded (OSError)', logged.output[0])
+        self.assertNotIn('secret path', logged.output[0])
+        self.assertEqual(calls, [])
+
+    def test_program_with_unknown_codes_changes_nothing(self):
+        """Such a program is only shown: which profile it means is not known."""
+        unknown = snap('station', prog=p.WeeklyProgram(('9' * 96,) * 7))
+        lc, calls = fake({'ha_schedule': True}, [unknown], [100.0])
+        asyncio.run(lc.tick(AT_HOME))
+        self.assertEqual(calls, [])
+
     def test_unreadable_slot_is_ignored(self):
         self.stored['data'] = {'profile': None, 'slot': 'x'}
         self.assertEqual(self.after_start(AT_SLEEP), [])

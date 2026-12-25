@@ -22,3 +22,8 @@ updates:
           - "*"
     cooldown:
       default-days: 5
+    ignore:
+      # Kept at the versions that Home Assistant itself installs, see requirements_test_ha.txt.
+      - dependency-name: habluetooth
+      - dependency-name: numpy
+      - dependency-name: paho-mqtt

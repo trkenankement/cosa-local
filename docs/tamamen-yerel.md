@@ -59,8 +59,7 @@ Bu yol gerçek cihazla henüz doğrulanmadı. Denerseniz sonucu bir issue olarak
 
 Bilmeniz gerekenler:
 
-- Home Assistant kapalıyken program ilerlemez. Yeniden açılınca termostat manueldeyse o ayar bir sonraki program geçişine kadar korunur.
-- Termostatla bağlantı kesilip geri gelirse arada kaçan geçiş varsa yalnız güncel profil uygulanır.
+- Home Assistant kapalıyken ya da bağlantı yokken program ilerlemez. Geri gelince, o arada bir program geçişi kaçtıysa yalnız o an geçerli profil uygulanır. Geçiş kaçmadıysa elle seçtiğiniz ayar bir sonraki geçişe kadar kalır.
 - Cihazın kendi gece modunun manuel modda da devreye girip girmediği henüz bilinmiyor, ilk gece izleyin.
 
 ## Uygulama üzerinden başka bir yol var mı

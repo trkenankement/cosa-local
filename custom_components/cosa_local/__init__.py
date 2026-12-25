@@ -35,9 +35,12 @@ async def async_setup(hass, config):
 def setup_failure(err: BaseException) -> str:
     """Translation key for a failed entry setup; no private details in the text."""
     from .device_store import StoreError
-    from .private import EnrollmentError
+    from .ha_runtime import OldEntryError
+    from .private import EntryStoreError
 
-    if isinstance(err, (StoreError, EnrollmentError)):
+    if isinstance(err, OldEntryError):
+        return 'entry_too_old'
+    if isinstance(err, (StoreError, EntryStoreError)):
         return 'store_invalid'
     if isinstance(err, OSError) and err.errno == errno.EADDRINUSE:
         return 'port_in_use'
@@ -92,12 +95,12 @@ async def _open_runtime(hass, entry):
         # another machine, DHCP change): point the owner to Reconfigure.
         listen_address_issue(hass, entry, isinstance(err, OSError) and err.errno == errno.EADDRNOTAVAIL)
         reason = setup_failure(err)
-        if reason != 'store_invalid':
+        if reason not in ('store_invalid', 'entry_too_old'):
             raise ConfigEntryNotReady(translation_domain=DOMAIN, translation_key=reason) from None
-        if await store_permissions_issue(hass, entry):
+        if reason == 'store_invalid' and await store_permissions_issue(hass, entry):
             # Only the owner or mode is wrong: Repairs offers to fix it.
             raise ConfigEntryError(translation_domain=DOMAIN, translation_key='store_permissions') from None
-        # Retrying cannot repair a damaged or unreadable private store.
+        # Retrying cannot repair a damaged or unreadable private store, nor an old entry.
         raise ConfigEntryError(translation_domain=DOMAIN, translation_key=reason) from None
     listen_address_issue(hass, entry, False)
     ir.async_delete_issue(hass, DOMAIN, 'store_permissions_' + entry.entry_id)

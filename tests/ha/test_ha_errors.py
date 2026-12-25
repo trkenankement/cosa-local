@@ -5,6 +5,7 @@ homeassistant.
 """
 
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 
@@ -16,6 +17,7 @@ from homeassistant.data_entry_flow import FlowResultType  # noqa: E402
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError  # noqa: E402
 from homeassistant.helpers import entity_registry as er  # noqa: E402
 from homeassistant.helpers.translation import async_get_translations  # noqa: E402
+from homeassistant.util import dt as dt_util  # noqa: E402
 from tests.fakes import FakeRuntime  # noqa: E402
 
 DOMAIN = 'cosa_local'
@@ -104,8 +106,8 @@ async def test_whole_panel_can_be_tried_without_a_device(hass, hass_ws_client, s
     assert float(advice.state) == view['flow']['recommended']
     assert advice.attributes['calculated'] == view['flow']['flow']
     assert (view['flow']['boiler_now'], view['flow']['next_write_at']) == (None, None)
-    month = await ask(2, 'statistics', days='month', tolerance=0.5)
-    assert month['simulation'] and month['heat'] > 0 and month['comparison']['heat'] > 0
+    month = await ask(2, 'statistics', days=30, tolerance=0.5)
+    assert month['simulation'] and month['heat'] > 0
     assert month['efficiency']['available'] and month['hours_stored'] > 1400
 
     await hass.services.async_call(
@@ -117,8 +119,10 @@ async def test_whole_panel_can_be_tried_without_a_device(hass, hass_ws_client, s
     flow = (await ask(3, 'program/get'))['flow']
     assert (flow['boiler_set'], flow['boiler_mode']) == (65, 'fixed')
     assert (await ask(4, 'statistics', days=30, tolerance=0.5))['efficiency']['flow']['saving'] > 0
-    assert (await ask(5, 'statistics/clear', confirm=True))['cleared']
-    assert (await ask(6, 'statistics', days=7, tolerance=0.5))['hours_stored'] == 0
+    # Whichever hour it is, the day before is complete; today's part of it may still be too short.
+    assert (await ask(5, 'statistics', days=1, tolerance=0.5))['comparison']['heat'] > 0
+    assert (await ask(6, 'statistics/clear', confirm=True))['cleared']
+    assert (await ask(7, 'statistics', days=7, tolerance=0.5))['hours_stored'] == 0
 
 
 async def test_climate_errors_use_translated_messages(hass, simulation, monkeypatch):
@@ -337,15 +341,17 @@ async def test_history_ranges_and_explicit_clear(hass, hass_ws_client, simulatio
             await client.send_json({'id': idx, 'entry_id': key, 'type': f'cosa_local/{kind}', **data})
             return await client.receive_json()
 
-        month = await request(1, days='month', tolerance=0.5)
-        assert month['success'] and month['result']['comparison']['heat'] is None
-        assert month['result']['comparison']['same_part'] is None
+        year = await request(1, days='year', tolerance=0.5)
+        assert year['success'] and year['result']['comparison']['heat'] is None
+        assert year['result']['comparison']['same_part'] is None
         invalid = await request(2, days='custom', tolerance=0.5, start='2026-01-02', end='2026-01-01')
         assert not invalid['success']
         refused = await request(3, 'statistics/clear', confirm=False)
         assert not refused['success'] and runtime.statistics.hours
         cleared = await request(4, 'statistics/clear', confirm=True)
         assert cleared['success'] and not runtime.statistics.hours
+        for number, removed in enumerate(('month', 'previous'), 5):  # the panel does not offer them
+            assert (await request(number, days=removed, tolerance=0.5))['error']['code'] == 'invalid_format'
     finally:
         entries[key] = original
 
@@ -511,17 +517,6 @@ async def test_the_panel_is_told_why_there_is_no_boiler_advice(
     assert await flow_status(client, 5, simulation) == 'ready'
 
 
-async def test_resync_of_a_hand_approved_entry_says_so(hass, hass_ws_client, simulation, like_a_device, monkeypatch):
-    client = await hass_ws_client(hass)
-    assert like_a_device.auto is None
-    dropped = []
-    monkeypatch.setattr(like_a_device.backend, 'drop_session', lambda: dropped.append(1))
-    await client.send_json({'id': 1, 'type': 'cosa_local/resync', 'entry_id': simulation.entry_id})
-    msg = await client.receive_json()
-    assert not msg['success'] and msg['error']['code'] == 'approval_required'
-    assert not dropped
-
-
 async def test_history_of_the_simulation_can_be_cleared(hass, hass_ws_client, simulation):
     from custom_components.cosa_local import statistics_ha
 
@@ -673,3 +668,32 @@ async def test_diagnostic_words_are_plain(hass):
         prefix = f'component.{DOMAIN}.entity'
         assert texts[f'{prefix}.sensor.time_source.state.boot'] == own_clock
         assert texts[f'{prefix}.binary_sensor.pending.name'] == name
+
+
+async def test_card_without_a_device_or_statistics(hass, simulation):
+    from custom_components.cosa_local import card
+
+    runtime = simulation.runtime_data
+    zone = dt_util.get_default_time_zone()
+    assert card.view(runtime, zone)['heat_today'] is not None
+    statistics, runtime.statistics = runtime.statistics, None
+    try:
+        assert card.view(runtime, zone)['heat_today'] is None
+    finally:
+        runtime.statistics = statistics
+    assert card.view(SimpleNamespace(snapshot=lambda: None), zone) == {'available': False}
+
+
+async def test_boiler_choice_keeps_working_after_a_rename(hass, simulation):
+    """Its id is changed in Home Assistant while it runs; an unknown choice is refused."""
+    old = entity_id(hass, 'select', simulation, 'boiler_mode')
+    er.async_get(hass).async_update_entity(old, new_entity_id='select.kombi')
+    await hass.async_block_till_done()
+    options = hass.states.get('select.kombi').attributes['options']
+    for option in options:
+        await hass.services.async_call(
+            'select', 'select_option', {'entity_id': 'select.kombi', 'option': option}, blocking=True
+        )
+        assert hass.states.get('select.kombi').state == option
+    with pytest.raises(ServiceValidationError):
+        await hass.data['select'].get_entity('select.kombi').async_select_option('later')

@@ -57,7 +57,7 @@ def view(ha, browser):
 def start_draft(ha, browser):
     """Program and revision as the panel reads them before editing."""
     shown = view(ha, browser)
-    return list(shown['rows']), shown.get('program_revision', shown['revision'])
+    return list(shown['rows']), shown['program_revision']
 
 
 def save(ha, browser, rows, revision):

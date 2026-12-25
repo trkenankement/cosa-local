@@ -24,7 +24,7 @@ from .program_editor import apply_draft
 from .statistics import PREVIOUS
 from .templates import TemplateError
 from .control_panel import panel_view, control, ACTIONS
-from .protocol_core.runtime import ApprovalRequired, StaleState, UncertainWrite, Unavailable, describe
+from .protocol_core.runtime import StaleState, UncertainWrite, Unavailable, describe
 from .protocol_core.protocol import PROFILES
 
 _LOGGER = logging.getLogger(__name__)
@@ -245,9 +245,6 @@ async def ws_resync(hass, connection, msg):
         return
     try:
         started = await runtime.resync()
-    except ApprovalRequired:
-        connection.send_error(msg['id'], 'approval_required', 'A new session of this entry must be approved by hand')
-        return
     except (Unavailable, OSError) as err:
         _LOGGER.debug('Cosa Local reconnect not done (%s)', describe(err))
         connection.send_error(msg['id'], 'cosa_unavailable', 'The device session cannot be renewed')
@@ -263,7 +260,7 @@ async def ws_resync(hass, connection, msg):
     {
         vol.Required('type'): 'cosa_local/statistics',
         vol.Required('entry_id'): vol.All(str, vol.Length(min=1, max=128)),
-        vol.Required('days'): vol.In([1, 7, 30, 365, 'month', 'previous', 'yesterday', 'year', 'custom']),
+        vol.Required('days'): vol.In([1, 7, 30, 365, 'yesterday', 'year', 'custom']),
         vol.Optional('start'): vol.All(str, vol.Length(min=10, max=10)),
         vol.Optional('end'): vol.All(str, vol.Length(min=10, max=10)),
         vol.Required('tolerance'): vol.In([0.3, 0.5, 0.7, 1.0]),

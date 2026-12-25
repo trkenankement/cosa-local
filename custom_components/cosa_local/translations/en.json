@@ -229,14 +229,6 @@
           "clock": "Tells the Cosa the time of Home Assistant."
         }
       },
-      "legacy": {
-        "title": "Older entry approved by hand",
-        "description": "This entry comes from the first versions of Cosa Local, and its start is approved by hand.\n\nThe Cosa is ready: {connection} (✓ yes · ✗ no)",
-        "data": {
-          "action": "Action",
-          "confirm": "I have checked the state of the thermostat"
-        }
-      },
       "control": {
         "title": "Weekly program and manual mode",
         "description": "Both are optional and work only while Home Assistant is running.",
@@ -361,7 +353,6 @@
       "invalid_bssid": "This address must have 12 digits; only numbers and the letters a-f, for example aa:bb:cc:dd:ee:ff.",
       "wifi_mode_required": "Press the Wi-Fi button first. When the light blinks fast, tick the box below.",
       "acknowledge_required": "Tick the box to continue.",
-      "action_unavailable": "This cannot be done now. Check that the Cosa is connected and try again.",
       "native_esptouch_timeout": "The Cosa did not answer. Check that the light blinks fast, the Wi-Fi name, the password and the Wi-Fi address of the router, then try again.",
       "native_configure_failed": "The Cosa joined the Wi-Fi network, but did not accept the address of Home Assistant. Press the Wi-Fi button again and retry.",
       "native_esptouch_ip_mismatch": "A device with another address than the saved one answered; nothing was sent to it. If the address of the Cosa changed, correct it on the **Local name and clock service** page first.",
@@ -387,9 +378,7 @@
       "entry_unavailable": "Cosa Local is not running at the moment. Look for a notice under Settings → Repairs, then reload Cosa Local.",
       "connected": "✓ The Cosa is connected. You can use your thermostat in the **Cosa Local** panel in the side menu.\n\nThe Cosa uses the address of Home Assistant for this connection. Reserve it in your router so that it does not change.",
       "connect_later": "Your entry is ready. To connect the Cosa, choose the gear icon (Configure) under Settings → Devices & services → Cosa Local at any time.",
-      "startup_approved": "The start is approved once, for 2 minutes.",
-      "reconciled": "The state of the thermostat was checked. You can change settings again.",
-      "discovery_only": "This entry only reads; it has no settings to change.",
+      "simulation": "The simulation has no settings to change.",
       "storage_error": "Cosa Local could not read or write its own files. Check that the disk has space, restart Home Assistant and try again."
     }
   },
@@ -643,12 +632,6 @@
         "36500": "No limit"
       }
     },
-    "legacy_action": {
-      "options": {
-        "approve_startup": "Approve one start",
-        "reconcile": "Clear the unconfirmed setting"
-      }
-    },
     "gas_dates": {
       "options": {
         "auto": "Find out by itself (recommended)",
@@ -669,6 +652,9 @@
     },
     "store_invalid": {
       "message": "The files of Cosa Local are damaged or unreadable. Restore a backup if you have one; otherwise delete the entry and set the Cosa up again."
+    },
+    "entry_too_old": {
+      "message": "This entry comes from a version of Cosa Local before 1.0 and is no longer supported. Delete the entry and add the Cosa again."
     },
     "listen_address_unavailable": {
       "message": "The address of Home Assistant changed. Choose Reconfigure in the ⋮ menu and enter the new address; details are under Settings → Repairs."

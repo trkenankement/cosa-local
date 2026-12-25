@@ -56,17 +56,17 @@ Without internet the question of the time remains. The device normally gets it f
 
 For most users **the thermostat's clock** is enough. If you have trouble with the time, turn on **Let Home Assistant run the weekly program** under **Configure → Weekly program and manual mode**. Details: [fully local use](docs/tamamen-yerel.md) (Turkish).
 
-## 1.3.0 on a real thermostat
+## Tested on a real thermostat
 
-On a Cosa v5, ventilation ended automatically after 14 minutes 59.4 seconds on the 15-minute setting. The thermostat resumed its weekly schedule. We checked the full schedule after the upgrade, the card's daily schedule and gas data retrieval. [Measurements and limitations in Turkish](docs/dogrulama.md#v130)
+With one Cosa v5, on 25 December 2026, with Cosa Local 1.2.0–1.3.3 on Home Assistant 2026.12.3:
 
-## 1.2.0 on a real thermostat
+- **Upgrade:** the thermostat reconnected by itself after the restart; the seven-day program and all four profile temperatures were kept.
+- **Heating:** raising the target from 17 °C to 23 °C made the thermostat ask for heat; returning to the weekly program ended it.
+- **Program:** changes of one, two, five and seven days were each saved with one command; all 672 time slots were read back.
+- **Ventilation:** the 15-minute setting ended by itself after 14 minutes 59.4 seconds.
+- **Heating time:** with a restart while heating, the 35.48 seconds that could be observed were recorded as 35 seconds.
 
-On 25 December 2026, we upgraded from 1.1.0 to 1.2.0 on Home Assistant 2026.12.3. The Cosa v5 reconnected automatically after Home Assistant restarted. The seven-day schedule and all four profile temperatures stayed intact.
-
-Raising the target from 17 °C to 23 °C triggered a call for heat. Returning to the weekly schedule restored the 17 °C target and ended the call. Home Assistant recorded **15.8 seconds** of heat demand. [Test details in Turkish](docs/dogrulama.md#v120)
-
-We tested changes spanning one, two, five and seven days, sending one command per save. Editing the active slot changed the target from 17 °C to 19 °C. All 672 time slots matched the backup after each restore.
+Measurements and their limits: [validation record](docs/dogrulama.md) (Turkish).
 
 ## Known limits
 
@@ -83,7 +83,7 @@ If you have another device, report your experience as an [issue](https://github.
 
 ## Documentation
 
-Most pages are in Turkish: [install](docs/kurulum.md), [daily use](docs/kullanim.md), [fully local use](docs/tamamen-yerel.md), [water temperature](docs/petek-suyu-sicakligi.md), [efficiency](docs/verim-ve-tasarruf.md), [heat report and gas](docs/isi-karnesi.md), [boiler write rule](docs/otomatik-yazma.md), [validation record](docs/dogrulama.md), [protocol](docs/protokol.md), [changelog](CHANGELOG.md). [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
+Most pages are in Turkish: [install](docs/kurulum.md), [daily use](docs/kullanim.md), [examples and automations](docs/ornekler.md), [fully local use](docs/tamamen-yerel.md), [water temperature](docs/petek-suyu-sicakligi.md), [efficiency](docs/verim-ve-tasarruf.md), [heat report and gas](docs/isi-karnesi.md), [boiler write rule](docs/otomatik-yazma.md), [validation record](docs/dogrulama.md), [protocol](docs/protokol.md), [changelog](CHANGELOG.md). [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
 
 ## Development
 

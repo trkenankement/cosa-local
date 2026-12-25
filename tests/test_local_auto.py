@@ -5,6 +5,7 @@ Synthetic identities and loopback sockets only; no device, router or internet.
 
 import asyncio
 from datetime import datetime, timezone
+import errno
 import ipaddress
 import json
 import os
@@ -13,6 +14,7 @@ import ssl
 import struct
 import tempfile
 import unittest
+from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
 from custom_components.cosa_local.protocol_core import esptouch, native_config, local_services as ls, mqtt_wire as w
@@ -105,6 +107,13 @@ def decode_datum(lengths):
 
 
 class EsptouchTests(unittest.TestCase):
+    def test_values_that_cannot_be_sent(self):
+        ok = {'ssid': b'Home', 'password': b'secret', 'bssid': b'\x00' * 6, 'sender_ip': '192.168.1.2'}
+        esptouch.datum_lengths(**ok)
+        for change in ({'ssid': b''}, {'ssid': b'x' * 33}, {'password': b'x' * 65}, {'bssid': b'\x00' * 5}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                esptouch.datum_lengths(**{**ok, **change})
+
     def test_crc8_maxim_check_value(self):
         self.assertEqual(esptouch.crc8(b'123456789'), 0xA1)
 
@@ -211,12 +220,12 @@ class NetworkTests(unittest.IsolatedAsyncioTestCase):
         m.open_pairing(60)
         self.assertIsNone(m.auth)
         # The paired device reconnects during the window: still accepted.
-        self.assertTrue(m._login_ok(w.Connect('dev', E, b'secret', 60), None, '192.168.0.50'))
+        self.assertTrue(m._login_ok(w.Connect('dev', E, b'secret', 60), '192.168.0.50'))
         self.assertIs(m.auth, old)
         # A window that ran out without a new device restores the old login.
         m.open_pairing(60)
         m._pairing_until = monotonic() - 1
-        self.assertFalse(m._login_ok(w.Connect('x', E, b'other', 60), None, '192.168.0.66'))
+        self.assertFalse(m._login_ok(w.Connect('x', E, b'other', 60), '192.168.0.66'))
         self.assertIs(m.auth, old)
 
     def test_close_pairing(self):
@@ -231,7 +240,7 @@ class NetworkTests(unittest.IsolatedAsyncioTestCase):
         m.close_pairing()
         self.assertFalse(m.pairing)
         self.assertIsNone(m.auth)
-        self.assertFalse(m._login_ok(w.Connect('dev', E, b'secret', 60), None, '192.168.0.66'))
+        self.assertFalse(m._login_ok(w.Connect('dev', E, b'secret', 60), '192.168.0.66'))
         # Re-pair window: closing it gives the paired device its pairing back.
         old = PeerAuth('dev', credentials_sha256=PeerAuth.digest_credentials(E, b'secret'))
         m.auth = old
@@ -241,6 +250,50 @@ class NetworkTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(m.pairing)
         m.close_pairing()  # nothing open: no change
         self.assertIs(m.auth, old)
+
+    async def test_esptouch_goes_on_when_the_network_refuses_a_packet(self):
+        """The Wi-Fi of the machine itself may drop out for a moment while the Cosa listens."""
+        loop = asyncio.get_running_loop()
+        device = FakeDevice()
+        transport, _ = await loop.create_datagram_endpoint(lambda: device, local_addr=('127.0.0.1', 0))
+        device.reply_port = listen = socket_port()
+        send, refused = loop.sock_sendto, []
+
+        async def sendto(*args):
+            if len(refused) < 5:
+                refused.append(True)
+                raise OSError(errno.ENETUNREACH, 'network unreachable')
+            return await send(*args)
+
+        try:
+            with mock.patch.object(esptouch, 'CONFLICT_WINDOW', 0.1), mock.patch.object(loop, 'sock_sendto', sendto):
+                res = await esptouch.provision(
+                    'Wifi',
+                    'pw123456',
+                    '01:02:03:04:05:06',
+                    '127.0.0.1',
+                    timeout=12,
+                    broadcast='127.0.0.1',
+                    target_port=transport.get_extra_info('sockname')[1],
+                    listen_port=listen,
+                )
+        finally:
+            transport.close()
+        self.assertEqual((len(refused), res.ip), (5, '127.0.0.1'))
+
+    async def test_esptouch_frees_its_port_when_it_cannot_send(self):
+        listen = socket_port()
+        with self.assertRaises(ValueError):
+            await esptouch.provision('Wifi', 'pw', '01:02:03:04:05:06', '127.0.0.1', timeout=1, listen_port=listen)
+        real = esptouch.socket.socket
+        with (
+            mock.patch.object(esptouch.socket, 'socket', side_effect=[real(type=2), OSError(errno.EMFILE, 'full')]),
+            self.assertRaises(OSError),
+        ):
+            await esptouch.provision('Wifi', 'pw', '01:02:03:04:05:06', '127.0.0.1', listen_port=listen)
+        await asyncio.sleep(0)
+        with real(type=2) as again:
+            again.bind(('127.0.0.1', listen))
 
     async def test_esptouch_loopback(self):
         loop = asyncio.get_running_loop()
@@ -265,7 +318,6 @@ class NetworkTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(515, device.lengths)
 
     async def test_esptouch_two_answers_raise_conflict(self):
-        from unittest import mock
 
         loop = asyncio.get_running_loop()
         device = FakeDevice()
@@ -502,6 +554,36 @@ class TemplateTests(unittest.TestCase):
             with self.assertRaises(TemplateError):
                 import_bootstrap(raw)
 
+    def test_startup_file_with_a_missing_part_is_refused(self):
+        def change(*path, value=None):
+            data = json.loads(bootstrap())
+            part = data['messages']
+            for name in path[:-1]:
+                part = part[name]
+            if value is None:
+                del part[path[-1]]
+            else:
+                part[path[-1]] = value
+            return json.dumps(data).encode()
+
+        node = ('nodeSetup', 'payload', 'node')
+        for raw in (
+            change('config'),
+            change('config', 'topic'),
+            change('config', 'payload', 'action', value='configSchedule'),
+            change('config', 'payload', 'endpoint'),
+            change('config', 'payload', 'device', value=[]),
+            change(*node),
+            change(*node, 'id', value='short'),
+            change(*node, 'serialNo'),
+            change(*node, 'macAddress', value=''),
+            change(*node, 'macAddress', value='02-00-00-00-00-01'),
+        ):
+            with self.subTest(raw=raw[:60]), self.assertRaises(TemplateError):
+                import_bootstrap(raw)
+        with self.assertRaises(ValueError):  # settings of another device
+            AutoStartup(import_bootstrap(bootstrap()), DeviceState(p.DeviceIdentity('d' * 24, R, N)))
+
 
 class AutoTransportTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
@@ -540,7 +622,6 @@ class AutoTransportTests(unittest.IsolatedAsyncioTestCase):
             packet_timeout=3,
             connect_timeout=2,
             command_timeout=0.5,
-            startup_timeout=2,
         )
         self.port = await self.t.start('127.0.0.1', 0)
         self.writers = []
@@ -583,7 +664,7 @@ class AutoTransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.paired), 1)
         self.assertEqual(len(self.paired[0].credentials_salt), 32)  # salted digest, never the plain hash
         self.assertNotEqual(self.paired[0].credentials_sha256, PeerAuth.digest_credentials(E, b'device-secret'))
-        self.assertTrue(self.paired[0].accepts(w.Connect('cosa-client', E, b'device-secret', 60), None))
+        self.assertTrue(self.paired[0].accepts(w.Connect('cosa-client', E, b'device-secret', 60)))
         subs = (ID.control_topic, '/remote/' + E, '/device/' + R, '/subscription/' + R)
         wr.write(w.packet(0x82, b'\x00\x01' + b''.join(w.text_field(t) + b'\x00' for t in subs)))
         await wr.drain()
@@ -713,7 +794,6 @@ class AutoTransportTests(unittest.IsolatedAsyncioTestCase):
             packet_timeout=3,
             connect_timeout=2,
             command_timeout=0.5,
-            startup_timeout=2,
         )
         self.port = await self.t.start('127.0.0.1', 0)
         self.assertFalse(self.t.pairing)
@@ -722,8 +802,6 @@ class AutoTransportTests(unittest.IsolatedAsyncioTestCase):
         self.t.open_pairing(60)
         self.assertEqual((await self.connect())[2], (0x20, b'\x00\x00'))
         self.assertEqual(len(self.paired), 1)
-        with self.assertRaises(ValueError):
-            LocalMQTT(ID, None, self.ds.tls_context(), self.pending)
 
     async def test_status_read_does_not_restore_expired_repair(self):
         from time import monotonic
@@ -742,7 +820,7 @@ class AutoTransportTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_slow_node_after_power_on_keeps_session(self):
         # Observed on the real device: after power-on the battery thermostat
-        # reports later than the startup window; the session must survive.
+        # reports late; the session must survive.
         r, wr, ack = await self.connect()
         self.assertEqual(ack, (0x20, b'\x00\x00'))
         subs = (ID.control_topic, '/remote/' + E, '/device/' + R, '/subscription/' + R)
@@ -750,11 +828,11 @@ class AutoTransportTests(unittest.IsolatedAsyncioTestCase):
         await wr.drain()
         for _ in range(4):
             await asyncio.wait_for(w.read_packet(r), 2)
-        await asyncio.sleep(2.6)  # longer than startup_timeout=2, below packet_timeout=3
+        await asyncio.sleep(2.6)  # below packet_timeout=3
         wr.write(w.packet(0xC0))
         await wr.drain()
         self.assertEqual(await asyncio.wait_for(w.read_packet(r), 2), (0xD0, b''))
-        self.assertTrue(self.t.connection_status['connected'] if isinstance(self.t.connection_status, dict) else True)
+        self.assertTrue(self.t.controller.diagnostics()['connected'])
 
     async def test_research_settings_cannot_change_startup_or_send_packets(self):
         # Even an injected legacy research attribute is inert in the runtime candidate.
@@ -813,7 +891,7 @@ class AutoTransportTests(unittest.IsolatedAsyncioTestCase):
         r, wr, ack = await self.connect(password=b'other')
         self.assertEqual(ack[1], b'\x00\x05')
         status = self.t.connection_status()
-        self.assertTrue(status['paired'] and status['automatic_startup'] and not status['pairing_open'])
+        self.assertTrue(status['paired'] and not status['pairing_open'])
 
     async def ping_ok(self, r, wr):
         wr.write(w.packet(0xC0))
@@ -908,11 +986,8 @@ class AutoTransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.paired), 1)
         await self.ping_ok(r, wr)
 
-    async def test_manual_mode_keeps_single_session_rule(self):
+    async def test_only_the_same_address_may_take_over(self):
         r, wr, ack = await self.connect()
-        self.t._auto = None  # only automatic mode allows a takeover
-        self.assertTrue(self.t._session_busy('127.0.0.1'))
-        self.t._auto = self.auto
         self.assertFalse(self.t._session_busy('127.0.0.1'))
         self.assertTrue(self.t._session_busy('127.0.0.2'))
 
@@ -1049,9 +1124,9 @@ class SecurityHardeningTests(unittest.IsolatedAsyncioTestCase):
         m.identity, m._on_paired = p.DeviceIdentity(E, R, N), None
         m._auto, m._pairing_until, m._pairing_peer, m._previous_auth = object(), None, None, None
         m.auth = PeerAuth('dev', credentials_sha256=PeerAuth.digest_credentials(E, b'secret'))
-        self.assertFalse(m._login_ok(w.Connect('x', E, b'other', 60), None, '192.168.0.66'))
+        self.assertFalse(m._login_ok(w.Connect('x', E, b'other', 60), '192.168.0.66'))
         self.assertIsNone(m._trusted_peer)
-        self.assertTrue(m._login_ok(w.Connect('dev', E, b'secret', 60), None, '192.168.0.50'))
+        self.assertTrue(m._login_ok(w.Connect('dev', E, b'secret', 60), '192.168.0.50'))
         self.assertEqual(m._trusted_peer, '192.168.0.50')
 
     def test_unsalted_digest_upgraded_on_verified_login(self):
@@ -1060,16 +1135,16 @@ class SecurityHardeningTests(unittest.IsolatedAsyncioTestCase):
         m.identity, m._on_paired = p.DeviceIdentity(E, R, N), saved.append
         m._auto, m._pairing_until, m._pairing_peer, m._previous_auth, m._trusted_peer = object(), None, None, None, None
         m.auth = PeerAuth('dev', credentials_sha256=PeerAuth.digest_credentials(E, b'secret'))
-        self.assertFalse(m._login_ok(w.Connect('dev', E, b'wrong', 60), None, '192.168.0.50'))
+        self.assertFalse(m._login_ok(w.Connect('dev', E, b'wrong', 60), '192.168.0.50'))
         self.assertEqual(saved, [])  # no upgrade on a refused login
-        self.assertTrue(m._login_ok(w.Connect('dev', E, b'secret', 60), None, '192.168.0.50'))
+        self.assertTrue(m._login_ok(w.Connect('dev', E, b'secret', 60), '192.168.0.50'))
         self.assertEqual(len(saved), 1)
         new = saved[0]
         self.assertIs(m.auth, new)
         self.assertEqual(len(new.credentials_salt), 32)
         self.assertNotEqual(new.credentials_sha256, PeerAuth.digest_credentials(E, b'secret'))
-        self.assertTrue(m._login_ok(w.Connect('dev', E, b'secret', 60), None, '192.168.0.50'))
-        self.assertFalse(m._login_ok(w.Connect('dev', E, b'wrong', 60), None, '192.168.0.50'))
+        self.assertTrue(m._login_ok(w.Connect('dev', E, b'secret', 60), '192.168.0.50'))
+        self.assertFalse(m._login_ok(w.Connect('dev', E, b'wrong', 60), '192.168.0.50'))
         self.assertEqual(len(saved), 1)  # upgraded only once
 
     def test_salted_enrollment_uses_fresh_key(self):
@@ -1077,7 +1152,7 @@ class SecurityHardeningTests(unittest.IsolatedAsyncioTestCase):
         a, b = PeerAuth.enroll(c), PeerAuth.enroll(c)
         self.assertNotEqual(a.credentials_salt, b.credentials_salt)
         self.assertNotEqual(a.credentials_sha256, b.credentials_sha256)
-        self.assertTrue(a.accepts(c, None) and b.accepts(c, None))
+        self.assertTrue(a.accepts(c) and b.accepts(c))
         with self.assertRaises(ValueError):
             PeerAuth('dev', credentials_sha256=a.credentials_sha256, credentials_salt=b'short')
 
@@ -1101,7 +1176,6 @@ class SecurityHardeningTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(r.backend.seconds, 10 * 60)
 
     async def test_esptouch_answer_from_other_ip_is_refused(self):
-        from unittest import mock
         from custom_components.cosa_local import ha_runtime as hr
 
         bound, configured = [], []
@@ -1135,7 +1209,6 @@ class SecurityHardeningTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(bound, ['192.168.0.50'])  # binding stays on the configured device
 
     async def test_native_setup_without_device_ip_closes_unbound_window(self):
-        from unittest import mock
         from custom_components.cosa_local import ha_runtime as hr
 
         class Backend:

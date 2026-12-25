@@ -445,7 +445,7 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
     from custom_components.cosa_local.diagnostics import async_get_config_entry_diagnostics
 
     diag = await async_get_config_entry_diagnostics(hass, entry)
-    assert diag['paired'] and diag['automatic_startup'] and diag['live_ready']
+    assert diag['paired'] and diag['live_ready']
     details = {
         'integration_version',
         'entry_kind',
@@ -826,12 +826,12 @@ async def test_setup_failure_is_translated(hass, monkeypatch, failure, state, ke
     from homeassistant.config_entries import ConfigEntryState
     from pytest_homeassistant_custom_component.common import MockConfigEntry
     from custom_components.cosa_local.device_store import StoreError
-    from custom_components.cosa_local.private import EnrollmentError
+    from custom_components.cosa_local.private import EntryStoreError
 
     assert (errno.EADDRINUSE, errno.EADDRNOTAVAIL) == (98, 99)  # Linux numbers above
     error = {
         'store': StoreError('device profile corrupt'),
-        'enrollment': EnrollmentError('Invalid storage reference'),
+        'enrollment': EntryStoreError('Invalid storage reference'),
     }.get(failure, failure)
 
     async def fail(*args):

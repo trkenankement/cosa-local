@@ -398,7 +398,6 @@ def test_the_panel_names_options_as_home_assistant_shows_them(open_panel, langua
     translation = json.loads((TRANSLATIONS / f'{language}.json').read_text(encoding='utf-8'))
     menu = translation['options']['step']['init_waiting']['menu_options']
     for text, option in (
-        ('ui().t.pending.cannotAsk', translation['selector']['legacy_action']['options']['approve_startup']),
         ('ui().t.noDevice.firstTime', menu['native']),
         ('ui().t.boiler.noOutdoor', menu['outdoor']),
     ):

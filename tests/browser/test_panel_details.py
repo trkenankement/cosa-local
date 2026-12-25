@@ -1,4 +1,4 @@
-"""Smaller faults of the panel: each test names the item of docs/is-listesi.md it belongs to."""
+"""Smaller faults of the panel: each test names its item of the 1.1.0 review (docs/is-listesi.md)."""
 
 import json
 
@@ -430,22 +430,6 @@ def test_a46_shift_and_arrows_select_a_block_and_painting_returns(page):
 
 
 # ---- A57, E03: failures have their real reason -----------------------------
-
-
-def test_a57_an_entry_that_cannot_reconnect_by_itself(page):
-    page.evaluate("""() => {
-      const answer = fakeHass.callWS;
-      fakeHass.callWS = msg => msg.type === 'cosa_local/resync'
-        ? Promise.reject({code: 'approval_required', message: 'A new session must be approved by hand'}) : answer(msg);
-      losesReply = true;
-    }""")
-    page.locator('#profile-sleep').click()
-    page.locator('#resync-here').click()
-    notice = page.locator('#pendingNotice')
-    expect(notice).to_contain_text('Bu kayıt eski kurulum yöntemiyle eklenmiş')
-    expect(notice).not_to_contain_text('yanıt vermedi')
-    poll(page)
-    expect(notice).to_contain_text('Bu kayıt eski kurulum yöntemiyle eklenmiş')
 
 
 READ_FAILURES = [

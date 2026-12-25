@@ -20,7 +20,7 @@ Tek komutla kayıt ve eski programı geri yükleme, Cosa Local 1.2.0 ile gerçek
 - "Özel" profili haftalık programda kullanılmıyorsa sıcaklık Özel profile yazılır ve termostat manuel moda geçer.
 - "Özel" programda kullanılıyorsa o an çalışan profilin sıcaklığı kalıcı olarak değişir; mod aynı kalır.
 
-Bütün ekranların ne gösterdiği ve düğmelerin ne yaptığı: [ekranlar](ekranlar.md).
+Bütün ekranların ne gösterdiği ve düğmelerin ne yaptığı: [ekranlar](ekranlar.md). Hazır otomasyonlar: [örnekler](ornekler.md).
 
 ## Termostata dokununca açılan pencere
 
@@ -49,7 +49,7 @@ Panel, termostatın ısı istediği süreyi gösterir. Bu, brülörün yandığ�
 | Saklama süresi | 7, 30, 90, 180 gün, sınırsız | Sınırsız |
 
 - Kayıt aralığı uzadıkça elektrik kesintisinde kaybolabilecek son ölçümler artar. Normal kapanışta hiçbir şey kaybolmaz.
-- Biten günler bir kez yazılır ve her ay ayrı bir dosyada kalır. Kayıt aralığında yalnız son bir iki günün küçük dosyası yenilenir. Bir yıl, diskte yaklaşık 1,5 MB yer tutar.
+- Kayıtları Home Assistant kendi içinde saklar. Biten günler bir kez yazılır; kayıt aralığında yalnız son bir iki gün yenilenir. Bir yıl yaklaşık 1,5 MB yer tutar.
 - **Bu yıl** dönemi, bu yılı geçen yılla ay ay karşılaştırır: günde ortalama ısıtma, dış sıcaklık ve oda. Süren ay, geçen yılın aynı gününe kadar olan kısmıyla karşılaştırılır.
 - **Tarih seç** ile bir seferde en fazla 3 yıl gösterilir. Daha eski kayıtlar silinmez, başka bir aralıkla açılır.
 - Saklama süresini kısaltınca eski kayıtlar silinir. Silinecek kayıt varsa önce tarih yazılır ve onayınız istenir.

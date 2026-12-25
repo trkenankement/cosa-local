@@ -105,8 +105,16 @@ class CoolingTests(unittest.TestCase):
         sparse = {
             at + i * 3600: row(22 - i % 4, 5.0, seconds=1 if i % 4 == 0 else 3600) for i in range(60) if i % 4 != 3
         }
-        for hours in (heated, gaps, sparse):
+        unknown = {at + i * 3600: row(21 - i / 10, 5.0) for i in range(60)}
+        for values in unknown.values():
+            values[OUTDOOR + 1] = 600.0  # outdoor temperature known for ten minutes
+        for hours in (heated, gaps, sparse, unknown):
             self.assertEqual(hr.cooling(hours, at + 61 * 3600), {'available': False, 'missing': hr.COOLING_HOURS})
+
+    def test_a_room_that_stays_warm_has_no_time_constant(self):
+        at = int(START.timestamp())
+        steady = {at + i * 3600: row(21.0, 5.0) for i in range(60)}
+        self.assertEqual(hr.cooling(steady, at + 61 * 3600), {'available': False, 'missing': 0})
 
 
 class WarmingTests(unittest.TestCase):
@@ -153,6 +161,8 @@ class WarmingTests(unittest.TestCase):
         self.assertAlmostEqual(cold, 7200 * 1.15, delta=5)
         self.assertAlmostEqual(mild, 7200 * 0.85, delta=5)
         self.assertIsNone(hr.warm_up_seconds(rows[:2], now, 2.0, 5.0))
+        inside = [[*values[:5], None] for values in rows]  # no outdoor source: the usual time
+        self.assertAlmostEqual(hr.warm_up_seconds(inside, now, 2.0, 0.0), 7200, delta=300)
 
     def test_forecast_of_the_next_rise(self):
         now = datetime(2026, 11, 2, 12, 5, tzinfo=UTC)  # Monday
@@ -167,6 +177,8 @@ class WarmingTests(unittest.TestCase):
         self.assertIsNone(hr.forecast(stats, brief, profiles, 18.0, 5.0, now))
         always = p.WeeklyProgram(('2' * 96,) * 7)
         self.assertIsNone(hr.forecast(stats, always, profiles, 18.0, 5.0, now))
+        stats.warmups = stats.warmups[:2]
+        self.assertIsNone(hr.forecast(stats, demo.PROGRAM, profiles, 18.0, 5.0, now))
 
 
 class WeatherTests(unittest.TestCase):
@@ -251,6 +263,47 @@ class WeatherTests(unittest.TestCase):
             {int(now // 3600) * 3600 - (600 * 24 + h) * 3600: [x * 0.5 for x in old] for h in range(2000)}
         )
         self.assertEqual(hr.report(stats, 'UTC', now), before)
+
+    def without_summer(self, kwh_per_day):
+        """Four recorded months, each colder than the one before, and their bills."""
+        outdoor = (8.2, 5.2, 2.2, -0.8)  # 10, 13, 16 and 19 K below 18.2 C
+        stats = recorded(120, lambda day: outdoor[day // 30], 900.0)
+        first = START.date()
+        bills = [
+            gas.Period(first + timedelta(days=30 * i), first + timedelta(days=30 * (i + 1)), kwh * 3, kwh * 30, None)
+            for i, kwh in enumerate(kwh_per_day)
+        ]
+        return hr.report(stats, 'UTC', (START + timedelta(days=120)).timestamp(), bills)
+
+    def test_hot_water_without_a_summer_bill(self):
+        result = self.without_summer([15, 18, 21, 24])
+        self.assertEqual(result['hot_water']['source'], 'fit')
+        self.assertAlmostEqual(result['hot_water']['kwh_per_day'], 5.0)
+        self.assertAlmostEqual(result['loss']['kwh'], 1.0)
+        # Less gas in the cold, or less than nothing without it: no line that means something.
+        for bills in ([24, 21, 18, 15], [5, 10, 15, 20]):
+            with self.subTest(bills=bills):
+                self.assertEqual(self.without_summer(bills)['hot_water'], {'kwh_per_day': None, 'source': None})
+
+    def test_equal_weather_tells_nothing_about_hot_water(self):
+        stats = recorded(120, 5.0, 900.0)
+        first = START.date()
+        bills = [
+            gas.Period(first + timedelta(days=30 * i), first + timedelta(days=30 * (i + 1)), 54.0, 540.0, None)
+            for i in range(4)
+        ]
+        result = hr.report(stats, 'UTC', (START + timedelta(days=120)).timestamp(), bills)
+        self.assertEqual(result['hot_water'], {'kwh_per_day': None, 'source': None})
+        self.assertAlmostEqual(result['comparison']['total'], 0.0)
+
+    def test_one_bill_has_nothing_to_be_compared_with(self):
+        stats, bills = self.home(8.2, 3.2)
+        self.assertIsNone(self.report(stats, bills[-1:])['comparison'])
+
+    def test_unknown_time_zone_counts_as_utc(self):
+        stats, bills = self.home(8.2, 3.2)
+        now = (START + timedelta(days=60)).timestamp()
+        self.assertEqual(hr.report(stats, 'Nowhere/Town', now, bills), self.report(stats, bills))
 
     def test_a_warm_summer_does_not_change_what_the_cold_costs(self):
         def loss(days):

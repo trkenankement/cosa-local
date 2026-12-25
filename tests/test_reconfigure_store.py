@@ -5,7 +5,7 @@ import os
 import tempfile
 import unittest
 
-from custom_components.cosa_local.device_store import DeviceStore, StoreError
+from custom_components.cosa_local.device_store import MAX_FILE, DeviceStore, StoreError, write_private
 from custom_components.cosa_local.protocol_core.bootstrap import import_bootstrap
 from tests.test_local_auto import bootstrap
 
@@ -101,3 +101,36 @@ class StoreRecoveryTests(unittest.TestCase):
             context = self.store.tls_context()
         self.assertIsNotNone(context)
         self.assertEqual(san_addresses(self.read('server.pem')), [ipaddress.IPv4Address('192.168.0.10')])
+
+    def test_damaged_profile_is_refused(self):
+        good = self.store.load()
+        for change in (
+            {'format': 9},
+            {'template': {}},
+            {'host': '8.8.8.8'},
+            {'host': 'home'},
+            {'port': 0},
+            {'port': '8883'},
+            {'peer': {'client_id': 'x', 'credential_digest_sha256': 'short'}},
+            {'services': None},
+            {'services': {'dns': True, 'clock': 1, 'clients': []}},
+            {'services': {'dns': True, 'clock': False, 'clients': ['phone']}},
+        ):
+            with self.subTest(change=change), self.assertRaises(StoreError):
+                self.store.save({**good, **change})
+        self.assertEqual(self.store.load(), good)
+
+    def test_unreadable_profile_is_reported(self):
+        path = os.path.join(self.dir, 'device.json')
+        with open(path, 'wb') as file:
+            file.write(b'{')
+        with self.assertRaises(StoreError):
+            self.store.load()
+        os.unlink(path)
+        with self.assertRaises(StoreError):
+            self.store.load()
+
+    def test_only_its_own_files_are_written(self):
+        for name, data in (('../device.json', b''), ('Device.json', b''), ('device.json', b'x' * (MAX_FILE + 1))):
+            with self.assertRaises(StoreError):
+                write_private(self.store.directory, name, data)

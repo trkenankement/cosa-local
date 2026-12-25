@@ -144,7 +144,7 @@ class StatisticsTests(unittest.TestCase):
         saved.observe(self.t + 3660, self.on)
         self.assertEqual(saved.summary(1, 0.5, 'UTC', self.t + 3660)['heat'], 3660)
 
-    def test_month_custom_dates_and_retention(self):
+    def test_custom_dates_and_retention(self):
         from datetime import datetime
         from zoneinfo import ZoneInfo
 
@@ -153,8 +153,8 @@ class StatisticsTests(unittest.TestCase):
         s = LocalStatistics(now=t - 60)
         for at in (t - 60, t, t + 60):
             s.observe(at, self.on)
-        for days in ('month', 'previous', 'yesterday'):
-            self.assertEqual(s.summary(days, 0.5, zone, t + 60)['heat'], 60)
+        for days, heat in ((1, 60), ('yesterday', 60), ('year', 120)):
+            self.assertEqual(s.summary(days, 0.5, zone, t + 60)['heat'], heat)
         self.assertEqual(s.summary('custom', 0.5, zone, t + 60, start='2026-11-30', end='2026-12-01')['heat'], 120)
         one_day = s.summary('custom', 0.5, zone, t + 60, start='2026-11-30', end='2026-11-30')['series']
         self.assertTrue(one_day and all(point['label'].endswith(':00') for point in one_day), one_day)
@@ -302,7 +302,7 @@ class RecordedDaysTests(unittest.TestCase):
 
 
 class SamePartTests(unittest.TestCase):
-    """What the previous day or month had reached at the same local time."""
+    """What the previous day or year had reached at the same local time."""
 
     def history(self, first, last, zone='Europe/Istanbul', heat=1800.0):
         stats = LocalStatistics(now=at(last, zone))
@@ -322,20 +322,8 @@ class SamePartTests(unittest.TestCase):
         part = self.part(stats, 1, '2026-12-24T14:30')
         self.assertEqual(part, {'heat': round(14.5 * 1800), 'coverage': 1.0, 'room': 21.0, 'target': 22.0})
 
-    def test_month_until_the_same_day_and_time(self):
-        stats = self.history('2026-10-01', '2026-12-24')
-        self.assertEqual(self.part(stats, 'month', '2026-12-24T12:00')['heat'], round(23.5 * 24 * 1800))
-
-    def test_a_shorter_previous_month_has_no_equal_part(self):
-        stats = self.history('2026-01-01', '2026-03-31')
-        self.assertEqual(self.part(stats, 'month', '2026-02-28T12:00')['heat'], round(27.5 * 24 * 1800))
-        self.assertEqual(self.part(stats, 'month', '2026-03-28T12:00')['heat'], round(27.5 * 24 * 1800))
-        self.assertIsNone(self.part(stats, 'month', '2026-03-29T12:00'))
-        self.assertIsNone(self.part(stats, 'month', '2026-03-31T23:00'))
-
     def test_the_turn_of_the_year(self):
         stats = self.history('2025-12-01', '2026-01-10')
-        self.assertEqual(self.part(stats, 'month', '2026-01-03T00:00')['heat'], 48 * 1800)
         self.assertEqual(self.part(stats, 1, '2026-01-01T10:00')['heat'], 10 * 1800)
 
     def test_daylight_saving_keeps_the_local_time(self):
@@ -361,6 +349,6 @@ class SamePartTests(unittest.TestCase):
 
     def test_a_complete_period_has_none(self):
         stats = self.history('2026-10-01', '2026-12-24')
-        for days in ('yesterday', 'previous', 'custom', 7, 30, 365):
+        for days in ('yesterday', 'last_year', 'custom', 7, 30, 365):
             with self.subTest(days=days):
                 self.assertIsNone(self.part(stats, days, '2026-12-24T12:00'))

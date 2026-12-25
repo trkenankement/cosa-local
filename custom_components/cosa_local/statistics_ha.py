@@ -76,7 +76,9 @@ async def _load(runtime):
         data = await store.async_load()
         archived, runtime.statistics_months = await statistics_archive.load(hass, entry.entry_id)
         since = data.get('since') if isinstance(data, dict) else None
-        runtime.statistics_sealed = since if archived and numeric(since, 0, 253402300799) else 0
+        # Without the boundary every month is compared once more, so that a damaged row leaves its file.
+        whole = archived and all(runtime.statistics_months.values())
+        runtime.statistics_sealed = since if whole and numeric(since, 0, 253402300799) else 0
         if archived:
             data = data if isinstance(data, dict) else {'version': 2}
             recent = data.get('hours')
