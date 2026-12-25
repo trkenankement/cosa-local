@@ -10,6 +10,7 @@ Her test, gerçek bir Home Assistant açar, içine bu eklentiyi kurar, 8883 port
 | `wifi.py` | Wi-Fi kurulum modundaki sentetik cihaz |
 | `history.py` | 75 günlük sentetik istatistik |
 | `test_smoke.py` | Düzenin çalıştığını gösteren kısa testler |
+| `test_several_calls.py` | Aynı anda gelen Home Assistant çağrıları: sahne, otomasyonlar, art arda + |
 
 ## Çalıştırma
 
