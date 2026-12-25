@@ -5,6 +5,7 @@ homeassistant.
 """
 
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 
@@ -16,6 +17,7 @@ from homeassistant.data_entry_flow import FlowResultType  # noqa: E402
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError  # noqa: E402
 from homeassistant.helpers import entity_registry as er  # noqa: E402
 from homeassistant.helpers.translation import async_get_translations  # noqa: E402
+from homeassistant.util import dt as dt_util  # noqa: E402
 from tests.fakes import FakeRuntime  # noqa: E402
 
 DOMAIN = 'cosa_local'
@@ -666,3 +668,32 @@ async def test_diagnostic_words_are_plain(hass):
         prefix = f'component.{DOMAIN}.entity'
         assert texts[f'{prefix}.sensor.time_source.state.boot'] == own_clock
         assert texts[f'{prefix}.binary_sensor.pending.name'] == name
+
+
+async def test_card_without_a_device_or_statistics(hass, simulation):
+    from custom_components.cosa_local import card
+
+    runtime = simulation.runtime_data
+    zone = dt_util.get_default_time_zone()
+    assert card.view(runtime, zone)['heat_today'] is not None
+    statistics, runtime.statistics = runtime.statistics, None
+    try:
+        assert card.view(runtime, zone)['heat_today'] is None
+    finally:
+        runtime.statistics = statistics
+    assert card.view(SimpleNamespace(snapshot=lambda: None), zone) == {'available': False}
+
+
+async def test_boiler_choice_keeps_working_after_a_rename(hass, simulation):
+    """Its id is changed in Home Assistant while it runs; an unknown choice is refused."""
+    old = entity_id(hass, 'select', simulation, 'boiler_mode')
+    er.async_get(hass).async_update_entity(old, new_entity_id='select.kombi')
+    await hass.async_block_till_done()
+    options = hass.states.get('select.kombi').attributes['options']
+    for option in options:
+        await hass.services.async_call(
+            'select', 'select_option', {'entity_id': 'select.kombi', 'option': option}, blocking=True
+        )
+        assert hass.states.get('select.kombi').state == option
+    with pytest.raises(ServiceValidationError):
+        await hass.data['select'].get_entity('select.kombi').async_select_option('later')

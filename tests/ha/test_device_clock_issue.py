@@ -1,6 +1,7 @@
 """The "thermostat clock is wrong" notice: readable and up to date."""
 
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 
@@ -46,3 +47,28 @@ async def test_drift_is_told_in_hours_and_minutes_and_follows_the_clock(hass, en
     tick()
     remove()
     assert await shown(hass, 'tr') is None
+
+
+async def test_missing_time_is_told_after_a_while_and_kept_while_disconnected(hass, enable_custom_integrations):
+    now, clock, alive = [0.0], ['na', None], [True]
+    runtime = FakeRuntime(
+        auto=object(),
+        closed=False,
+        device_clock=lambda: tuple(clock),
+        controller=SimpleNamespace(session_alive=lambda: alive[0]),
+    )
+    with patch.object(clock_health.ClockHealth.__init__, '__defaults__', (lambda: now[0],)):
+        tick, remove = clock_health.attach(hass, SimpleNamespace(entry_id='clock'), runtime)
+    tick()
+    assert await shown(hass, 'tr') is None
+    now[0] = clock_health.MISSING_AFTER + 1
+    tick()
+    first = await shown(hass, 'tr')
+    assert first is not None
+    alive[0], clock[0] = False, 'boot'
+    tick()
+    assert await shown(hass, 'tr') == first
+    alive[0], runtime.closed = True, True
+    tick()
+    assert await shown(hass, 'tr') == first
+    remove()

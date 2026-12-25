@@ -158,3 +158,24 @@ async def test_a_damaged_month_does_not_hide_the_others(home):
     found = {statistics_archive.month_of(hour) for hour in again.statistics.hours}
     assert again.statistics is not None and set(months) - {months[3]} <= found
     await statistics_ha.close(again)
+
+
+async def test_a_damaged_row_costs_only_its_hour(home):
+    """One hour of a month is no longer readable: the rest stays and the file is written without it."""
+    await fill(home)
+    runtime = await home.start()
+    await home.save(runtime)
+    await statistics_ha.close(runtime)
+    month = [month for month in home.files() if month][3]
+    path = home.files()[month]
+    content = json.loads(path.read_text())
+    hours = content['data']['hours']
+    broken, whole = next(iter(hours)), len(hours)
+    hours[broken] = [[1], 2]
+    path.write_text(json.dumps(content))
+    again = await home.start()
+    assert int(broken) not in again.statistics.hours
+    assert sum(statistics_archive.month_of(hour) == month for hour in again.statistics.hours) == whole - 1
+    await home.save(again)
+    assert broken not in held(home.files()[month]) and len(held(home.files()[month])) == whole - 1
+    await statistics_ha.close(again)

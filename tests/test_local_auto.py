@@ -5,6 +5,7 @@ Synthetic identities and loopback sockets only; no device, router or internet.
 
 import asyncio
 from datetime import datetime, timezone
+import errno
 import ipaddress
 import json
 import os
@@ -248,6 +249,50 @@ class NetworkTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(m.pairing)
         m.close_pairing()  # nothing open: no change
         self.assertIs(m.auth, old)
+
+    async def test_esptouch_goes_on_when_the_network_refuses_a_packet(self):
+        """The Wi-Fi of the machine itself may drop out for a moment while the Cosa listens."""
+        loop = asyncio.get_running_loop()
+        device = FakeDevice()
+        transport, _ = await loop.create_datagram_endpoint(lambda: device, local_addr=('127.0.0.1', 0))
+        device.reply_port = listen = socket_port()
+        send, refused = loop.sock_sendto, []
+
+        async def sendto(*args):
+            if len(refused) < 5:
+                refused.append(True)
+                raise OSError(errno.ENETUNREACH, 'network unreachable')
+            return await send(*args)
+
+        try:
+            with mock.patch.object(esptouch, 'CONFLICT_WINDOW', 0.1), mock.patch.object(loop, 'sock_sendto', sendto):
+                res = await esptouch.provision(
+                    'Wifi',
+                    'pw123456',
+                    '01:02:03:04:05:06',
+                    '127.0.0.1',
+                    timeout=12,
+                    broadcast='127.0.0.1',
+                    target_port=transport.get_extra_info('sockname')[1],
+                    listen_port=listen,
+                )
+        finally:
+            transport.close()
+        self.assertEqual((len(refused), res.ip), (5, '127.0.0.1'))
+
+    async def test_esptouch_frees_its_port_when_it_cannot_send(self):
+        listen = socket_port()
+        with self.assertRaises(ValueError):
+            await esptouch.provision('Wifi', 'pw', '01:02:03:04:05:06', '127.0.0.1', timeout=1, listen_port=listen)
+        real = esptouch.socket.socket
+        with (
+            mock.patch.object(esptouch.socket, 'socket', side_effect=[real(type=2), OSError(errno.EMFILE, 'full')]),
+            self.assertRaises(OSError),
+        ):
+            await esptouch.provision('Wifi', 'pw', '01:02:03:04:05:06', '127.0.0.1', listen_port=listen)
+        await asyncio.sleep(0)
+        with real(type=2) as again:
+            again.bind(('127.0.0.1', listen))
 
     async def test_esptouch_loopback(self):
         loop = asyncio.get_running_loop()
