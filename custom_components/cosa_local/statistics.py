@@ -14,6 +14,8 @@ SIZE = SIZE_V1 + 2
 SIGNED = (4, 5, OUTDOOR)  # room, target and outdoor sums may be negative
 RETENTION = 367 * 86400
 MAX_GAP = 90
+MIN_CYCLES = 3
+MIN_CYCLE_SHARE = 0.8
 SAMPLE_SECONDS = 60
 PREVIOUS = {1: 'yesterday', 'month': 'previous'}  # running period -> the complete one before it
 WARM_FROM = 1.0  # C below the target from which a warm-up is timed
@@ -323,6 +325,9 @@ class LocalStatistics:
         hours = [(h, r) for h, r in sorted(self.hours.items()) if first <= h < now]
         total = [sum(r[i] for _, r in hours) for i in range(SIZE)]
         valid, heat, eligible, error, room, target, starts, cycles, cycle_seconds = total[:BASE]
+        # A restart loses the beginning of a cycle. A cycle ending in this
+        # period may also include time before it. Reject unrepresentative totals.
+        representative = cycles >= MIN_CYCLES and heat > 0 and MIN_CYCLE_SHARE * heat <= cycle_seconds <= heat + 1
         offset = BASE + TOLERANCES.index(tolerance) * 3
         one_day = days in (1, 'yesterday') or (days == 'custom' and start == end)
         form = '%H:00' if one_day else '%Y-%m' if days == 365 else '%Y-%m-%d'
@@ -353,7 +358,9 @@ class LocalStatistics:
             'cold': total[offset + 1] / 3600 if eligible else None,
             'hot': total[offset + 2] / 3600 if eligible else None,
             'starts': int(starts) if valid else None,
-            'cycle': cycle_seconds / cycles if cycles else None,
+            'cycle': cycle_seconds / cycles if representative else None,
+            'complete_cycles': int(cycles),
+            'cycle_seconds': round(cycle_seconds),
             'room': room / valid if valid else None,
             'target': target / valid if valid else None,
             'series': [

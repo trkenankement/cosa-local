@@ -4,6 +4,7 @@
 
 ## 1.3.2
 
+- Az sayıda veya eksik çevrimden dönem geneline kayıp tahmini yapılmaz. Tahmini aç/kapa kaybı yüzde puan olarak gösterilir.
 - Peteklerin verebildiği ısıdan dönüş sıcaklığı hesaplanır. Yoğuşma göstergesi ve verim hesabı aynı baca gazı modelini kullanır. Su buharının ısı dengesi düzeltildi.
 - Öğrenme ve petek suyu yeterlilik hesabında ölçümler geçen süreye göre ağırlıklandırılır. Bağlantı boşluğu ilk ısınma beklemesini kısaltmaz.
 - Sayaçta henüz bitmeyen günün tüketimi ve maliyeti dışarıda bırakılır. Sıcak su payı bilinmiyorsa hava etkisi ve soğuğun bedeli gösterilmez. Açıklanamayan fark kullanıcıya atfedilmez.

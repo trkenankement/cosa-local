@@ -128,7 +128,7 @@ Her brülör çalışmasında ön ve son süpürme (≈ 30-45 sn) ısı kaybetti
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Verim kaybı (puan) | 11,8 | 6,8 | 4,1 | 2,3 | 1,5 |
 
-Arası doğrusal, 3 dakikadan uzunu `1,5 × 180 / t` ile hesaplanır. Cosa yalnız termostatın açık kaldığı süreyi bilir; kombi bu süre içinde kendi kendine de açıp kapanabilir. Bu yüzden kart değeri **en az** kayıp olarak gösterir. İngiltere'deki 221 kombide günde ortanca 53 çalışma vardı ve %70'inde ortalama çalışma 10 dakikanın altındaydı (Bennett vd. 2018).
+Arası doğrusal, 3 dakikadan uzunu `1,5 × 180 / t` ile hesaplanır. Cosa yalnız termostatın açık kaldığı süreyi bilir; kombi bu süre içinde kendi kendine de açıp kapanabilir. Çevrim kaybı yüzde puan cinsinden bir tahmindir. Çalışma süresi ortalamasından hesaplanır, ölçülen brülör kaybı değildir. Kart, en az üç tamamlanmış talep çevrimi varsa ve bunların toplamı ısıtma süresinin en az %80’ini karşılıyorsa ortalama ve kayıp gösterir. Dönem öncesinden taşan süre nedeniyle toplam, kayıtlı ısıtma süresini bir saniyeden fazla aşarsa sonuç gizlenir. Bu eşikler veri kalitesi için seçildi, istatistiksel güven sınırı belirtmez. İngiltere'deki 221 kombide günde ortanca 53 çalışma vardı ve %70'inde ortalama çalışma 10 dakikanın altındaydı (Bennett vd. 2018).
 
 ## Bilinen sınırlar
 

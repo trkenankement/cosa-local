@@ -732,6 +732,7 @@ class DashboardTests(unittest.TestCase):
         expect(box.locator('.statVal')).to_have_text('%5,3')
         expect(box.get_by_text('Odayı 1 °C düşürmek')).to_be_visible()
         expect(box.get_by_text('%7,6 daha az ısı')).to_be_visible()
+        expect(box.get_by_text('0,9 yüzde puan')).to_be_visible()
         expect(box.get_by_text('varsayılan (ASHRAE)', exact=False)).to_be_attached()
 
     def test_statistics_efficiency_needs_outdoor_history(self):

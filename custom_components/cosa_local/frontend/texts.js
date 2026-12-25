@@ -607,7 +607,7 @@ const TABLE = {
     below: ['Hedefin altında kalma', 'Below target'],
     above: ['Hedefin üstüne çıkma', 'Above target'],
     deviation: ['Ortalama sapma', 'Mean deviation'],
-    cycle: ['Ortalama ısıtma talebi süresi', 'Mean demand cycle'],
+    cycle: ['Ortalama tam çevrim süresi', 'Mean demand cycle'],
     recorded: ['Kayıtlı süre', 'Recorded time'],
     comfortNote: [
       'Dışarıda, havalandırma ve kaydı olmayan süreler konfor hesabına katılmaz.',
@@ -665,8 +665,8 @@ const TABLE = {
     cooler: ['Odayı 1 °C düşürmek', 'Room 1 °C cooler'],
     lessHeat: [share => `${share} daha az ısı`, share => `${share} less heat`],
     schedule: ['Programın kazancı (sürekli konfora göre)', 'Schedule saving (vs. comfort all day)'],
-    cycling: ['Aç/kapa kaybı (en az)', 'On/off cycling loss (at least)'],
-    cyclingValue: [share => `${share} verim`, share => `${share} efficiency`],
+    cycling: ['Tahmini aç/kapa kaybı', 'Estimated cycling loss'],
+    cyclingValue: [value => `${value} yüzde puan`, value => `${value} percentage points`],
     how: ['Nasıl hesaplandı?', 'How is this calculated?'],
     outdoor: ['Dış sıcaklık kaydı / ortalaması', 'Outdoor record / mean'],
     gains: ['Bedava ısı (güneş, insan, cihaz)', 'Free heat (sun, people, appliances)'],
@@ -676,8 +676,8 @@ const TABLE = {
     signature: ['Enerji imzası (PRISM)', 'Energy signature (PRISM)'],
     slope: [slope => `eğim ${slope}`, slope => `slope ${slope}`],
     method: [
-      'Isı ihtiyacı derece-saat yöntemiyle (oda − bedava ısı − dış sıcaklık), kombi verimi doğalgaz yanma hesabıyla (baca gazı dönüş suyundan 5 K sıcak, BRE ile karşılaştırıldı), aç/kapa kaybı Orr vd. 2009 ölçümleriyle hesaplanır. Verim üst ısıl değere göredir. Karşılaştırma iki ayarda da aynı ısının sağlanabildiğini varsayar. Sayaç ölçümü değildir; kaynaklar ve formüller belgede.',
-      'Heat need by degree-hours (room − free heat − outdoor), boiler efficiency from natural-gas combustion (flue 5 K above return, checked against BRE), cycling loss from Orr et al. 2009. Gross (HHV) efficiency. Both settings are assumed to deliver the same heat. Not metered gas; sources and formulas in the docs.',
+      'Isı ihtiyacı derece-saat yöntemiyle (oda − bedava ısı − dış sıcaklık), kombi verimi doğalgaz yanma hesabıyla (baca gazı dönüş suyundan 5 K sıcak, BRE ile karşılaştırıldı), aç/kapa kaybı Orr vd. 2009 ölçümleriyle hesaplanır. Verim üst ısıl değere göredir. Çevrim kaybı için talep süresinin en az %80’ini kapsayan en az üç tam çevrim gerekir. Karşılaştırma iki ayarda da aynı ısının sağlanabildiğini varsayar. Sayaç ölçümü değildir; kaynaklar ve formüller belgede.',
+      'Heat need by degree-hours (room − free heat − outdoor), boiler efficiency from natural-gas combustion (flue 5 K above return, checked against BRE), cycling loss from Orr et al. 2009. Gross (HHV) efficiency. Cycling loss requires at least three complete cycles covering at least 80% of demand time. Both settings are assumed to deliver the same heat. Not metered gas; sources and formulas in the docs.',
     ],
   },
 
