@@ -14,6 +14,7 @@ import ssl
 import struct
 import tempfile
 import unittest
+from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
 from custom_components.cosa_local.protocol_core import esptouch, native_config, local_services as ls, mqtt_wire as w
@@ -317,7 +318,6 @@ class NetworkTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(515, device.lengths)
 
     async def test_esptouch_two_answers_raise_conflict(self):
-        from unittest import mock
 
         loop = asyncio.get_running_loop()
         device = FakeDevice()
@@ -1176,7 +1176,6 @@ class SecurityHardeningTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(r.backend.seconds, 10 * 60)
 
     async def test_esptouch_answer_from_other_ip_is_refused(self):
-        from unittest import mock
         from custom_components.cosa_local import ha_runtime as hr
 
         bound, configured = [], []
@@ -1210,7 +1209,6 @@ class SecurityHardeningTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(bound, ['192.168.0.50'])  # binding stays on the configured device
 
     async def test_native_setup_without_device_ip_closes_unbound_window(self):
-        from unittest import mock
         from custom_components.cosa_local import ha_runtime as hr
 
         class Backend:
