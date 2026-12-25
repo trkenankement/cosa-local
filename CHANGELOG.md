@@ -26,6 +26,8 @@ Isı karnesi, gaz ve faturalar, termostat penceresi ve ana ekran kartı. Bu sür
 
 ### Havalandırma
 
+- **Gerçek cihaz testi** — Cosa v5'te 15 dakikalık havalandırma 14 dakika 59,4 saniyede kendiliğinden bitti. Termostat haftalık programa döndü. [Ölçüm kaydı](docs/dogrulama.md#v130)
+
 - **Havalandırma süresi** — Cihazın saati ilerideyse havalandırma erken bitebiliyordu. Cosa Local artık bu bağlantıda son altı saat içinde ölçülen, en fazla 60 saniyelik `boot` saat farkını bitiş komutuna yansıtır. Cihazın saatini veya haftalık programını değiştirmez.
 - **Panel** — Cihazın geri bildirdiği saat iki denemede de gerçek bitişten bir dakikadan fazla ilerideydi. Panel artık Home Assistant'tan başlatılan ve cihazın onayladığı havalandırmanın tahmini bitişini gösterir. Bağlantı yenilendiyse veya tahmin geçtiyse yalnızca durum gösterilir. Bitişi cihazın mod değişikliği doğrular.
 

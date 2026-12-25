@@ -409,7 +409,7 @@ Bu maddeler gerçek termostat gerektirir. [Cosa v5 doğrulama kaydı](dogrulama.
 - [ ] **J01 (P1)** Bir gün, beş gün ve tüm hafta tek komutla yazıldı ve geri okundu (A02). Fiziksel termostat ekranıyla karşılaştırma kaldı.
 - [x] **J02 (P1)** Çalışan dilimin değişmesi (A03). Haftalık modda 17 → 19 → 17 °C doğrulandı.
 - [x] **J03 (P2)** Cihaz yanıt süresi ölçüldü. 96, 480 ve 672 dilimlik kayıtların onayı 345–379 ms sürdü.
-- [x] **J04 (P2)** 15 dakika ayarında havalandırma kendiliğinden bitti. Bitiş saati farkı ve diğer süreler için takip gerekiyor.
+- [x] **J04 (P2)** 15 dakika ayarında [1.3.0 ile ölçülen süre](dogrulama.md#v130) 14 dakika 59,4 saniye. Diğer süreler henüz denenmedi.
 - [ ] **J05 (P2)** Home Assistant yeniden başlatılınca bağlantı geri geldi. Bir saatlik modem kesintisi ve elektrik kesintisi denenmedi.
 - [ ] **J06 (P2)** Yerel saat hizmeti (DNS + 80 portu).
 - [ ] **J07 (P2)** İnternet kapalıyken bir hafta kullanım.

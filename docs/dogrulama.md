@@ -18,9 +18,25 @@ Hangi özelliğin hangi cihazda, ne zaman ve nasıl doğrulandığı. Simülasyo
 | Çocuk kilidi yazma | **Desteklenmiyor** | Üç farklı biçim denendi, hiçbiri termostata ulaşmadı ([protokol](protokol.md#çocuk-kilidi-uzaktan-değiştirilemiyor-2026-12-10-denemesi)). Resmî uygulamada da uzaktan kilit seçeneği yok |
 | Yerel saat hizmeti (DNS + 80 portu) | **Doğrulanmadı** | Güncel sürümde gerçek cihazla denenmedi |
 | Uzun süreli kopma ve geri dönüş | Doğrulanmadı | Kısa Wi-Fi kesintisinden sonra yeniden bağlanma gözlendi; uzun kopmalar denenmedi |
-| Havalandırma başlatma ve durdurma | Doğrulandı | 20 Aralık 2026'da panelden başlatma ve durdurma, 25 Aralık'ta [kendiliğinden bitiş](#havalandırmanın-kendiliğinden-bitmesi) doğrulandı. Bitiş saatinde fark gözlendi. |
+| Havalandırma başlatma ve durdurma | Doğrulandı | 20 Aralık 2026'da panelden başlatma ve durdurma doğrulandı. 25 Aralık'ta [1.2.0 ölçümlerini](#havalandırmanın-kendiliğinden-bitmesi) ve [1.3.0 düzeltmesini](#v130) aynı cihazda sınadık. |
 | OpenTherm ile bağlı Cosa'da su sıcaklığı alanları | **Doğrulanmadı** | Cihaz yok |
 | Başka donanım veya yazılım sürümleri | **Doğrulanmadı** | Cihaz yok |
+
+## v1.3.0
+
+25 Aralık 2026'da aynı Cosa v5 ve Home Assistant 2026.12.3 üzerinde Marketplace ile 1.2.0'dan 1.3.0'a geçtik. Yeniden başlatmadan sonra termostat kendiliğinden bağlandı. 29 varlığın kimlikleri, 672 program dilimi, dört profil sıcaklığı ve termostatın açma-kapama aralığı korundu. İstatistik kaydı devam etti.
+
+**Havalandırma testi.** Üç denemede de ayar 15 dakika, alıcı saat kaynağı `boot` ve ölçülen fark +22 saniyeydi. Süreyi Home Assistant havalandırma sensörünün iki durum değişikliği arasından hesapladık.
+
+| Sürüm | Ölçülen süre | Ayardan fark |
+| --- | ---: | ---: |
+| 1.2.0, ilk deneme | 14 dk 37,1 sn | −22,9 sn |
+| 1.2.0, ikinci deneme | 14 dk 37,6 sn | −22,4 sn |
+| 1.3.0 | 14 dk 59,4 sn | −0,6 sn |
+
+1.3.0'da alıcının ham bitiş alanı 17:24:00, kartın ve panelin aldığı tahmin 17:21:59,407 idi. Havalandırma 17:06:59,747'de başladı ve 17:21:59,163'te kendiliğinden bitti. Isıtma talebi havalandırma sırasında kapandı. Bitişte haftalık program ve Evde profili geri geldi, tahmin temizlendi. Bağlantı kopmadı ve bekleyen yazma kalmadı. Bu tek ölçüm diğer süreler veya farklı saat kaynakları için doğruluk garantisi vermez.
+
+**Kart ve rapor.** Ana ekran kartının bugünkü programı termostattan okunan günle eşleşti. Home Assistant'ın sunduğu 46 JavaScript dosyası sürümle eşleşti. Termostat penceresini canlı verilerin salt okunur kopyasıyla yerel tarayıcıda sınadık. Gaz kaynağından 13 dönem okundu ve gaz karşılaştırması geldi. Üç uygun ısınma ölçümü henüz yoktu. Isıtma kapalıyken ortalama sıcaklık düşüşü hesaplama eşiğinin altındaydı. Bu iki hız için panelin sayı üretmemesi beklenen davranıştı.
 
 ## v1.2.0
 

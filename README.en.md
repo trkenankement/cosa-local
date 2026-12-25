@@ -56,6 +56,10 @@ Without internet the question of the time remains. The device normally gets it f
 
 For most users **the thermostat's clock** is enough. If you have trouble with the time, turn on **Let Home Assistant run the weekly program** under **Configure → Weekly program and manual mode**. Details: [fully local use](docs/tamamen-yerel.md) (Turkish).
 
+## 1.3.0 on a real thermostat
+
+On a Cosa v5, ventilation ended automatically after 14 minutes 59.4 seconds on the 15-minute setting. The thermostat resumed its weekly schedule. We checked the full schedule after the upgrade, the card's daily schedule and gas data retrieval. [Measurements and limitations in Turkish](docs/dogrulama.md#v130)
+
 ## 1.2.0 on a real thermostat
 
 On 25 December 2026, we upgraded from 1.1.0 to 1.2.0 on Home Assistant 2026.12.3. The Cosa v5 reconnected automatically after Home Assistant restarted. The seven-day schedule and all four profile temperatures stayed intact.
@@ -69,7 +73,7 @@ We tested changes spanning one, two, five and seven days, sending one command pe
 - All real-device tests were done with one device: Cosa v5, `KKU1_230V`, firmware 3.4.0. Other hardware and firmware is not verified.
 - The child lock cannot be changed remotely; the official app has no such option either.
 - The local clock service (DNS + port 80) and long outages remain unverified on a real device.
-- Ventilation ended automatically on the 15-minute setting. [In this test](docs/dogrulama.md#havalandırmanın-kendiliğinden-bitmesi) it lasted 14 minutes 37 seconds and ended earlier than the device predicted.
+- Automatic ventilation expiry was tested only on the 15-minute setting.
 - Water temperature fields on OpenTherm-connected Cosa units were not tested.
 - The panel shows how long the thermostat asks for heat; it does not measure burner time or gas use.
 
