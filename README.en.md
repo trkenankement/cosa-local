@@ -60,6 +60,8 @@ On 25 December 2026, we upgraded from 1.1.0 to 1.2.0 on Home Assistant 2026.12.3
 
 Raising the target from 17 °C to 23 °C triggered a call for heat. Returning to the weekly schedule restored the 17 °C target and ended the call. Home Assistant recorded **15.8 seconds** of heat demand. [Test details in Turkish](docs/dogrulama.md#v120)
 
+We changed two days of the weekly schedule in one command. The thermostat confirmed both changes together. After we restored the original schedule, all 672 time slots matched the backup.
+
 ## Known limits
 
 - All real-device tests were done with one device: Cosa v5, `KKU1_230V`, firmware 3.4.0. Other hardware and firmware is not verified.

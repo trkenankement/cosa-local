@@ -10,6 +10,7 @@ Yeni panel ve yeni kurulum akışı. Bu sürüm `1.2.0b1` deneme sürümündeki 
 
 - Home Assistant 2026.12.3 üzerinde 1.1.0'dan 1.2.0'a güncelledik. Cosa v5 (yazılım 3.4.0) yeniden bağlandı. Yedi günlük program ve dört profil sıcaklığı korundu.
 - Hedefi 17 °C'den 23 °C'ye yükselttiğimizde ısıtma talebi başladı. Haftalık programa döndüğümüzde hedef 17 °C'ye indi ve talep sona erdi. Home Assistant 15,8 saniyelik talebi kaydetti. Kombinin alev alıp almadığı bağımsız olarak ölçülmedi. [Doğrulama kaydı](docs/dogrulama.md#v120)
+- Haftalık programın tamamını tek komutla kaydettik. Cosa v5 iki farklı gündeki değişikliği birlikte onayladı. Eski programı geri yüklediğimizde 672 zaman diliminin tamamı yedekle eşleşti.
 
 ### Panel
 
