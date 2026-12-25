@@ -209,7 +209,7 @@ function ventilationState({ t: { common, general }, format }, { ventilation_esti
   if (windowOpen) return common.on; // the notice about the window says when it ends
   const time = typeof end === 'string' ? new Date(end) : null;
   const until = time && time.valueOf() > Date.now()
-    ? general.ventilationUntil(format.time(time, { hour: '2-digit', minute: '2-digit' }))
+    ? general.ventilationUntil(format.time(time, { hour: '2-digit', minute: '2-digit', second: '2-digit' }))
     : common.on;
   return `${until}. ${next ? general.ventilationThen.program : general.ventilationThen.before}`;
 }

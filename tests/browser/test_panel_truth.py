@@ -307,7 +307,7 @@ def test_ventilation_shows_only_a_current_ha_estimate(open_panel, end):
     expect(note).to_contain_text('Açık')
     expect(note).not_to_contain_text('15:41')
     if end and end.startswith('2099'):
-        expect(note).to_contain_text('tahmini bitiş 15:40')
+        expect(note).to_contain_text('tahmini bitiş 15:40:23')
     else:
         expect(note).not_to_contain_text('tahmini bitiş')
 

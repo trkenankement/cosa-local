@@ -227,6 +227,8 @@ def test_presets_and_ventilation(open_card):
     ]
     page.evaluate("attributes.preset_mode='ventilation';update()")
     expect(page.locator('#ventilation')).to_contain_text('bitir')
+    expect(page.locator('.planText')).to_have_text('Havalandırma')
+    expect(page.locator('#preset-schedule')).to_have_attribute('aria-pressed', 'false')
     expect(page.locator('.step').first).to_be_disabled()
     expect(page.locator('#preset-home')).to_be_disabled()
 
@@ -319,7 +321,7 @@ def test_window_fits_a_phone(open_window, admin):
 
 @pytest.mark.parametrize(
     ('end', 'shown'),
-    [("'2026-12-25T11:12:23Z'", 'tahmini bitiş 14:12'), ("'2026-12-25T10:59:00Z'", None), ('null', None)],
+    [("'2026-12-25T11:12:59Z'", 'tahmini bitiş 14:12:59'), ("'2026-12-25T10:59:00Z'", None), ('null', None)],
 )
 def test_window_shows_only_a_current_end_of_ventilation(open_window, end, shown):
     page = open_window(setup=f"attributes.preset_mode='ventilation';day.ventilation_estimate={end};")
@@ -331,7 +333,9 @@ def test_window_shows_only_a_current_end_of_ventilation(open_window, end, shown)
 
 
 def test_window_during_ventilation(open_window):
-    page = open_window(setup="attributes.preset_mode='ventilation';")
+    page = open_window(setup="attributes.preset_mode='ventilation';day.program=false;")
+    expect(page.locator('.planText')).to_have_text('Havalandırma')
+    expect(page.locator('.planText .dot')).to_have_count(0)
     expect(page.locator('.dialHandle')).to_have_count(0)
     expect(page.locator('.step').first).to_be_disabled()
     expect(page.locator('#ventilation')).to_contain_text('bitir')

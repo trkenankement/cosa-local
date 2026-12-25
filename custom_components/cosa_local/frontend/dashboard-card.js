@@ -301,7 +301,7 @@ class CosaLocalCard extends HTMLElement {
         h('div.dialSteps', null, this.#step(t, format, -1), h('span.sending'), this.#step(t, format, 1)),
         h('div.stateLine', null,
           h('div.heatingLine', { class: heating ? 'active' : '' }, glyph('flame'), text),
-          end > Date.now() && h('div.muted', { id: 'ventilation-end' }, t.general.ventilationUntil(format.time(end, { hour: '2-digit', minute: '2-digit' }))),
+          end > Date.now() && h('div.muted', { id: 'ventilation-end' }, t.general.ventilationUntil(format.time(end, { hour: '2-digit', minute: '2-digit', second: '2-digit' }))),
           Number.isFinite(attributes.current_humidity)
             && h('div.muted', null, `${t.general.humidity} ${format.percent(Math.round(attributes.current_humidity))}`),
           this.#heatedToday && h('div.muted', null, this.#heatedToday)),
@@ -315,7 +315,7 @@ class CosaLocalCard extends HTMLElement {
     const t = textsFor(this.#hass.language);
     const format = new Formatter(this.#hass);
     const { attributes } = this.#state;
-    const next = this.#next(t, format);
+    const next = attributes.preset_mode !== 'ventilation' && this.#next(t, format);
     return h('div.cardBody.oneLine', null,
       h('button.room', { 'aria-label': t.card.openPanel, onclick: this.#openPanel },
         h('span.roundIcon', { class: attributes.hvac_action === 'heating' ? 'active' : '' }, glyph('flame')),
@@ -354,7 +354,9 @@ class CosaLocalCard extends HTMLElement {
         parts.map(part => h('i', { class: part.profile, style: `flex:${part.end - part.start}` })),
         h('span.nowMark', { style: `left:${((hour * 4 + minute / 15) / SLOTS) * 100}%` })),
       h('span.dayAxis', null, ['00', '06', '12', '18', '24'].map(text => h('span', null, text))),
-      h('span.planText', null, h('i.dot', { class: this.#profile }), this.#planText(t, format)));
+      h('span.planText', null, this.#state.attributes.preset_mode === 'ventilation'
+        ? t.mode.ventilation
+        : [h('i.dot', { class: this.#profile }), this.#planText(t, format)]));
   }
 
   #planText(t, format) {
@@ -385,7 +387,7 @@ class CosaLocalCard extends HTMLElement {
 
   #presets(t, format) {
     const { preset_mode: preset } = this.#state.attributes;
-    const isProgram = this.#details ? this.#details.program : preset === 'schedule';
+    const isProgram = preset !== 'ventilation' && (this.#details ? this.#details.program : preset === 'schedule');
     return h('div.presets', { role: 'group', 'aria-label': t.general.modeHeading }, (this.#isWindow ? ALL_PRESETS : PRESETS).map(name => {
       const active = name === 'schedule' ? isProgram : !isProgram && preset === name;
       return h('button', {
