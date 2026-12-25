@@ -20,6 +20,7 @@ export function programTab(panel) {
     ];
   }
   draft.follow(view);
+  draft.holdDay(panel.open.range || panel.open.copy);
   const writable = isProgram(view.rows) && view.editable === true;
   const editable = writable && !panel.busy; // busy only disables, it does not change the layout
   return [

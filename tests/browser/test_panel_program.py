@@ -338,3 +338,121 @@ def test_one_message_at_a_time(page):
         "[...ui().shadowRoot.querySelectorAll('.status.error,.notice,.surface.warn')].filter(e=>e.offsetHeight).length"
     )
     assert shown == 1
+
+
+# ---- the shown day
+
+
+BEFORE_MIDNIGHT, AFTER_MIDNIGHT = '2026-12-23T20:58:00Z', '2026-12-23T21:02:00Z'  # Wednesday, Thursday in Istanbul
+
+
+def midnight(page):
+    page.clock.set_fixed_time(AFTER_MIDNIGHT)
+    poll(page)
+
+
+@pytest.mark.parametrize('use', ['block', 'range', 'copy', 'change'])
+def test_the_day_in_use_stays_after_midnight(open_panel, use):
+    page = open_panel(now=BEFORE_MIDNIGHT)
+    tab(page, 'program')
+    expect(page.locator('#day-heading')).to_have_text('Çarşamba')
+    if use == 'block':
+        page.locator('#block-1').click()
+        midnight(page)
+        page.locator('#block-profile-custom').click()
+    elif use == 'range':
+        page.locator('summary', has_text='Aralık ekle').click()
+        midnight(page)
+        page.locator('#range-profile-custom').click()
+        page.locator('#range-apply').click()
+    elif use == 'copy':
+        page.evaluate("rows[2]='5'.repeat(96)")
+        poll(page)
+        page.locator('summary', has_text='başka günlere').click()
+        page.locator('#copy-day-6').click()
+        midnight(page)
+        page.locator('#copy-apply').click()
+    else:
+        page.locator('[data-cell="200"]').dispatch_event('click')
+        page.locator('[data-paint="away"]').click()
+        midnight(page)
+    expect(page.locator('#day-heading')).to_have_text('Çarşamba')
+    changed = page.evaluate('ui().draft.changes().flatMap(c=>c.days)')
+    assert set(changed) == ({6} if use == 'copy' else {2})
+    page.locator('#draft-discard').click()
+    page.locator('#dialog-ok').click()
+
+
+def test_the_unused_list_follows_the_day(open_panel):
+    page = open_panel(now=BEFORE_MIDNIGHT)
+    tab(page, 'program')
+    page.locator('#block-1').click()
+    page.locator('#block-1').click()  # looked at and closed again
+    midnight(page)
+    expect(page.locator('#day-heading')).to_have_text('Perşembe')
+
+
+def test_discarding_keeps_the_day_that_was_opened(page):
+    monday(page)
+    page.locator('#block-1').click()
+    page.locator('#block-profile-custom').click()
+    page.locator('#draft-discard').click()
+    page.locator('#dialog-ok').click()
+    expect(page.locator('#day-heading')).to_have_text('Pazartesi')
+
+
+# ---- the open range
+
+
+def test_a_range_that_becomes_like_its_neighbour_stays_open(page):
+    monday(page)
+    page.locator('#block-2').click()
+    page.locator('#block-profile-home').focus()
+    page.keyboard.press('Enter')
+    assert day_row(page) == '3' * 24 + '2' * 64 + '3' * 8
+    assert page.evaluate('ui().shadowRoot.activeElement.id') == 'block-profile-home'
+    expect(page.locator('.blockRow')).to_have_count(5)
+    expect(page.locator('#block-2')).to_contain_text('09:00 – 17:00')
+    expect(page.locator('#block-remove')).to_be_visible()
+    page.locator('#block-profile-away').click()  # and back again
+    assert day_row(page) == DAY
+    page.locator('#block-profile-home').click()
+    page.locator('#block-2').click()
+    expect(page.locator('.blockEditor')).to_have_count(0)
+    expect(page.locator('.blockRow')).to_have_count(3)  # joined once the editor is closed
+
+
+def test_the_row_shows_the_times_of_the_editor(page):
+    monday(page)
+    page.locator('#block-1').click()
+    page.locator('#block-end').select_option('72')  # into the next range at home
+    expect(page.locator('#block-1')).to_contain_text('06:00 – 18:00')
+    expect(page.locator('#block-1')).to_have_attribute('aria-expanded', 'true')
+    expect(page.locator('#block-2')).to_contain_text('18:00 – 22:00')
+    expect(page.locator('#block-end')).to_have_value('72')
+
+
+def test_deleting_a_range_like_its_neighbour_only_closes_it(page):
+    monday(page)
+    page.locator('#block-2').click()
+    page.locator('#block-profile-home').click()
+    page.locator('#block-remove').click()
+    expect(page.locator('.blockEditor')).to_have_count(0)
+    expect(status(page)).to_have_count(0)
+    assert day_row(page) == '3' * 24 + '2' * 64 + '3' * 8
+
+
+# ---- the program changed just before saving
+
+
+def test_only_the_button_that_helps_is_offered_after_a_refused_save(page):
+    paint(page)
+    page.locator('#draft-save').click()
+    page.evaluate("rows[1]='5'.repeat(96);rev='c'.repeat(64)")
+    page.locator('#dialog-ok').click()
+    expect(status(page)).to_have_class('status error')
+    expect(page.locator('#status-retry')).to_have_count(0)
+    page.locator('#draft-compare').click()
+    expect(status(page)).to_have_count(0)
+    save(page)
+    page.wait_for_function("rows[1]==='5'.repeat(96)&&rows[2][8]==='4'")

@@ -189,8 +189,9 @@ export class Feedback {
   }
 
   #retryButton() {
-    const { canRetry, retry } = this.current;
-    if (!canRetry || this.#panel.isPending()) return null;
+    const { canRetry, retry, operation } = this.current;
+    const isUseless = operation === 'program' && !this.#panel.draft.canSave(); // compare first, or the draft is gone
+    if (!canRetry || isUseless || this.#panel.isPending()) return null;
     return h('button', {
       id: 'status-retry', disabled: !this.#panel.commands.isPossible(), onclick: () => void retry(),
     }, this.#panel.t.common.tryAgain);

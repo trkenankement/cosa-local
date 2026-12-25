@@ -8,12 +8,13 @@ import { PROFILES, SLOTS, blocks, range, timeLabel } from './program-model.js';
 export function dayEditor(panel, editable) {
   const { draft, t } = panel;
   const { day } = draft;
-  const parts = blocks(draft.rows[day]);
+  const row = draft.rows[day];
+  const parts = blocks(row, draft.blockEdit?.now);
   return h('section.surface.dayEditor', { 'aria-labelledby': 'day-heading' },
     h('h2', { id: 'day-heading' }, t.days[day]),
     h('div.dayBlocks', null, parts.map((block, i) => [
       blockRow(panel, block, i, editable),
-      draft.blockEdit?.now.start === block.start && blockEditor(panel, parts.length, editable),
+      draft.blockEdit?.now.start === block.start && blockEditor(panel, blocks(row).length, editable),
     ])),
     addRange(panel, editable),
     copyDay(panel, editable));
