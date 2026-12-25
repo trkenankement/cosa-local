@@ -41,8 +41,6 @@ class EntryRuntime(SharedState):
         self._pair_task = None
         self.provisioning = None
         self.controller = backend.controller
-        if auto is not None:
-            self.controller.ventilation_offset = self._ventilation_offset
         self._listeners = set()
         self._last = None
         self._clock_source = None
@@ -479,6 +477,7 @@ async def create_runtime(config_dir, data, executor):
             runtime._bind_known_device()
         holder['runtime'] = runtime
         backend.controller.save_unconfirmed = runtime.save_unconfirmed
+        backend.controller.ventilation_offset = runtime._ventilation_offset
         try:
             await backend.start(profile['host'], profile['port'])
             if services is not None:
