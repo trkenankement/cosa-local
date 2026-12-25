@@ -14,13 +14,21 @@ Hangi özelliğin hangi cihazda, ne zaman ve nasıl doğrulandığı. Simülasyo
 | Cihaz saati ve sıçramalar | Gözlendi, açıklanmadı | [Protokol](protokol.md#saat-sıçramaları-2026-12-0708-gözlemi-hastime-boot): saat bazen yaklaşık 174-198 s basamak atlıyor |
 | Çocuk kilidi okuma | Doğrulandı | Termostat menüsünden (P04) değişince bildirim geliyor |
 | Dosyasız kurulum (yeni kimlik üretimi, Wi-Fi düğmesiyle kurulum modu) | Doğrulandı | 20 Aralık 2026: HA üretilmiş kimliklerle kuruldu, cihaz bağlandı, termostatın MAC ve seri numarası ilk bağlantıda öğrenildi, program/profil/sıcaklık okundu, hedef sıcaklık yazımı (23,5 → 23) onaylandı. Cihaz kurulumdan önce sıfırlanmıştı; hangi düğme kombinasyonunun kullanıldığı kaydedilmedi |
-| Başlangıç dosyasını hesaptan üretmek | **Mümkün değil** | 20 Aralık 2026: gerçek hesapla giriş çalıştı; cihaz kaydı, bağlantı kimliği, MAC ve seri numarası geldi, ama termostatın kendi kimliği (`node`) hiçbir yanıtta yok. Telemetri bu kimlikle eşleştirildiği için uydurulamaz. Bunun yerine dosyasız kurulum eklendi (üstteki satır): kimlikleri HA üretir, termostatın MAC ve seri numarasını cihazdan öğrenir |
+| Başlangıç dosyasını hesaptan üretmek | **Desteklenmiyor** | 20 Aralık 2026'da denenen hesap yanıtlarında termostatın kendi `node` kimliği bulunamadı. Bunun yerine dosyasız kurulum kullanılır: Home Assistant bağlantı kimliğini üretir, termostatın bilgilerini cihazdan öğrenir. |
 | Çocuk kilidi yazma | **Desteklenmiyor** | Üç farklı biçim denendi, hiçbiri termostata ulaşmadı ([protokol](protokol.md#çocuk-kilidi-uzaktan-değiştirilemiyor-2026-12-10-denemesi)). Resmî uygulamada da uzaktan kilit seçeneği yok |
 | Yerel saat hizmeti (DNS + 80 portu) | **Doğrulanmadı** | Güncel sürümde gerçek cihazla denenmedi |
 | Uzun süreli kopma ve geri dönüş | Doğrulanmadı | Kısa Wi-Fi kesintisinden sonra yeniden bağlanma gözlendi; uzun kopmalar denenmedi |
 | Havalandırma başlatma ve durdurma | Doğrulandı | 20 Aralık 2026'da panelden başlatma ve durdurma doğrulandı. 25 Aralık'ta [1.2.0 ölçümlerini](#havalandırmanın-kendiliğinden-bitmesi) ve [1.3.0 düzeltmesini](#v130) aynı cihazda sınadık. |
 | OpenTherm ile bağlı Cosa'da su sıcaklığı alanları | **Doğrulanmadı** | Cihaz yok |
 | Başka donanım veya yazılım sürümleri | **Doğrulanmadı** | Cihaz yok |
+
+## v2.0.0
+
+**26 Aralık 2026** · Cosa v5 · Home Assistant OS, Core 2026.12.3.
+
+Marketplace üzerinden 1.3.3'ten 2.0.0'a geçildi. Kurulumdan sonra çalışan panel hâlâ eski sürümü gösterdi; Home Assistant Core yeniden başlatılınca panelde **v2.0.0** ve **Bağlı** göründü. Oda sıcaklığı ve hedef okundu, haftalık program açıldı ve daha önce kaydedilmiş ısıtma grafiği görüntülendi. Sonraki kontrolde Home Assistant güncelleme varlığında hem yüklü hem güncel sürüm 2.0.0, termostat varlığında oda ölçümü ve ısıtma durumu erişilebilirdi.
+
+Bu yükseltme kontrolünde ısıtma, profil veya program ayarı değiştirilmedi. İlk eşleştirme, kombiye yazma, yerel saat hizmeti ve uzun süreli kopma bu sürümde gerçek cihazda yeniden sınanmadı.
 
 ## Hesapların denetimi
 

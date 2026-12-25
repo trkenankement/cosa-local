@@ -5,8 +5,8 @@ Cosa Local'in üç ekranı var. Üçü de aynı termostatı yönetir; birinde ya
 | Ekran | Nerede? | Kim görür? |
 | --- | --- | --- |
 | [Panel](#panel) | Sol menüde **Cosa Local** | Yalnız Home Assistant yöneticileri |
-| [Termostat penceresi](#termostat-penceresi) | Home Assistant'ın herhangi bir yerinde termostata dokununca | Herkes; program şeridi, bugünkü ısıtma süresi ve "paneli aç" yalnız yöneticilerde |
-| [Ana ekran kartı](#ana-ekran-kartı) | Panonuza siz eklerseniz | Herkes; program şeridi ve bugünkü ısıtma süresi yalnız yöneticilerde |
+| [Termostat penceresi](#termostat-penceresi) | Home Assistant'ta Cosa termostatına dokununca | Varlığa erişebilen kullanıcılar. Program şeridi, bugünkü ısıtma süresi ve panel bağlantısı yalnız yöneticilerde |
+| [Ana ekran kartı](#ana-ekran-kartı) | Panonuza siz eklerseniz | Panoya ve ilgili varlığa erişebilen kullanıcılar. Program şeridi ve bugünkü ısıtma süresi yalnız yöneticilerde |
 
 Program evde olmadığınız saatleri ele verdiği için yönetici olmayanlara gösterilmez.
 
@@ -44,7 +44,7 @@ Home Assistant'ın kendi termostat penceresinin yerine açılır. Üstteki kapat
 | Havalandır | Isıtmayı ayarlı süre kadar durdurur; düğme "bitir" olur |
 | Program şeridi ya da "paneli aç" | Pencere kapanır, panel açılır |
 
-- Program çalışırken sıcaklığı değiştirirseniz program durur ve Özel profil kullanılır. Pencerede de yazar.
+- Sıcaklık değişikliğinin etkisi Özel profilin haftalık programda kullanılıp kullanılmadığına bağlıdır. [Hedef sıcaklık davranışı](kullanim.md#hedef-sıcaklık) iki durumu açıklar.
 - Soluk sayı, termostatın henüz onaylamadığı hedeftir. 15 saniyede onay gelmezse eski değer geri gelir; komut yeniden gönderilmez.
 - Havalandırma sırasında sıcaklık ve profil düğmeleri kilitlidir. Home Assistant'tan başlatıldıysa tahmini bitiş yazar.
 - Termostata ulaşılamıyorsa Home Assistant'ın kendi penceresi açılır.

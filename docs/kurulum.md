@@ -1,12 +1,18 @@
 # Kurulum ve güncelleme
 
+Home Assistant **2026.12.0 veya üzeri** gerekir. Destek kapsamı ve gerçek cihazda yapılan denemeler için [doğrulama kaydına](dogrulama.md) bakın.
+
 ## Başlamadan
 
-- Home Assistant'ın tam yedeğini alın.
+- Home Assistant'ın yapılandırmasını içeren tam bir yedek alın. Yedek ve şifreleme anahtarı için [geri yükleme notlarına](#yedekleme-geri-yükleme-ve-adres-değişikliği) bakın.
 - Modeminizde Home Assistant'ın IP adresini sabitleyin. Cosa bu adresi hatırlar.
 - Cosa uygulamasındaki modu, profil sıcaklıklarını ve haftalık programı not edin.
 - Isıtmanın kısa süre durması sorun olmayacak bir zaman seçin.
 - Wi-Fi adınız, şifreniz ve [modemin Wi-Fi adresi](#modemin-wi-fi-adresi-bssid) yanınızda olsun.
+
+## Paketi yüklemek
+
+Home Assistant'ta **Ayarlar → Marketplace → Bağlantıdan ekle** yolundan `https://github.com/trkenankement/cosa-local` adresini girin. Tür sorulursa **Entegrasyon** seçin. Özel depo eklemek için Marketplace GitHub bağlantısı isteyebilir. Cosa Local'ı yükleyin ve Home Assistant yeniden başlatma isterse tamamlayın. [Resmî Marketplace rehberi](https://www.home-assistant.io/integrations/marketplace/)
 
 ## Cihazsız denemek (simülasyon)
 
@@ -28,7 +34,7 @@ Bir şey ters giderse pencere nedenini söyler ve yazdıklarınız durur; yalnı
 Termostat kendi programını ve ayarlarını korur. Cosa hesabınız ya da konumunuz gerekmez. Termostat ile kontrol ünitesi birbirine eşli olmalıdır; üniteyi kuran kişi bunu yapmıştır. Bu yol 20 Aralık 2026'da önceki bir sürümle gerçek bir cihazda denendi ([doğrulama kaydı](dogrulama.md)).
 
 > [!IMPORTANT]
-> Cosa'nın kurulum yöntemi Wi-Fi şifresini havada korumasız iletir. Kurulumu güvendiğiniz bir ortamda yapın; isterseniz sonra Wi-Fi şifrenizi değiştirin. Cosa Local şifreyi saklamaz.
+> Cosa'nın ESPTouch kurulum yöntemi Wi-Fi şifresini kablosuz yayında şifrelemez. Kurulumu güvendiğiniz bir ortamda yapın. Ayrı bir cihaz ağı kullanıyorsanız Cosa'nın Home Assistant'a yerelden erişebildiğini doğrulayın. Entegrasyon Wi-Fi şifresini ayarlarında saklamaz. Ağ parolası değişirse Cosa'ya yeni bilgileri göndermeniz gerekir.
 
 ### Modemin Wi-Fi adresi (BSSID)
 
@@ -71,11 +77,13 @@ Bütün ayarlar **Ayarlar → Cihazlar ve hizmetler → Cosa Local → Yapıland
 
 ## Güncelleme
 
-Yeni sürüm **Ayarlar → Güncellemeler** altında görünür. Yükleyip Home Assistant'ı yeniden başlatın. Kaydı silmeyin: bağlantı, ayarlar ve istatistikler ona bağlıdır. Mobil uygulamada eski görünüm kalırsa uygulamayı kapatıp açın.
+1. [Sürüm notlarına](../CHANGELOG.md) bakın ve yapılandırmanızı yedekleyin. 2.0.0, 1.0 öncesinde elle onaylanmış eski kayıtları açmaz. Bu durum için Onarımlar bildirimi görürseniz eski sürümde erişebildiğiniz kayıtları önce yedekleyin ve gerekiyorsa CSV olarak indirin. Sonra yeniden kurulum adımlarını izleyin.
+2. Sürümü **Ayarlar → Güncellemeler** veya **Marketplace → Cosa Local** üzerinden yükleyin. Yeni sürüm listede henüz görünmüyorsa Marketplace paket sayfasında gösterilen sürümü kontrol edin. Home Assistant isterse Core'u yeniden başlatın.
+3. Paneli yenileyin. Alt kısımdaki çalışan sürümü, **Bağlı** durumunu, oda sıcaklığını, haftalık programı ve geçmiş grafiği kontrol edin. Olağan bir yükseltmede mevcut entegrasyon kaydını silmeyin; ayarlar ve Cosa Local istatistikleri o kayda bağlıdır.
 
 ## Yedekleme, geri yükleme ve adres değişikliği
 
-Cosa Local'in dosyaları Home Assistant yedeğine girer. Yedeği **şifreli** alın (Home Assistant'ın varsayılanı) ve şifresiz kopyaları paylaşmayın.
+Yedeğin Home Assistant yapılandırmasını içerdiğini ve saklandığı konumda şifreli olduğunu kontrol edin. Geri yükleme için gereken yedekleme acil durum kitini güvenli bir yerde saklayın. Home Assistant arayüzünden indirilen bir kopya şifresi çözülerek indirilebilir; `.tar` dosyasını ya da acil durum kitini destek bildirimiyle paylaşmayın. [Home Assistant yedekleri](https://www.home-assistant.io/common-tasks/general/backups/) · [Acil durum kiti](https://www.home-assistant.io/more-info/backup-emergency-kit/)
 
 Yedeği başka bir makineye yüklerseniz ya da modem Home Assistant'a yeni bir adres verirse Onarımlar'da bir bildirim çıkar:
 
@@ -84,13 +92,13 @@ Yedeği başka bir makineye yüklerseniz ya da modem Home Assistant'a yeni bir a
 
 ## Kaydı silmek
 
-**⋮ → Sil** Cosa Local'in kendi istatistik geçmişini de siler; Home Assistant'ın silme penceresi bunu söylemez. Saklamak isterseniz önce panelin **İstatistik** sekmesinden CSV olarak indirin. Home Assistant'ın kendi geçmişi etkilenmez.
+**⋮ → Sil** Cosa Local kaydını ve kendi istatistik geçmişini kaldırır. Geçmişi saklamak için önceden panelin **İstatistik** sekmesinden CSV indirin veya yapılandırmayı yedekleyin. Home Assistant'ın Recorder geçmişi ayrı tutulur; erişim ve saklama süresi Recorder ayarlarına ve yeniden kurulan varlık kimliklerine bağlıdır.
 
 ## Sorun giderme
 
 | Belirti | Çözüm |
 | --- | --- |
-| Kurulumda "8883 numaralı portu … başka bir program kullanıyor" | Çoğu zaman Mosquitto eklentisidir. Eklentiyi kapatın ya da onun 8883 portunu değiştirin. |
+| Kurulumda "8883 numaralı portu … başka bir program kullanıyor" | Aynı IP ve portu hangi hizmetin kullandığını kontrol edin. Mosquitto kullanıyorsanız durdurmadan veya portunu değiştirmeden önce ona bağlı cihazları ve otomasyonları belirleyin. Cosa Local için ayrı bir yerel IP de kullanılabilir. |
 | "Cosa yanıt vermedi" | Işığın hızlı yanıp söndüğünü, Wi-Fi adını, şifreyi ve [modemin Wi-Fi adresini](#modemin-wi-fi-adresi-bssid) kontrol edin. Home Assistant kabloyla bağlıysa bazı modemler bu bilgiyi Wi-Fi'a iletmez; [bilgisayardan gönderebilirsiniz](#wi-fi-bilgilerini-bilgisayardan-göndermek). |
 | "Cosa henüz bağlanmadı" | Kontrol ünitesinin elektriğini kesip verin. Cosa ve Home Assistant aynı ev ağında olmalı; misafir ağı olmaz. |
 | Cosa'nın IP adresi değişti, artık bağlanmıyor | **Yapılandır → Yerel ad ve saat hizmeti** sayfasında adresi düzeltin ya da silin. |
@@ -102,7 +110,7 @@ Yedeği başka bir makineye yüklerseniz ya da modem Home Assistant'a yeni bir a
 
 ## Hata bildirmek
 
-1. **Ayarlar → Cihazlar ve hizmetler → Cosa Local → ⋮ → Tanılamayı indir** ile tanılama dosyasını indirin. Cosa Local'in eklediği bölümde cihaz kimliği, IP adresi ya da seri numarası yoktur.
+1. **Ayarlar → Cihazlar ve hizmetler → Cosa Local → ⋮ → Tanılamayı indir** ile tanılama dosyasını indirin. Cosa Local yalnız belirli durum ve sürüm alanlarını dışa aktarır. Home Assistant'ın eklediği bölümler için de paylaşmadan önce dosyanın tamamını gözden geçirin.
 2. Gerekirse ayrıntılı günlüğü açın: `configuration.yaml` dosyasına ekleyip Home Assistant'ı yeniden başlatın, sorunu yeniden oluşturun, sonra **Ayarlar → Sistem → Günlükler** sayfasından ilgili satırları alın.
 
    ```yaml
@@ -112,7 +120,7 @@ Yedeği başka bir makineye yüklerseniz ya da modem Home Assistant'a yeni bir a
        custom_components.cosa_local: debug
    ```
 
-3. [Yeni bir issue](https://github.com/trkenankement/cosa-local/issues/new/choose) açın: cihaz modeli, cihaz yazılımı, Home Assistant ve Cosa Local sürümleri, tanılama dosyası. Paylaşmadan önce günlükteki seri numarası, MAC adresi, kimlik ve Wi-Fi bilgilerini silin.
+3. Olağan çalışma sorunları için [hata bildirimi](https://github.com/trkenankement/cosa-local/issues/new/choose) açın. Cihaz modeli ve sürümlerle başlayın. Gerekirse yalnız ilgili satırları ekleyin ve adres, kimlik, parola, erişim anahtarı, Wi-Fi bilgisi veya ev verilerini çıkarın. Ayrıntılı günlüğü topladıktan sonra tekrar kapatın. Güvenlik sorunları için [özel bildirim](../SECURITY.md) kullanın.
 
 ## Resmi uygulamaya dönmek
 

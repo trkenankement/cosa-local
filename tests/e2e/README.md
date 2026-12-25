@@ -1,6 +1,6 @@
 # Uçtan uca testler
 
-Her test, gerçek bir Home Assistant açar, içine bu eklentiyi kurar, 8883 portuna TLS/MQTT ile bağlanan sentetik bir Cosa çalıştırır ve paneli Chromium ile tıklar. Gerçek cihaza ya da buluta bağlanmaz.
+Test düzeneği geçici bir Home Assistant açar, bu entegrasyonu yükler ve TLS/MQTT üzerinden sentetik bir Cosa bağlayıp paneli Chromium ile sınar. Evde çalışan Home Assistant örneğine, gerçek cihaza veya üretici bulutuna bağlanmaz.
 
 | Dosya | İçerik |
 | --- | --- |

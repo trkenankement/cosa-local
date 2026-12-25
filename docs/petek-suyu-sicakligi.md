@@ -12,7 +12,7 @@ Cosa Local üç terimi toplayıp sınırlar arasında tutar:
 gidiş suyu = ısıtma eğrisi + oda düzeltmesi + öğrenilen kaydırma
 ```
 
-Sonuç **Önerilen petek suyu sıcaklığı** sensöründe ve panelin Cihaz sekmesinde görünür; ikisi aynı değerdir. Kombiyi elle ayarlıyorsanız bu, haftanın en soğuk saatine yeten yuvarlak değerdir. Kombiye Home Assistant yazıyorsa o an gereken değerdir. O an için hesaplanan değer sensörün `calculated` özniteliğinde her zaman vardır; öteki öznitelikler her terimi ayrı ayrı gösterir. Kullanım (musluk) suyu bu hesaba dahil değildir.
+Sonuç **Önerilen petek suyu sıcaklığı** sensöründe ve panelin Cihaz sekmesinde görünür. Elle ayar için, modelin son haftanın ölçülen ihtiyacına göre yuvarladığı değerdir. Otomatik yazma seçilmişse hesap o anki ihtiyaca göre yapılır. Bir hesap raporu varsa anlık model değeri sensörün `calculated` özniteliğindedir. Kullanım (musluk) suyu bu hesaba dahil değildir.
 
 ## Isıtma eğrileri
 
@@ -162,7 +162,7 @@ Entegrasyon yüklendikten sonra otomatik sıcaklık çıkışı 10 dakika bekler
 
 Yazılacak bir `number` varlığı seçerseniz değer en az 1 °C değiştiğinde ve en sık 10 dakikada bir yazılır, hem yapılandırılan sınırlar hem varlığın kendi alt ve üst sınırları uygulanır. Yerden ısıtmada üst sınır 45 °C’dir. Çıkışın birimi °C olmalı ve iki sınırı da belirtilmelidir. Aralıklar kesişmiyorsa veya varlık Cosa Local tarafından sağlanıyorsa komut gönderilmez. Çıkışı başka bir entegrasyonun kombi suyu sıcaklık ayarından seçin.
 
-Dış sıcaklık üç saatten eskiyse ya da cihaz bağlantısı yoksa hesap durur. Eksik veriye varsayılan bir sayı konmaz.
+Dış hava güncelliği için sınır hava durumu varlığında üç, sıcaklık sensöründe on iki saattir. Geçersiz ölçüm ya da cihaz bağlantısı kesintisinde yeni değer yazılmaz. Önceki öneri varsa bir süre eski veri olarak gösterilebilir. [Otomatik yazma koşulları](otomatik-yazma.md)
 
 ## Cosa'nın kendi alanları
 
