@@ -100,6 +100,10 @@ Cihazı Home Assistant'a yönlendirmek tek başına yetmez. Modemden cihazın in
 - [Güvenlik](SECURITY.md) · [Katkı](CONTRIBUTING.md)
 - [Sürüm notları](CHANGELOG.md)
 
+## 1.3.3 gerçek cihaz testi
+
+Isıtma talebi açıkken Home Assistant yeniden başlatıldı. Cosa Local, kapanıştan önce ve bağlantı döndükten sonra gözlenebilen 35,48 saniyelik talebi 35 saniye olarak kaydetti. Bağlantısız süre eklenmedi. Haftalık program ve ayarlar test sonunda doğrulandı. [Sayaçların karşılaştırması ve ölçüm sınırları](docs/dogrulama.md#v133)
+
 ## 1.3.0 gerçek cihaz testi
 
 Cosa v5 üzerinde 15 dakikalık havalandırma 14 dakika 59,4 saniyede kendiliğinden sona erdi. Termostat haftalık programa döndü. Güncellemeden sonra programın tamamını, kartın günlük programını ve gaz verilerinin okunmasını kontrol ettik. [Ölçümler ve sınırlar](docs/dogrulama.md#v130)
