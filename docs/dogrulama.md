@@ -35,12 +35,15 @@ Hangi özelliğin hangi cihazda, ne zaman ve nasıl doğrulandığı. Simülasyo
 | --- | ---: |
 | Duruş öncesi ve yeniden bağlantı sonrası gözlenebilir talep | 35,48 sn |
 | Cosa Local saatlik ve günlük sayaç artışı | 35 sn |
-| Home Assistant History Stats yardımcısının artışı | 70,40 sn |
+| Home Assistant History Stats yardımcısının ilk okumasındaki artış | 70,40 sn |
+| Aynı yardımcının bir dakika sonraki güncellemesinde kesinleşen artış | 70,84 sn |
 | Geçmişteki açık durum aralıklarının doğrudan toplamı | 70,84 sn |
 
 Cosa Local ile gözlenebilir süre arasındaki 0,48 saniye fark, saniyelik örnekleme ve tam saniyeye yuvarlamayla uyumlu. Önceki sürümdeki kısmi dakika kaybı bu testte tekrarlanmadı.
 
-Home Assistant yardımcısı Cosa Local'dan **35,40 saniye** fazla saydı. Bu fark, duruştan sonra geçmişte açık görünmeye devam eden 35,36 saniyeye yakın. Yardımcı ile doğrudan geçmiş toplamı arasında ayrıca 0,44 saniye fark gözlendi. Nedeni bu testte ayrıştırılmadı.
+Röle kapandıktan 60,12 saniye sonra yardımcı yeniden güncellendi. İlk okumadaki 0,44 saniyelik fark kapandı ve yardımcı doğrudan geçmiş toplamıyla eşleşti. Benzer bir testte yardımcının sonraki güncellemesini beklemek gerekir.
+
+Sonuçta Home Assistant yardımcısı Cosa Local'dan **35,84 saniye** fazla saydı. Bunun 35,36 saniyesi duruştan sonra geçmişte açık görünmeye devam eden süre, kalan 0,48 saniyesi de gözlenebilir süre ile Cosa Local'ın gösterdiği tam saniye arasındaki farktır.
 
 Duruş ile ilk geçerli röle kaydı arasındaki 51,61 saniyede bağımsız ölçüm yoktu. İki uçta talep açık olsa da arada kesintisiz sürdüğü doğrulanamaz. Bu test termostatın ısı talebini inceler. Brülörün alev süresini veya gaz tüketimini ölçmez.
 
