@@ -300,7 +300,7 @@ def test_unconfirmed_program_is_explained_once(open_panel, connected):
         page.evaluate('online=false')
         poll(page)
         expect(page.locator('#no-device')).to_contain_text('termostat onaylamadı')
-        expect(page.get_by_text('Taslağınız duruyor')).to_have_count(1)
+        expect(page.locator('#no-device p').filter(has_text='Taslağınız duruyor')).to_have_count(1)
         expect(status(page)).to_have_count(0)
     expect(page.locator('#pendingNotice')).to_have_count(1 if connected else 0)
     expect(page.locator('#panelMessage')).to_have_count(0)
