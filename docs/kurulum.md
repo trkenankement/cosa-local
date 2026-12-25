@@ -63,6 +63,7 @@ Bütün ayarlar **Ayarlar → Cihazlar ve hizmetler → Cosa Local → Yapıland
 | Dış sıcaklık kaynağı | Hava durumu ya da kendi sensörünüz. Tek bir hava durumu varsa kendiliğinden kullanılır |
 | Petek suyu sıcaklığı | [Öneri hesabı](petek-suyu-sicakligi.md) ve isteğe bağlı [kombiye yazma](otomatik-yazma.md) |
 | Haftalık program ve manuel mod | [Programı Home Assistant yürütsün](tamamen-yerel.md#3-programı-home-assistant-yürütsün) |
+| Gaz ve faturalar | [Enerji sayfasındaki gaz kaynağı](isi-karnesi.md#gaz-kaynağı) |
 | İstatistik ve depolama | [Kayıt aralığı ve saklama süresi](kullanim.md#geçmiş-ve-istatistikler) |
 | Cosa'ya Wi-Fi bilgilerini gönder | İlk bağlantı; Wi-Fi ya da Home Assistant'ın adresi değişince yeniden |
 | Cosa'nın bağlanmasına izin ver | Cosa bu adrese zaten yönlendirilmiş, ama bağlantısı kabul edilmiyorsa |

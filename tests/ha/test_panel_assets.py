@@ -21,9 +21,12 @@ def imports(name):
     return IMPORT.findall((panel.FRONTEND / name).read_text('utf-8'))
 
 
-async def test_all_modules_are_served_as_javascript(hass, hass_client_no_auth):
+async def test_all_modules_are_served_as_javascript(hass, hass_client_no_auth, monkeypatch):
+    everywhere = []
+    monkeypatch.setattr(panel.frontend, 'add_extra_js_url', lambda _hass, url: everywhere.append(url))
     assert await async_setup_component(hass, 'http', {})
     await panel.setup(hass)
+    assert everywhere == [f'{panel.ASSETS_URL}/dashboard-card.js']  # the card has to be known on every dashboard
     client = await hass_client_no_auth()
     for name in MODULES:
         answer = await client.get(f'{panel.ASSETS_URL}/{name}')
@@ -36,7 +39,7 @@ async def test_all_modules_are_served_as_javascript(hass, hass_client_no_auth):
 
 def test_modules_import_each_other_by_relative_address():
     """An absolute address would leave the versioned folder."""
-    reached, waiting = set(), {'panel.js'}
+    reached, waiting = set(), {'panel.js', 'dashboard-card.js'}
     while waiting:
         name = waiting.pop()
         reached.add(name)

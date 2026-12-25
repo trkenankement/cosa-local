@@ -111,7 +111,7 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
     hass.config_entries.options.async_abort(menu['flow_id'])
     menu = await hass.config_entries.options.async_init(entry.entry_id)
     assert menu['type'] is FlowResultType.MENU and menu['step_id'] == 'init_waiting'
-    assert menu['menu_options'] == ['native', 'pair', 'services', 'outdoor', 'flow', 'control', 'history']
+    assert menu['menu_options'] == ['native', 'pair', 'services', 'outdoor', 'gas', 'flow', 'control', 'history']
     history = await hass.config_entries.options.async_configure(menu['flow_id'], {'next_step_id': 'history'})
     assert history['step_id'] == 'history'
     await hass.config_entries.options.async_configure(

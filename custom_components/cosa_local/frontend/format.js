@@ -42,6 +42,29 @@ export class Formatter {
     return this.turkish ? '%' + number : number + '%';
   }
 
+  /** ``currency`` is Home Assistant's, for example TRY. */
+  money(value, currency) {
+    if (!isNumber(value)) return '—';
+    try {
+      return value.toLocaleString(this.language, { style: 'currency', currency, maximumFractionDigits: 0 }).replace(/^-/, '\u2212');
+    } catch {
+      return this.number(value, currency, 0); // not a currency of this browser
+    }
+  }
+
+  /** A change with its sign: −%12 / −12%. */
+  change(value) {
+    if (!isNumber(value)) return '—';
+    const rounded = Math.round(value * 100);
+    return (rounded < 0 ? '\u2212' : rounded > 0 ? '+' : '') + this.percent(Math.abs(rounded));
+  }
+
+  /** First and last day: 15 Kas – 14 Ara. */
+  span([first, last]) {
+    const day = value => this.date(value, { day: 'numeric', month: 'short' });
+    return `${day(first)} – ${day(last)}`;
+  }
+
   share(value) {
     return isNumber(value) ? this.percent(value * 100) : '—';
   }

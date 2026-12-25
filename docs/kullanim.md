@@ -20,6 +20,21 @@ Tek komutla kayıt ve eski programı geri yükleme, Cosa Local 1.2.0 ile gerçek
 - "Özel" profili haftalık programda kullanılmıyorsa sıcaklık Özel profile yazılır ve termostat manuel moda geçer.
 - "Özel" programda kullanılıyorsa o an çalışan profilin sıcaklığı kalıcı olarak değişir; mod aynı kalır.
 
+Bütün ekranların ne gösterdiği ve düğmelerin ne yaptığı: [ekranlar](ekranlar.md).
+
+## Termostata dokununca açılan pencere
+
+Home Assistant'ın herhangi bir yerinde termostata dokununca Cosa Local'in kendi penceresi açılır: kadran, bugünün programı, profiller ve havalandırma. Üstteki geçmiş ve ayar düğmeleri Home Assistant'ındır. Güncellemeden sonra pencere boş görünürse sayfayı yenileyin; mobil uygulamada uygulamayı kapatıp açın.
+
+## Ana ekran kartı
+
+Panonuzda **Düzenle → Kart ekle** deyip listeden **Cosa Local**'i seçin. Ayrıca bir şey kurmak gerekmez. Listede yoksa sayfayı yenileyin, mobil uygulamada uygulamayı kapatıp açın.
+
+- **Büyük** kart bugünün programını, sıradaki değişimi, hedefi, profilleri ve havalandırmayı gösterir. **Küçük** kart tek satırdır.
+- + ve − hedefi 0,5 °C değiştirir. Art arda basarsanız yalnız son değer gönderilir. Onaylanmayan değer 15 saniye sonra kaybolur; komut yeniden gönderilmez.
+- Sıcaklığa ya da program şeridine dokununca Cosa Local paneli açılır.
+- Program evde olmadığınız saatleri gösterdiği için yalnız Home Assistant yöneticileri görür. Diğer kullanıcılarda kart programsız çalışır.
+
 ## Geçmiş ve istatistikler
 
 Panel, termostatın ısı istediği süreyi gösterir. Bu, brülörün yandığı süre ya da gaz tüketimi değildir. Tasarruf rakamları [hesaptır](verim-ve-tasarruf.md), sayaç ölçümü değildir.
@@ -36,6 +51,7 @@ Panel, termostatın ısı istediği süreyi gösterir. Bu, brülörün yandığ�
 - Kayıt aralığı uzadıkça elektrik kesintisinde kaybolabilecek son ölçümler artar. Normal kapanışta hiçbir şey kaybolmaz.
 - Saklama süresini kısaltınca eski kayıtlar silinir. Silinecek kayıt varsa önce tarih yazılır ve onayınız istenir.
 - Dış sıcaklık kaydını kapatırsanız anlık öneriler çalışır, ama tasarruf tahmini için kayıt birikmez.
+- [Isı karnesi ve gaz karşılaştırması](isi-karnesi.md) bütün kayıtları kullanır; yukarıda seçilen dönemden etkilenmez.
 - Panelin **İstatistik** sekmesinden seçili dönemi CSV olarak indirebilir ya da bu cihazın bütün istatistiklerini silebilirsiniz. Silmek petek suyu öğrenmesini değiştirmez.
 - Kaydı Home Assistant'tan silerseniz istatistikler de silinir.
 

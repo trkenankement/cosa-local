@@ -3,6 +3,7 @@ import { columnChart, columnTable, columnsOf } from './chart.js';
 import { choice, foldable, noticeBox, row } from './components.js';
 import { h } from './dom.js';
 import { efficiencyCard } from './efficiency-card.js';
+import { gasCard, homeReportCard } from './report-card.js';
 import { glyph } from './icons.js';
 import { PERIODS, TOLERANCES } from './prefs.js';
 import { isEnough, recordedPeriods } from './statistics.js';
@@ -35,7 +36,10 @@ function periodChoice(panel) {
       panel.isPhone ? periodList(panel, isOpen, openDates) : periodButtons(panel, isOpen, openDates),
       h('button.round', {
         id: 'stats-refresh', 'aria-label': statistics.refreshLabel, title: statistics.refresh,
-        disabled: stats.isReading, onclick: () => void stats.read(),
+        disabled: stats.isReading, onclick: () => {
+          void stats.read();
+          void panel.report.read();
+        },
       }, glyph('refresh'))),
     isOpen && dateRange(panel));
 }
@@ -108,6 +112,8 @@ function results(panel, answer) {
       demandCard(panel, answer),
       h('div.stack', null, comfortCard(panel, answer), efficiencyCard(panel, answer.efficiency))),
     details(panel, answer),
+    homeReportCard(panel),
+    gasCard(panel),
     storage(panel, answer),
   ];
 }

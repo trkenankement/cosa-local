@@ -16,6 +16,10 @@ RETENTION = 367 * 86400
 MAX_GAP = 90
 SAMPLE_SECONDS = 60
 PREVIOUS = {1: 'yesterday', 'month': 'previous'}  # running period -> the complete one before it
+WARM_FROM = 1.0  # C below the target from which a warm-up is timed
+WARM_AT = 0.2  # C below the target that counts as warm
+WARM_LONGEST = 12 * 3600
+WARMUPS = 300  # the latest ones are kept
 ENOUGH = 3600  # s of records, and half of the time, before a part is compared
 
 
@@ -43,6 +47,19 @@ def _valid(sample):
     )
 
 
+def _valid_warmup(row, now):
+    """[start, seconds, room at the start, room at the end, target, outdoor or None]"""
+    return (
+        isinstance(row, list)
+        and len(row) == 6
+        and numeric(row[0], now - RETENTION, now + 86400)
+        and numeric(row[1], 60, WARM_LONGEST + MAX_GAP)
+        and all(numeric(row[i], -30, 60) for i in (2, 3, 4))
+        and row[3] - row[2] >= 0.1
+        and (row[5] is None or numeric(row[5], -50, 45))
+    )
+
+
 def _add_comfort(row, error, seconds):
     """Time within, below and above each tolerance around the target."""
     row[2] += seconds
@@ -67,6 +84,11 @@ class LocalStatistics:
         self.last = None
         self.cycle_start = None
         self.dirty = False
+        self.warmups = []
+        self.warming = None  # the warm-up that goes on now
+        kept = stored.get('warmups') if isinstance(stored, dict) else None
+        if isinstance(kept, list):
+            self.warmups = [list(row) for row in kept[-WARMUPS:] if _valid_warmup(row, now)]
         version = stored.get('version') if isinstance(stored, dict) else None
         if version in (1, 2) and isinstance(stored.get('hours'), dict):
             # A restart during a small backwards clock correction must not
@@ -114,6 +136,7 @@ class LocalStatistics:
             'version': 2,
             'through': self.through,
             'hours': {str(k): [round(x, 2) for x in v] for k, v in self.hours.items()},
+            'warmups': [[None if x is None else round(x, 1) for x in row] for row in self.warmups],
         }
 
     def prune(self, now, days):
@@ -122,6 +145,7 @@ class LocalStatistics:
         self.pruned_hour = int(now // 3600)
         if self.hours and min(self.hours) < cutoff:
             self.hours = {k: v for k, v in self.hours.items() if k >= cutoff}
+            self.warmups = [row for row in self.warmups if row[0] >= cutoff]
             self.dirty = True
 
     def _hour(self, t):
@@ -141,6 +165,7 @@ class LocalStatistics:
             return
         self._rewind_start = None
         outdoor = outdoor if numeric(outdoor, -50, 45) else None
+        self._time_warming(now, sample if _valid(sample) else None, outdoor)
         if not _valid(sample):
             self.last = self.cycle_start = None
             return
@@ -160,6 +185,25 @@ class LocalStatistics:
         self.through = now
         self.last = (now, sample, outdoor)
         self.dirty = True
+
+    def _time_warming(self, now, sample, outdoor):
+        """How long the room takes to its target: hourly means are too coarse to tell."""
+        row, self.warming = self.warming, None
+        if sample is None or sample[5] or sample[3] not in ('manual', 'schedule'):
+            return
+        room, target, heat = sample[:3]
+        # Also without a target change a gap in the samples ends the timing: anything may have happened in it.
+        if row is not None and 0 <= now - row['seen'] <= MAX_GAP and target == row['target']:
+            passed = now - row['start']
+            if room >= target - WARM_AT or passed > WARM_LONGEST:
+                done = [row['start'], passed, row['room'], room, target, row['outdoor']]
+                if _valid_warmup(done, now):
+                    self.warmups = [*self.warmups[1 - WARMUPS :], done]
+                    self.dirty = True
+                return
+            self.warming = {**row, 'seen': now}
+        elif heat and target - room >= WARM_FROM:
+            self.warming = {'start': now, 'seen': now, 'room': room, 'target': target, 'outdoor': outdoor}
 
     def _rewind(self, now):
         """The clock went back: never count an accounted interval twice.
