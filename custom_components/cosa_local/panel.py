@@ -283,6 +283,8 @@ async def ws_statistics(hass, connection, msg):
         result['recording'] = runtime.statistics_entry.options.get('history_enabled', True)
         result['hours_stored'] = len(stats.hours)
         result['simulation'] = runtime.simulation
+        # Repairs asks whether the changed clock is right; nothing is added to the history until then.
+        result['clock_question'] = runtime.statistics_clock_issue
         result['size_bytes'] = (
             0 if runtime.simulation else await hass.async_add_executor_job(_file_size, runtime.statistics_store.path)
         )

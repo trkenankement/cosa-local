@@ -632,3 +632,14 @@ async def test_nothing_sent_is_a_refusal_and_not_a_fault(hass, simulation, monke
                 blocking=True,
             )
         assert isinstance(err.value, ServiceValidationError) is refusal
+
+
+async def test_panel_knows_that_repairs_waits_for_an_answer(hass, hass_ws_client, simulation):
+    """Recording stood still and the panel did not say that a question was open."""
+    client = await hass_ws_client(hass)
+    for number, asked in enumerate((False, True), 1):
+        simulation.runtime_data.statistics_clock_issue = asked
+        request = {'id': number, 'type': 'cosa_local/statistics', 'entry_id': simulation.entry_id}
+        await client.send_json({**request, 'days': 7, 'tolerance': 0.5})
+        assert (await client.receive_json())['result']['clock_question'] is asked
+    simulation.runtime_data.statistics_clock_issue = False
