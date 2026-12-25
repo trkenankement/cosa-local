@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from .local_control import LocalControl
 from .program_editor import program_view
 from .protocol_core import protocol as p
 from .protocol_core.runtime import Unavailable
@@ -80,6 +81,7 @@ def panel_view(runtime):
         'duration': snap.open_window_duration,
         # Where a new target goes: None = Custom and manual mode, else this profile.
         'target_profile': p.target_profile(snap) if p.can_adjust_manual_target(snap) else None,
+        **_program_state(runtime, snap),
         'ventilation': snap.mode == 'ventilation',
         'rollback_at': snap.rollback_at if snap.mode == 'ventilation' else None,
         'capabilities': {
@@ -91,6 +93,27 @@ def panel_view(runtime):
         },
     }
     return view
+
+
+def _program_state(runtime, snap):
+    """Who runs the weekly program, its next change, and how long a new target lasts."""
+    running = runtime.local_control.running_profile() if runtime.local_control is not None else None
+    by_ha = running is not None
+    by_thermostat = 'schedule' in (snap.mode, (snap.rollback or {}).get('mode'))
+    change = snap.program.next_change(*LocalControl.slot(runtime.local_now())) if by_ha or by_thermostat else None
+    if not p.can_adjust_manual_target(snap):
+        lasts = None
+    elif p.target_profile(snap) is not None:
+        lasts = 'always'
+    else:  # Custom and manual: only the program of Home Assistant goes on by itself
+        lasts = 'next_change' if by_ha and change else 'by_hand'
+    return {
+        'program_by_ha': by_ha,
+        # Something else was chosen by hand; it stays until the next change.
+        'program_hold': by_ha and snap.mode == 'manual' and snap.option != running,
+        'next_change': dict(zip(('day', 'slot', 'profile'), change)) if change else None,
+        'target_lasts': lasts,
+    }
 
 
 def _pid_window(runtime):
@@ -126,6 +149,7 @@ async def control(runtime, revision, operation, parameters):
         raise ValueError('invalid detection setting')
     if any(k in parameters and not p.pid_value(parameters[k]) for k in ('low', 'high')):
         raise ValueError('invalid band')
+    operation, parameters = runtime.meant(operation, parameters)
     try:
         result = await runtime.controller.execute_if_revision(revision, operation, **parameters)
         return {'result': result.result}

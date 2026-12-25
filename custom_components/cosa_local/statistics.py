@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
+import math
 from zoneinfo import ZoneInfo
 
 TOLERANCES = (0.3, 0.5, 0.7, 1.0)
@@ -279,16 +280,18 @@ class LocalStatistics:
         total = [sum(r[i] for _, r in hours) for i in range(SIZE)]
         valid, heat, eligible, error, room, target, starts, cycles, cycle_seconds = total[:BASE]
         offset = BASE + TOLERANCES.index(tolerance) * 3
+        form = '%H:00' if days in (1, 'yesterday') else '%Y-%m' if days == 365 else '%Y-%m-%d'
+
+        def label(hour):
+            return datetime.fromtimestamp(hour, tz).strftime(form)
+
+        first_record = min((h for h, r in self.hours.items() if r[0] > 0), default=None)
+        passed = {}  # seconds of each hour, day or month of the range that are over
+        for hour in range(int(first), math.ceil(now), 3600):
+            passed[label(hour)] = passed.get(label(hour), 0) + min(3600, now - hour)
         groups = {}
         for hour, row in hours:
-            local = datetime.fromtimestamp(hour, tz)
-            key = (
-                local.strftime('%H:00')
-                if days in (1, 'yesterday')
-                else local.strftime('%Y-%m')
-                if days == 365
-                else local.strftime('%Y-%m-%d')
-            )
+            key = label(hour)
             acc = groups.setdefault(key, [0.0] * 4)
             for i, j in enumerate((0, 1, 4, 5)):
                 acc[i] += row[j]
@@ -313,11 +316,22 @@ class LocalStatistics:
                     'label': key,
                     'seconds': round(v[1]),
                     'valid': round(v[0]),
+                    'recorded_hours': round(v[0] / 3600, 1),
+                    'expected_hours': round(passed.get(key, 0) / 3600, 1),
                     'room': v[2] / v[0] if v[0] else None,
                     'target': v[3] / v[0] if v[0] else None,
                 }
                 for key, v in groups.items()
             ],
+            # From the first record on: before it there was nothing to record.
+            'without_records': []
+            if first_record is None or first_record >= now
+            else [
+                key
+                for key in passed
+                if key >= label(max(first, first_record)) and (key not in groups or not groups[key][0])
+            ],
+            'first_record': first_record,
         }
 
     def same_part(self, days, zone, now=None):

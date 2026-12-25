@@ -25,7 +25,8 @@ MAX_TEMP = 32.0
 TEMP_STEP = 0.1
 DEFAULT_DURATION = 15
 TESTED_MODES = ('manual', 'schedule')
-READ_MODES = (*TESTED_MODES, 'station', 'auto', 'ventilation')
+ROLLBACK_MODES = (*TESTED_MODES, 'station', 'auto')  # what the thermostat itself goes back to after ventilation
+READ_MODES = (*ROLLBACK_MODES, 'ventilation')
 CONTROL_FIELDS = frozenset(('mode', 'option', 'operationMode', 'targetTemperature'))
 TEMPERATURE_FIELDS = MappingProxyType({k: k + 'Temperature' for k in PROFILES})
 BAND_FIELDS = ('pidWindowLow', 'pidWindowHigh')
@@ -126,6 +127,18 @@ class WeeklyProgram:
     def profile_at(self, day: int, slot: int) -> str | None:
         self._index(day, slot)
         return CODE_PROFILES.get(self.rows[day][slot])
+
+    def next_change(self, day: int, slot: int) -> tuple[int, int, str] | None:
+        """(day, slot, profile) of the first change after this slot, within a week."""
+        self._index(day, slot)
+        codes = ''.join(self.rows)
+        now = day * 96 + slot
+        for offset in range(1, len(codes)):
+            later = (now + offset) % len(codes)
+            if codes[later] != codes[now]:
+                profile = CODE_PROFILES.get(codes[later])
+                return None if profile is None else (*divmod(later, 96), profile)
+        return None
 
     @staticmethod
     def _index(day: int, slot: int) -> None:

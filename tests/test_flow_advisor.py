@@ -5,6 +5,7 @@ import sys
 import types
 import unittest
 from types import SimpleNamespace
+from unittest import mock
 
 
 def _stub_homeassistant():
@@ -131,6 +132,55 @@ class FlowAdvisorTests(unittest.TestCase):
         flow_ha.outdoor_observation = lambda *_: 20.0
         self.tick(fresh, 3660)
         self.assertEqual(runtime.flow_report['cold_outdoor'], 20.0)
+
+    def test_one_recommended_value_for_panel_and_sensor(self):
+        """The panel showed the value to set by hand (45), the sensor the value of this moment (38.0)."""
+        adv, _, runtime = advisor({}, trim=0.0)
+        self.tick(adv, 1000)
+        report = runtime.flow_report
+        self.assertNotEqual(report['manual'], report['flow'])
+        self.assertEqual(report['recommended'], report['manual'])
+        adv, _, runtime = advisor({'flow_output_entity': 'number.boiler'}, boiler=(45, 30, 80), trim=0.0)
+        self.tick(adv, 1000)
+        self.assertEqual(runtime.flow_report['recommended'], runtime.flow_report['flow'])
+
+    def test_plan_for_a_boiler_entity(self):
+        adv, hass, runtime = advisor({'flow_output_entity': 'number.boiler'}, boiler=(70, 30, 80), trim=0.0)
+        self.assertEqual(adv.boiler_plan(5000), {'boiler_now': 70, 'next_write_at': None})  # nothing computed yet
+        elapsed = [1000.0]
+        with mock.patch.object(flow_ha, 'monotonic', lambda: elapsed[0]):
+            adv.written_at = 700.0  # five minutes ago
+            self.tick(adv, 5000)
+            self.assertEqual(hass.calls, [])
+            self.assertEqual(adv.boiler_plan(5000), {'boiler_now': 70, 'next_write_at': 5300})
+            elapsed[0] += 30
+            self.assertEqual(adv.boiler_plan(5030)['next_write_at'], 5300)
+            for minute in range(1, 6):
+                elapsed[0] = 1000.0 + 60 * minute
+                self.tick(adv, 5000 + 60 * minute)
+            self.assertEqual(len(hass.calls), 1)  # as announced, at 5300
+            value = hass.calls[0]['value']
+            self.assertEqual(adv.boiler_plan(5300), {'boiler_now': value, 'next_write_at': None})  # it holds the value
+            hass._states['number.boiler'].state = '70'  # changed on the boiler itself
+            self.assertEqual(adv.boiler_plan(5300), {'boiler_now': 70, 'next_write_at': 5900})
+            runtime.boiler_mode = 'fixed'
+            self.assertEqual(adv.boiler_plan(5300), {'boiler_now': 70, 'next_write_at': None})
+            runtime.boiler_mode = 'follow'
+            snap = runtime.snapshot()
+            snap.open_window_state = True
+            self.assertIsNone(adv.boiler_plan(5300)['next_write_at'])
+            snap.open_window_state = False
+            flow_ha.outdoor_observation = lambda *_: None
+            elapsed[0] += 60
+            self.tick(adv, 5360)
+            self.assertIsNone(adv.boiler_plan(5360)['next_write_at'])  # no weather, no write
+            hass._states['number.boiler'].state = 'unavailable'
+            self.assertEqual(adv.boiler_plan(5360), {'boiler_now': None, 'next_write_at': None})
+
+    def test_no_plan_without_a_boiler_entity(self):
+        adv, _, _ = advisor({})
+        self.tick(adv, 1000)
+        self.assertEqual(adv.boiler_plan(1000), {'boiler_now': None, 'next_write_at': None})
 
     def test_disjoint_output_never_writes(self):
         for options, boiler in [

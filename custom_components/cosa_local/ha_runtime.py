@@ -329,10 +329,18 @@ class EntryRuntime(SharedState):
         finally:
             self.refresh()
 
+    def meant(self, operation, parameters):
+        """What to send. While HA runs the weekly program, "weekly program" is the
+        way back to it: the thermostat's own mode would be put back to manual."""
+        control = self.local_control
+        profile = control.running_profile() if operation == 'schedule' and control is not None else None
+        return (operation, parameters) if profile is None else ('manual', {'profile': profile})
+
     async def execute(self, operation, **parameters):
         """A native HA service call, bound to the session and state it was made in."""
         if self.closed:
             raise RuntimeError('Entry closed')
+        operation, parameters = self.meant(operation, parameters)
         try:
             return await self.controller.execute_request(operation, **parameters)
         finally:

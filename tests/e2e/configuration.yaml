@@ -53,6 +53,38 @@ template:
               entity_id: input_number.boiler_water
             data:
               value: "{{ value }}"
+# Two automations of the same moment; the event names the entities.
+automation:
+  - alias: Evening profile
+    triggers:
+      - trigger: event
+        event_type: evening
+    actions:
+      - action: climate.set_preset_mode
+        target:
+          entity_id: "{{ trigger.event.data.climate }}"
+        data:
+          preset_mode: sleep
+      - action: number.set_value
+        target:
+          entity_id: "{{ trigger.event.data.home }}"
+        data:
+          value: 21.2
+  - alias: Evening window
+    triggers:
+      - trigger: event
+        event_type: evening
+    actions:
+      - action: select.select_option
+        target:
+          entity_id: "{{ trigger.event.data.duration }}"
+        data:
+          option: "45"
+      - action: number.set_value
+        target:
+          entity_id: "{{ trigger.event.data.away }}"
+        data:
+          value: 16.4
 logger:
   default: warning
   logs:
