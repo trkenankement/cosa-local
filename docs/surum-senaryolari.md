@@ -17,11 +17,13 @@ Her sürümde önce beklenen davranışı belirleyin. Bir değişiklik birden fa
 | C3 | Küçük geri düzeltme, ileri sıçrama ve geri dönüş, gece yarısı, ay ve yıl sınırları | Çift sayım ve boşlukları doldurma yoktur. Geçerli geçmiş korunur. |
 | C4 | 365 günlük akış, 7/30/90/180 gün ve sınırsız saklama, eski dosya biçimi, bozuk satır | Süreler tutarlıdır. Sadece saklama sınırını geçen veya geçersiz satırlar elenir. |
 | C5 | 15/30/60/120 dakika kayıt, bekleyen yazma, silme, kapanış | Periyodik yazma istekleri sınırlıdır. Silinen geçmiş geri gelmez. |
+| C6 | Bir ayın kaydında okunamayan satır, yeniden başlatma | Yalnız o saat atlanır ve kayıttan temizlenir. Ayın diğer saatleri ve öteki aylar kalır. |
 | D1 | Manuel seçim, program, istasyon, koruma açma ve kapatma, tekrarlı yeniden başlatma | Yalnızca geçerli son manuel tercih geri gelir. |
 | D2 | Rastgele haftalık program, gece ve hafta geçişleri, birden çok kaçırılan geçiş, başarısız yazma | Geçiş yoksa manuel seçim korunur. Geçiş varsa yalnız güncel hedef uygulanır. |
 | E1 | Bağlantı yenileme, geciken yanıt, kullanıcı veya cihaz değişikliği | Eski yanıt yeni ekranı değiştirmez. Taslak yalnız aynı yetkili kullanıcı ve cihaz için korunur. |
 | E2 | Program çakışması, istatistik silme, CSV, tarih aralığı, son müdahale | Çakışma onaysız yazılmaz. Silme sonrası eski veri gösterilmez. |
 | F1 | Kurulum, eşleştirme, oturum kaybı, yetkisiz panel isteği, kaldırma | Kimlik ve oturum denetimleri korunur. Kaldırılan aygıtın kayıtları yeniden oluşmaz. |
+| F3 | 1.0 öncesinde elle onaylanmış kayıtla açılış | Kayıt açılmaz, nedeni ve çözümü yazar. Bağlantı kabul edilmez; diğer kayıtlar çalışır. |
 | F2 | Sürüm, değişiklik günlüğü, çeviri, Marketplace, Hassfest, paket | Test edilen commit ile etiket eşleşir. Arşivdeki entegrasyon dosyaları doğrulanır. |
 | G1 | Salt okunur depolama, dolu disk, hatalı seçim sonrası yeniden yükleme | Yazma geri okunamazsa uyarı oluşur. Kayıt hatası sürerken otomatik çıkış başlamaz. |
 | G2 | Dış sensör, ısıtma tipi veya çıkış değişimi | Eski öneri geçersizleşir. Çıkış, cihaz adımına ve ortak sınırlara uyar. |
