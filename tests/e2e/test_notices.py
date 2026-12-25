@@ -203,11 +203,10 @@ def test_file_permissions(ha, tmp_path, screen):
 def test_date_question_of_the_statistics(ha, tmp_path, screen):
     """The last record is ahead of the clock, as after a wrong date."""
     path = storage(ha, 'cosa_local_stats')
-    for _ in range(12):  # a reload writes the file, once a first measurement was recorded
-        reload(ha)
-        if path.exists():
-            break
-        time.sleep(5)
+    if not path.exists():
+        time.sleep(40)  # the first measurements; a reload starts them again
+        reload(ha)  # writes the file
+    ha.wait_until(path.exists, 20)
     stored = json.loads(path.read_text('utf-8'))
     ahead = int(time.time() // 3600) * 3600 + 5 * 86400
     reload_with(ha, path, {**stored, 'data': {**stored['data'], 'through': ahead}})
