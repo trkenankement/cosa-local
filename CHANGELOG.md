@@ -23,6 +23,7 @@ Yeni panel, yeni kurulum ve baştan sona düzeltilmiş kod. Sentetik termostatla
 - **"Özel" programda kullanılsa da sıcaklık ayarlanır**: o an çalışan profilin sıcaklığı değişir.
 - **Onay gelmezse ekran açıklar**: "Termostattan doğrula" düğmesi gerçek durumu yeniden okur. Komut kendiliğinden tekrarlanmaz; onayı kaybolan bir değişiklik yeniden bağlanınca geri alınmaz.
 - **"Haftalık programı Home Assistant yürütsün" açılınca** o anki saat dilimi hemen uygulanır; elle seçimden sonra "Haftalık program" sizi hemen programa döndürür.
+- **Home Assistant kapalıyken kaçan program geçişi açılışta yapılır**: "Haftalık programı Home Assistant yürütsün" açıkken yeniden başlatma program saatine denk gelirse termostat sonraki geçişe kadar eski profilde kalıyordu. Elle yapılan seçim yine sonraki geçişe kadar korunur.
 - Tek bir hatalı oda ya da nem ölçümü ısıtma düğmelerini kapatmaz.
 
 ### Kurulum ve Home Assistant
