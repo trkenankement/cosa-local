@@ -290,6 +290,13 @@ class FlowAdvisorTests(unittest.TestCase):
         self.tick(adv, 1000.0)
         self.assertIsNone(adv.written_value)
 
+    def test_adequacy_uses_time_instead_of_number_of_samples(self):
+        adv = advisor({}, trim=0.0)[0]
+        adv._adequacy(-1, 22, 22, True, False)
+        for t in [*range(0, 7200, 300), *range(7200, 10801, 60)]:
+            result = adv._adequacy(t, 22, 22, t < 7200, False)
+        self.assertEqual(result, 'ok')
+
     def test_adequacy_from_three_hours_of_evidence(self):
         adv = advisor({}, trim=0.0)[0]
         self.assertIsNone(adv._adequacy(0, 22.0, 21.3, True, False))

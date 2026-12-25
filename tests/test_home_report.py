@@ -76,6 +76,11 @@ class GasPeriodTests(unittest.TestCase):
         ])  # fmt: skip
         self.assertEqual(found[0].cost, 21 * 28.0)
 
+    def test_partial_meter_day_excluded_from_both_totals(self):
+        daily = {self.today - timedelta(days=i): 10 for i in range(35)}
+        period = self.periods(daily, volume=False, costs=daily)[-1]
+        self.assertEqual((period.kwh, period.cost), (10 * period.days, 10 * period.days))
+
     def test_nothing_entered(self):
         self.assertEqual(self.periods({}), [])
         self.assertEqual(self.periods({date(2026, 12, 1): 0.0, date(2026, 12, 2): -5.0}), [])
@@ -96,7 +101,10 @@ class CoolingTests(unittest.TestCase):
         at = int(START.timestamp())
         heated = {at + i * 3600: row(21 - i / 10, 5.0, heat=60.0 if i % 3 == 0 else 0.0) for i in range(60)}
         gaps = {at + i * 3600: row(21 - i / 10, 5.0, seconds=1800.0) for i in range(60)}
-        for hours in (heated, gaps):
+        sparse = {
+            at + i * 3600: row(22 - i % 4, 5.0, seconds=1 if i % 4 == 0 else 3600) for i in range(60) if i % 4 != 3
+        }
+        for hours in (heated, gaps, sparse):
             self.assertEqual(hr.cooling(hours, at + 61 * 3600), {'available': False, 'missing': hr.COOLING_HOURS})
 
 
@@ -154,6 +162,8 @@ class WarmingTests(unittest.TestCase):
         self.assertEqual(datetime.fromtimestamp(found['start'], UTC), datetime(2026, 11, 2, 17, tzinfo=UTC))
         self.assertEqual((found['room'], found['target']), (18.0, 22.0))
         self.assertAlmostEqual(found['warm'] - found['start'], 2 * 3600)
+        brief = p.WeeklyProgram(('4' * 50 + '2' + '4' * 45,) * 7)
+        self.assertIsNone(hr.forecast(stats, brief, profiles, 18.0, 5.0, now))
         always = p.WeeklyProgram(('2' * 96,) * 7)
         self.assertIsNone(hr.forecast(stats, always, profiles, 18.0, 5.0, now))
 
@@ -180,6 +190,13 @@ class WeatherTests(unittest.TestCase):
         self.assertEqual(result['hot_water'], {'kwh_per_day': 5.0, 'source': 'summer'})
         self.assertAlmostEqual(result['loss']['kwh'], 1.0)
         self.assertEqual(result['loss']['periods'], 2)
+
+    def test_unknown_baseload_cannot_be_assumed_zero(self):
+        stats, bills = self.home(8.2, -1.8)
+        report = self.report(stats, bills[1:])
+        self.assertAlmostEqual(report['comparison']['total'], 10 / 15)
+        self.assertNotIn('own', report['comparison'])
+        self.assertFalse(report['loss']['available'])
 
     def test_colder_weather_is_not_blamed_on_the_owner(self):
         found = self.report(*self.home(8.2, 3.2))['comparison']

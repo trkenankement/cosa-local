@@ -30,6 +30,11 @@ class CurveTests(unittest.TestCase):
         self.assertEqual(flow.calculate(cfg(), 30, -25, room=10)['flow'], 65.0)
         self.assertEqual(flow.calculate(cfg(emitter='underfloor'), 30, -25, room=10)['flow'], 45.0)
 
+    def test_limited_flow_and_flue_approach(self):
+        limited = flow.calculate(cfg(design_flow=80, design_return=30, max_flow=45), 22, -3)
+        self.assertTrue(22 <= limited['return_estimate'] <= 45)
+        self.assertFalse(flow.calculate(cfg(design_flow=67, design_return=52, max_flow=70), 20, -3)['condensing'])
+
     def test_condensing_follows_return_estimate(self):
         self.assertTrue(flow.calculate(cfg(), 21, 8)['condensing'])
         self.assertFalse(flow.calculate(cfg(design_flow=80, design_return=70), 21, -3)['condensing'])
@@ -43,6 +48,20 @@ def run(trim, hours, room, heating, modulation=None, target=21.0, start=0, limit
 
 
 class TrimTests(unittest.TestCase):
+    def test_uneven_samples_represent_elapsed_time(self):
+        trim, bound = flow.Trim(), flow.BoundTrim()
+        bound.observe(0, 20, 20, True, 45, 45)
+        for t in [*range(0, 14400, 300), *range(14400, 21601, 60)]:
+            trim.observe(t, 20, 20, t < 14400)
+            bound.observe(t + 10800, 20, 20, t < 14400, 45, 45)
+        self.assertEqual((trim.value, bound.value), (0, 0))
+
+    def test_gap_does_not_end_warmup(self):
+        bound = flow.BoundTrim()
+        for t in [0, *range(360, 22001, 60)]:
+            bound.observe(t, 22, 20, True, 45, 45)
+        self.assertEqual(bound.value, 0)
+
     def test_raises_when_demand_is_constant_and_room_stays_cold(self):
         trim = flow.Trim()
         self.assertTrue(run(trim, 6, 20.0, lambda s: True))

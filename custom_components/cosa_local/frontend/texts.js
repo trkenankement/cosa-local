@@ -676,8 +676,8 @@ const TABLE = {
     signature: ['Enerji imzası (PRISM)', 'Energy signature (PRISM)'],
     slope: [slope => `eğim ${slope}`, slope => `slope ${slope}`],
     method: [
-      'Isı ihtiyacı derece-saat yöntemiyle (oda − bedava ısı − dış sıcaklık), kombi verimi doğalgaz yanma hesabıyla (baca gazı dönüş suyundan 5 K sıcak, BRE ile doğrulandı), aç/kapa kaybı Orr vd. 2009 ölçümleriyle hesaplanır. Verim üst ısıl değere göredir. Sayaç ölçümü değildir; kaynaklar ve formüller belgede.',
-      'Heat need by degree-hours (room − free heat − outdoor), boiler efficiency from natural-gas combustion (flue 5 K above return, checked against BRE), cycling loss from Orr et al. 2009. Gross (HHV) efficiency. Not metered gas; sources and formulas in the docs.',
+      'Isı ihtiyacı derece-saat yöntemiyle (oda − bedava ısı − dış sıcaklık), kombi verimi doğalgaz yanma hesabıyla (baca gazı dönüş suyundan 5 K sıcak, BRE ile karşılaştırıldı), aç/kapa kaybı Orr vd. 2009 ölçümleriyle hesaplanır. Verim üst ısıl değere göredir. Karşılaştırma iki ayarda da aynı ısının sağlanabildiğini varsayar. Sayaç ölçümü değildir; kaynaklar ve formüller belgede.',
+      'Heat need by degree-hours (room − free heat − outdoor), boiler efficiency from natural-gas combustion (flue 5 K above return, checked against BRE), cycling loss from Orr et al. 2009. Gross (HHV) efficiency. Both settings are assumed to deliver the same heat. Not metered gas; sources and formulas in the docs.',
     ],
   },
 
@@ -716,8 +716,8 @@ const TABLE = {
     ],
     lossNoGas: ['Bunun için gaz verisi gerekiyor.', 'This needs gas data.'],
     lossUncovered: [
-      'Bir fatura döneminin en az %80’inde dış sıcaklık kaydı gerekiyor.',
-      'Outdoor temperature records are needed for at least 80% of one bill.',
+      'Soğuk bir dönemde en az %80 dış sıcaklık kaydı ve sıcak su için tüketim tahmini gerekiyor.',
+      'Needs at least 80% outdoor coverage in a cold period and a hot water estimate.',
     ],
     forecast: [
       (start, warm, target) => `Programdaki ${start} ısıtmasıyla ev yaklaşık ${warm} saatinde ${target} olur.`,
@@ -746,13 +746,13 @@ const TABLE = {
     },
     compared: [(now, before) => `${now}, ${before} dönemine göre; gün başına`, (now, before) => `${now} against ${before}, per day`],
     weather: ['Havanın etkisi', 'Because of the weather'],
-    own: ['Sizin etkiniz', 'Because of you'],
-    ownNote: ['Hava aynı olsaydı görülecek fark', 'The difference if the weather had been the same'],
+    own: ['Kalan fark', 'Remaining difference'],
+    ownNote: ['Hava koşullarının açıklamadığı fark', 'Difference unexplained by weather'],
     saved: [money => `yaklaşık ${money} tasarruf`, money => `about ${money} saved`],
     spent: [money => `yaklaşık ${money} fazla`, money => `about ${money} more`],
     noWeather: [
-      'Dönemlerden birinde yeterli dış sıcaklık kaydı yok; havanın etkisi ayrılamadı.',
-      'One of the periods has too few outdoor records, so the weather could not be separated.',
+      'Havanın etkisini ayırmak için yeterli dış sıcaklık ve ısıtma tüketimi bilgisi yok.',
+      'Insufficient outdoor or heating data to isolate the effect of weather.',
     ],
     water: {
       summer: [use => `Sıcak su ve ocak: günde ${use} (yaz faturalarından).`, use => `Hot water and cooking: ${use} a day (from the summer bills).`],

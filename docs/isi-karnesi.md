@@ -26,6 +26,7 @@ Faturanızı ya da sayacınızı Home Assistant'ta **Ayarlar → Panolar → Ene
 - Her fatura, bir önceki faturanın tarihinden kendi tarihine kadar olan günleri kapsar.
 - Bütün faturalar ayın 1'inde kayıtlıysa her biri o takvim ayının faturası sayılır.
 - İki kayıt arasında 130 günden fazla varsa arada eksik fatura olduğu kabul edilir ve dönem bir ay alınır.
+- Sayaçta tüketim ve bedel yalnız tamamlanmış günlerden toplanır.
 - Tutar başka bir güne yazılmışsa en çok 10 gün uzaktaki faturaya eklenir.
 
 Her gün artan bir sayaçta dönemler takvim aylarıdır.
@@ -38,7 +39,7 @@ Isıtmanın kapalı olduğu tam saatlerde odanın saatte kaç derece soğuduğu.
 
 Hedefin en az 1 °C altındayken başlayan her ısınma, oda hedefe 0,2 °C yaklaşana kadar ölçülür. Hedef değişirse, pencere açılırsa ya da kayıt kesilirse o ölçüm atılır. En az 3 ölçüm gerekir. Ölçümler 1.3.0 ile başlar; önceki kayıtlar saatlik ortalama olduğu için kullanılamaz.
 
-Kartın altındaki "ev yaklaşık 17:40 saatinde 22 °C olur" cümlesi bu ölçümlerden, odanın şimdiki sıcaklığından ve programdaki sıradaki ısıtmadan hesaplanır. En az 8 ölçüm farklı havalarda yapılmışsa dış sıcaklık da hesaba katılır. Ev çok erken ısınıyorsa programdaki saati geç, ısınmıyorsa erkene alabilirsiniz; Cosa Local bunu kendisi yapmaz.
+Kartın altındaki "ev yaklaşık 17:40 saatinde 22 °C olur" cümlesi bu ölçümlerden, odanın şimdiki sıcaklığından ve programdaki sıradaki ısıtmadan hesaplanır. En az 8 ölçüm farklı havalarda yapılmışsa dış sıcaklık da hesaba katılır. Tahmini bitişe kadar program hedefi değişirse saat gösterilmez. Ev çok erken ısınıyorsa programdaki saati geç, ısınmıyorsa erkene alabilirsiniz; Cosa Local bunu kendisi yapmaz.
 
 ## Soğuğun bedeli
 
@@ -52,7 +53,7 @@ Yalnız en az %80'inde dış sıcaklık kaydı olan ve ısıtma gerektiren döne
 
 1. Haziran-Eylül faturalarının ortancası (güney yarım kürede Aralık-Mart).
 2. En az 4 kayıtlı dönem varsa gaz ile soğuk arasındaki doğrunun, soğuk sıfırken gösterdiği değer.
-3. İkisi de yoksa ayrılamaz; kart bunu yazar.
+3. İkisi de yoksa sıcak su payı bilinmez. Soğuğun bedeli ve hava etkisi hesaplanmaz, yalnız toplam günlük tüketim farkı gösterilir.
 
 ## Önceki döneme göre karşılaştırma
 
@@ -60,10 +61,10 @@ Son dönem, bir yıl önceki aynı dönemle, o yoksa ondan önceki dönemle gün
 
 ```text
 havanın etkisi = ısıtma_önce × (soğuk_şimdi / soğuk_önce − 1) / gaz_önce
-sizin etkiniz  = toplam değişim − havanın etkisi
+kalan fark     = toplam değişim − havanın etkisi
 ```
 
-`soğuk`, iki dönemde de aynı oda sıcaklığıyla hesaplanan derece-saattir. Böylece odayı daha serin tutmak ya da programı değiştirmek "sizin etkiniz" bölümünde görünür. Bu bölüme misafir, tatil, rüzgâr ve güneş gibi hesaba girmeyen her şey de dâhildir. Cosa kaydı olmayan eski faturalarda yalnız toplam fark yazar.
+`soğuk`, iki dönemde de aynı oda sıcaklığıyla hesaplanan derece-saattir. Böylece odayı daha serin tutmak ya da programı değiştirmek "Kalan fark" bölümünde görünür. Bu bölüme misafir, tatil, rüzgâr ve güneş gibi hesaba girmeyen her şey de dâhildir. Cosa kaydı olmayan eski faturalarda yalnız toplam fark yazar.
 
 Gaz kaynağı yoksa iki takvim ayının ısıtma süreleri aynı yöntemle karşılaştırılır; her iki ayda da en az 7 gün kayıt gerekir. Isıtma süresi gaz değildir: petek suyu sıcaklığı değişirse aynı sürede farklı gaz yanar.
 

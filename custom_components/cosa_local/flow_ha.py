@@ -463,17 +463,15 @@ class FlowAdvisor:
             self.evidence.clear()
             self.evidence_target = None if disturbed else target
             return None
-        if self.evidence and now - self.evidence[-1][0] > 600:
+        if self.evidence and (now - self.evidence[-1][0] > 600 or now < self.evidence[-1][0]):
             self.evidence.clear()  # a gap: start over
-        if learn or not self.evidence:
-            self.evidence.append((now, heating, target - room))
+        if not self.evidence or (learn and now > self.evidence[-1][0]):
+            self.evidence.append((now, heating, target - room, None, None, 0.0))
         while now - self.evidence[0][0] > EVIDENCE_SPAN:
             self.evidence.popleft()
-        if now - self.evidence[0][0] < EVIDENCE_SPAN - 600:
+        if self.evidence[-1][0] - self.evidence[0][0] < EVIDENCE_SPAN - 600:
             return None
-        n = len(self.evidence)
-        duty = sum(1 for _t, h, _g in self.evidence if h) / n
-        gap = sum(g for _t, _h, g in self.evidence) / n
+        gap, duty, *_ = flow.time_means(self.evidence)
         if duty >= SHORT_DUTY and gap >= SHORT_GAP:
             return 'short'
         if duty <= AMPLE_DUTY and gap <= AMPLE_GAP:
