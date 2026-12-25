@@ -1,19 +1,51 @@
 """Validated sensor telemetry only; never expose raw identities or schedule."""
+
 from homeassistant.components.sensor import SensorEntity, SensorDeviceClass, SensorStateClass
-from homeassistant.const import UnitOfTemperature, PERCENTAGE, SIGNAL_STRENGTH_DECIBELS_MILLIWATT, EntityCategory, UnitOfTime
+from homeassistant.const import (
+    UnitOfTemperature,
+    PERCENTAGE,
+    SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
+    EntityCategory,
+    UnitOfTime,
+)
 from .entity import CosaEntity
 from .protocol_core import protocol as p
 
+PARALLEL_UPDATES = 0  # nothing is polled
+
+
 async def async_setup_entry(hass, entry, async_add_entities):
-    async_add_entities([CosaSensor(entry, *x) for x in (
-        ('temperature','Room temperature', SensorDeviceClass.TEMPERATURE, UnitOfTemperature.CELSIUS, SensorStateClass.MEASUREMENT),
-        ('humidity','Humidity', SensorDeviceClass.HUMIDITY, PERCENTAGE, SensorStateClass.MEASUREMENT),
-        ('rssi','Signal strength', SensorDeviceClass.SIGNAL_STRENGTH, SIGNAL_STRENGTH_DECIBELS_MILLIWATT, SensorStateClass.MEASUREMENT),
-        ('powerSource','Power source', None, None, None),
-        ('mode','Operating mode', None, None, None),
-    )] + ([DeviceClockSensor(entry, 'time_source'), DeviceClockSensor(entry, 'clock_offset')]
-          if getattr(entry.runtime_data, 'auto', None) is not None else [])
-        + ([] if entry.runtime_data.simulation else [FlowSensor(entry)]))
+    async_add_entities(
+        [
+            CosaSensor(entry, *x)
+            for x in (
+                (
+                    'temperature',
+                    'Room temperature',
+                    SensorDeviceClass.TEMPERATURE,
+                    UnitOfTemperature.CELSIUS,
+                    SensorStateClass.MEASUREMENT,
+                ),
+                ('humidity', 'Humidity', SensorDeviceClass.HUMIDITY, PERCENTAGE, SensorStateClass.MEASUREMENT),
+                (
+                    'rssi',
+                    'Signal strength',
+                    SensorDeviceClass.SIGNAL_STRENGTH,
+                    SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
+                    SensorStateClass.MEASUREMENT,
+                ),
+                ('powerSource', 'Power source', None, None, None),
+                ('mode', 'Operating mode', None, None, None),
+            )
+        ]
+        + (
+            [DeviceClockSensor(entry, 'time_source'), DeviceClockSensor(entry, 'clock_offset')]
+            if entry.runtime_data.auto is not None
+            else []
+        )
+        + [FlowSensor(entry)]
+    )
+
 
 ENUMS = {
     'mode': p.READ_MODES,
@@ -49,6 +81,7 @@ class CosaSensor(CosaEntity, SensorEntity):
 
 class DeviceClockSensor(CosaEntity, SensorEntity):
     """Device-reported time source and its clock offset to the HA clock."""
+
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(self, entry, key):
@@ -70,29 +103,53 @@ class DeviceClockSensor(CosaEntity, SensorEntity):
 
 class FlowSensor(CosaEntity, SensorEntity):
     """Recommended boiler flow temperature; attributes show how it was built."""
+
     _attr_device_class = SensorDeviceClass.TEMPERATURE
     _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
     _attr_state_class = SensorStateClass.MEASUREMENT
     # Explanatory values change every minute; keep them out of the recorder.
-    _unrecorded_attributes = frozenset({'condensing', 'curve', 'limit', 'method', 'outdoor',
-                                        'return_estimate', 'room_correction', 'trim',
-                                        'manual', 'boiler_set', 'manual_delta', 'advice', 'cold_outdoor',
-                                        'boiler_mode', 'adequacy', 'raise_to', 'stale', 'need'})
+    _unrecorded_attributes = frozenset(
+        {
+            'calculated',
+            'condensing',
+            'curve',
+            'limit',
+            'method',
+            'outdoor',
+            'return_estimate',
+            'room_correction',
+            'trim',
+            'manual',
+            'boiler_set',
+            'manual_delta',
+            'advice',
+            'cold_outdoor',
+            'boiler_mode',
+            'adequacy',
+            'raise_to',
+            'stale',
+            'need',
+        }
+    )
 
     def __init__(self, entry):
         super().__init__(entry, 'flow_temperature', 'Flow temperature')
 
     @property
     def _report(self):
-        return getattr(self.runtime, 'flow_report', None)
+        return self.runtime.flow_report
 
     @property
     def native_value(self):
-        return None if self._report is None else self._report['flow']
+        return None if self._report is None else self._report['recommended']
 
     @property
     def extra_state_attributes(self):
-        return None if self._report is None else {k: v for k, v in self._report.items() if k != 'flow'}
+        if self._report is None:
+            return None
+        attributes = {k: v for k, v in self._report.items() if k not in ('flow', 'recommended')}
+        # The value of this moment; the state is what the panel recommends to set.
+        return {**attributes, 'calculated': self._report['flow']}
 
     @property
     def available(self):

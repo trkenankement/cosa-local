@@ -9,6 +9,7 @@ place (or linked, for create-only), with both file and directory synced.
 Each caller passes the exception type it already raises, so callers keep
 their error contract (generic messages, no private content).
 """
+
 from __future__ import annotations
 
 import os
@@ -19,9 +20,13 @@ import stat
 DEFAULT_LIMIT = 256 * 1024
 
 
-def open_private_dir(path: Path | str, *, dir_fd: int | None = None,
-                     error: type[Exception] = PermissionError,
-                     message: str = 'private storage directory required') -> int:
+def open_private_dir(
+    path: Path | str,
+    *,
+    dir_fd: int | None = None,
+    error: type[Exception] = PermissionError,
+    message: str = 'private storage directory required',
+) -> int:
     """Open a private directory without following a symlink; caller closes the fd."""
     fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=dir_fd)
     try:
@@ -34,46 +39,64 @@ def open_private_dir(path: Path | str, *, dir_fd: int | None = None,
         raise
 
 
-def check_private_fd(fd: int, *, limit: int = DEFAULT_LIMIT, error: type[Exception] = PermissionError,
-                     message: str = 'invalid private file', size_error: type[Exception] | None = None,
-                     size_message: str = 'private file too large') -> os.stat_result:
+def check_private_fd(
+    fd: int,
+    *,
+    limit: int = DEFAULT_LIMIT,
+    error: type[Exception] = PermissionError,
+    message: str = 'invalid private file',
+    size_error: type[Exception] | None = None,
+    size_message: str = 'private file too large',
+) -> os.stat_result:
     """A regular, owner-only, single-link file no larger than ``limit``."""
     info = os.fstat(fd)
-    if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077
-            or info.st_nlink != 1):
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077 or info.st_nlink != 1:
         raise error(message)
     if info.st_size > limit:
         raise (size_error or error)(size_message)
     return info
 
 
-def open_private_file(dfd: int, name: str, *, limit: int = DEFAULT_LIMIT,
-                      error: type[Exception] = PermissionError, message: str = 'invalid private file',
-                      size_error: type[Exception] | None = None,
-                      size_message: str = 'private file too large') -> int:
+def open_private_file(
+    dfd: int,
+    name: str,
+    *,
+    limit: int = DEFAULT_LIMIT,
+    error: type[Exception] = PermissionError,
+    message: str = 'invalid private file',
+    size_error: type[Exception] | None = None,
+    size_message: str = 'private file too large',
+) -> int:
     """Open and check one file in an already checked directory; caller closes it."""
     fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dfd)
     try:
-        check_private_fd(fd, limit=limit, error=error, message=message,
-                         size_error=size_error, size_message=size_message)
+        check_private_fd(
+            fd, limit=limit, error=error, message=message, size_error=size_error, size_message=size_message
+        )
         return fd
     except BaseException:
         os.close(fd)
         raise
 
 
-def read_private_file(dfd: int, name: str, *, limit: int = DEFAULT_LIMIT,
-                      error: type[Exception] = PermissionError,
-                      message: str = 'invalid private file',
-                      size_error: type[Exception] | None = None,
-                      size_message: str = 'private file too large') -> bytes:
+def read_private_file(
+    dfd: int,
+    name: str,
+    *,
+    limit: int = DEFAULT_LIMIT,
+    error: type[Exception] = PermissionError,
+    message: str = 'invalid private file',
+    size_error: type[Exception] | None = None,
+    size_message: str = 'private file too large',
+) -> bytes:
     """Whole content of a checked private file, at most ``limit`` bytes.
 
     The size is checked on the open file and again on what was read, so a
     file that grows while it is read is still refused.
     """
-    fd = open_private_file(dfd, name, limit=limit, error=error, message=message,
-                           size_error=size_error, size_message=size_message)
+    fd = open_private_file(
+        dfd, name, limit=limit, error=error, message=message, size_error=size_error, size_message=size_message
+    )
     with os.fdopen(fd, 'rb') as file:
         raw = file.read(limit + 1)
     if len(raw) > limit:
@@ -93,7 +116,7 @@ def write_atomic(dfd: int, name: str, data: bytes, *, exclusive: bool = False, p
         try:
             view = memoryview(data)
             while view:
-                view = view[os.write(fd, view):]
+                view = view[os.write(fd, view) :]
             os.fsync(fd)
         finally:
             os.close(fd)
@@ -116,6 +139,7 @@ def write_atomic(dfd: int, name: str, data: bytes, *, exclusive: bool = False, p
 # Only those are repaired, and only by tightening: a symlink, a hard link or
 # an unexpected kind of entry is never "fixed", since that is not a permission
 # slip. Everything is opened without following symlinks.
+
 
 def _entry_problem(info: os.stat_result, *, directory: bool) -> str | None:
     if stat.S_ISLNK(info.st_mode) or (stat.S_ISDIR(info.st_mode) != directory):

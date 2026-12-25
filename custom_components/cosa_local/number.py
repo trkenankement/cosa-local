@@ -1,14 +1,18 @@
 """Four profile temperatures within validated device write bounds, and the
 boiler flow temperature the user set by hand (stored in HA, never sent)."""
+
 from homeassistant.components.number import NumberEntity, NumberDeviceClass, NumberMode, RestoreNumber
 from homeassistant.const import EntityCategory, UnitOfTemperature
 from homeassistant.core import callback
 from .entity import CosaEntity
 from .protocol_core import protocol as p
 
+PARALLEL_UPDATES = 0  # the controller sends one command at a time
+
+
 async def async_setup_entry(hass, entry, async_add_entities):
-    async_add_entities([ProfileNumber(entry, profile) for profile in p.PROFILES]
-                       + ([] if entry.runtime_data.simulation else [BoilerSetNumber(entry)]))
+    async_add_entities([ProfileNumber(entry, profile) for profile in p.PROFILES] + [BoilerSetNumber(entry)])
+
 
 class ProfileNumber(CosaEntity, NumberEntity):
     _attr_native_min_value = p.MIN_TEMP
@@ -31,12 +35,13 @@ class ProfileNumber(CosaEntity, NumberEntity):
 
 
 class BoilerSetNumber(CosaEntity, RestoreNumber):
-    """"Kombide ayarlı petek suyu": the set value on the boiler's own panel.
+    """ "Kombide ayarlı petek suyu": the set value on the boiler's own panel.
 
     Entered by the user after changing the boiler. Nothing is written to any
     device; the flow advisor uses it to learn the curve on relay-only boilers
     and to say when the boiler should be set differently.
     """
+
     _attr_native_min_value = 30
     _attr_native_max_value = 80
     _attr_native_step = 1
@@ -66,12 +71,12 @@ class BoilerSetNumber(CosaEntity, RestoreNumber):
 
     @property
     def native_value(self):
-        return getattr(self.runtime, 'boiler_set', None)
+        return self.runtime.boiler_set
 
     async def async_set_native_value(self, value):
         self.runtime.boiler_set = float(value)
         self.async_write_ha_state()
-        advisor = getattr(self.runtime, 'flow_advisor', None)
+        advisor = self.runtime.flow_advisor
         if advisor is not None:
-            await advisor.tick(write=False)   # the panel sees the new advice at once
+            await advisor.tick(write=False)  # the panel sees the new advice at once
         self.runtime.refresh()

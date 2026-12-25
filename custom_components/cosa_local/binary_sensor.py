@@ -1,17 +1,27 @@
 """Physical child lock is deliberately read only."""
+
 from homeassistant.components.binary_sensor import BinarySensorEntity, BinarySensorDeviceClass
 from homeassistant.const import EntityCategory
 from .entity import CosaEntity
 
+PARALLEL_UPDATES = 0  # nothing is polled
+
+
 async def async_setup_entry(hass, entry, async_add_entities):
-    async_add_entities([CosaBinary(entry, *x) for x in (
-        ('child_lock','Child lock',None,False),
-        ('window_detected','Window detected',None,False),
-        ('ventilation_active','Ventilation active',None,False),
-        ('heating','Heating active',BinarySensorDeviceClass.HEAT,False),
-        ('connected','Connected',BinarySensorDeviceClass.CONNECTIVITY,True),
-        ('pending','Write review required',BinarySensorDeviceClass.PROBLEM,True),
-    )])
+    async_add_entities(
+        [
+            CosaBinary(entry, *x)
+            for x in (
+                ('child_lock', 'Child lock', None, False),
+                ('window_detected', 'Window detected', None, False),
+                ('ventilation_active', 'Ventilation active', None, False),
+                ('heating', 'Heating active', None, False),
+                ('connected', 'Connected', BinarySensorDeviceClass.CONNECTIVITY, True),
+                ('pending', 'Last setting not confirmed', BinarySensorDeviceClass.PROBLEM, True),
+            )
+        ]
+    )
+
 
 class CosaBinary(CosaEntity, BinarySensorEntity):
     def __init__(self, entry, key, name, device_class, diagnostic):

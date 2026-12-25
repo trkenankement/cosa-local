@@ -6,6 +6,7 @@ server.pem / server.key  generated TLS identity
 
 No Wi-Fi password, device secret or raw MQTT credential is ever written.
 """
+
 from __future__ import annotations
 
 import ipaddress
@@ -17,6 +18,7 @@ import re
 import ssl
 from typing import Any
 
+from .certs import generate
 from .protocol_core import protocol as p
 from .protocol_core.addresses import is_lan_ipv4
 from .protocol_core.private_files import open_private_dir, open_private_file, read_private_file, write_atomic
@@ -50,8 +52,9 @@ def read_private(directory: Path, name: str) -> bytes | None:
     dfd = _dir_fd(directory)
     try:
         try:
-            return read_private_file(dfd, name, limit=MAX_FILE, error=StoreError,
-                                     message='private file permissions invalid')
+            return read_private_file(
+                dfd, name, limit=MAX_FILE, error=StoreError, message='private file permissions invalid'
+            )
         except FileNotFoundError:
             return None
     finally:
@@ -73,13 +76,20 @@ def validate_profile(obj: Any) -> dict[str, Any]:
     if not is_lan_ipv4(host, allow_loopback=True) or type(obj.get('port')) is not int or not 1 <= obj['port'] <= 65535:
         raise StoreError('invalid listener address')
     peer = obj.get('peer')
-    if peer is not None and (not isinstance(peer, dict) or not isinstance(peer.get('client_id'), str)
-                             or not re.fullmatch(r'[0-9a-f]{64}', str(peer.get('credential_digest_sha256')))
-                             or ('credential_salt' in peer and not re.fullmatch(r'[0-9a-f]{64}', str(peer['credential_salt'])))):
+    if peer is not None and (
+        not isinstance(peer, dict)
+        or not isinstance(peer.get('client_id'), str)
+        or not re.fullmatch(r'[0-9a-f]{64}', str(peer.get('credential_digest_sha256')))
+        or ('credential_salt' in peer and not re.fullmatch(r'[0-9a-f]{64}', str(peer['credential_salt'])))
+    ):
         raise StoreError('invalid peer enrollment')
     services = obj.get('services')
-    if (not isinstance(services, dict) or type(services.get('dns')) is not bool or type(services.get('clock')) is not bool
-            or not isinstance(services.get('clients'), list)):
+    if (
+        not isinstance(services, dict)
+        or type(services.get('dns')) is not bool
+        or type(services.get('clock')) is not bool
+        or not isinstance(services.get('clients'), list)
+    ):
         raise StoreError('invalid service settings')
     try:
         for client in services['clients']:
@@ -93,15 +103,29 @@ class DeviceStore:
     def __init__(self, directory: Path | str):
         self.directory = Path(directory)
 
-    def create(self, template: dict, host: str, *, port: int = 8883, dns: bool = False, clock: bool = False,
-               clients: list[str] | None = None) -> dict:
-        from .certs import generate
+    def create(
+        self,
+        template: dict,
+        host: str,
+        *,
+        port: int = 8883,
+        dns: bool = False,
+        clock: bool = False,
+        clients: list[str] | None = None,
+    ) -> dict:
         cert, key = generate(host)
         write_private(self.directory, 'server.key', key)
         write_private(self.directory, 'server.pem', cert)
-        profile = validate_profile({'format': FORMAT, 'host': host, 'port': port, 'peer': None,
-                                    'services': {'dns': dns, 'clock': clock, 'clients': list(clients or [])},
-                                    'template': template})
+        profile = validate_profile(
+            {
+                'format': FORMAT,
+                'host': host,
+                'port': port,
+                'peer': None,
+                'services': {'dns': dns, 'clock': clock, 'clients': list(clients or [])},
+                'template': template,
+            }
+        )
         write_private(self.directory, 'device.json', _json(profile))
         return profile
 
@@ -112,7 +136,6 @@ class DeviceStore:
         it is regenerated together with the stored host. The device and the
         pairing stay as they are; the caller reloads the entry.
         """
-        from .certs import generate
         profile = self.load()
         profile['host'] = host
         validate_profile(profile)  # refuse before anything is written
@@ -145,8 +168,10 @@ class DeviceStore:
         if not isinstance(obj, dict):
             # Never silent: without it the next startup message falls back to the
             # setup-time values in the template instead of the device's own settings.
-            _LOGGER.warning('Cosa Local: the stored device settings are unreadable; '
-                            'the startup message uses the setup-time values until the device reports its own')
+            _LOGGER.warning(
+                'Cosa Local: the stored device settings are unreadable; '
+                'the startup message uses the setup-time values until the device reports its own'
+            )
             return None
         return obj
 
@@ -158,8 +183,11 @@ class DeviceStore:
         fds = []
         try:
             for name in ('server.pem', 'server.key'):
-                fds.append(open_private_file(dfd, name, limit=MAX_TLS_FILE, error=StoreError,
-                                             message='TLS file permissions invalid'))
+                fds.append(
+                    open_private_file(
+                        dfd, name, limit=MAX_TLS_FILE, error=StoreError, message='TLS file permissions invalid'
+                    )
+                )
             return server_context(f'/proc/self/fd/{fds[0]}', f'/proc/self/fd/{fds[1]}')
         finally:
             for fd in fds:
@@ -174,7 +202,6 @@ class DeviceStore:
             # A certificate and key that do not belong together (an interrupted host
             # change) would otherwise keep the entry retrying forever. The certificate
             # only carries the HA address, so a new pair for the stored host is safe.
-            from .certs import generate
             _LOGGER.warning('Cosa Local: the TLS certificate and key did not match; created a new pair')
             cert, key = generate(self.load()['host'])
             write_private(self.directory, 'server.key', key)
@@ -190,5 +217,8 @@ class DeviceStore:
         if not peer:
             return None
         salt = peer.get('credential_salt')
-        return PeerAuth(peer['client_id'], credentials_sha256=bytes.fromhex(peer['credential_digest_sha256']),
-                        credentials_salt=bytes.fromhex(salt) if salt else None)
+        return PeerAuth(
+            peer['client_id'],
+            credentials_sha256=bytes.fromhex(peer['credential_digest_sha256']),
+            credentials_salt=bytes.fromhex(salt) if salt else None,
+        )

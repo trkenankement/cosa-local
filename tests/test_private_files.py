@@ -1,4 +1,5 @@
 """Shared private-file helpers and credential-key denylist."""
+
 import os
 from pathlib import Path
 import tempfile
@@ -6,8 +7,7 @@ import unittest
 
 from custom_components.cosa_local.device_store import DeviceStore, StoreError, read_private, write_private
 from custom_components.cosa_local.protocol_core.credential_keys import has_credential_key, is_credential_key
-from custom_components.cosa_local.protocol_core.private_files import (
-    open_private_dir, read_private_file, write_atomic)
+from custom_components.cosa_local.protocol_core.private_files import open_private_dir, read_private_file, write_atomic
 
 
 class PrivateFilesTests(unittest.TestCase):
@@ -43,23 +43,23 @@ class PrivateFilesTests(unittest.TestCase):
     def test_refusals(self):
         dfd = self.dfd()
         write_atomic(dfd, 'f.json', b'x' * 10)
-        with self.assertRaises(PermissionError):      # size bound
+        with self.assertRaises(PermissionError):  # size bound
             read_private_file(dfd, 'f.json', limit=9)
-        with self.assertRaises(ValueError):           # caller's size error type
+        with self.assertRaises(ValueError):  # caller's size error type
             read_private_file(dfd, 'f.json', limit=9, size_error=ValueError)
         os.link(self.dir / 'f.json', self.dir / 'g.json')
-        with self.assertRaises(PermissionError):      # hard link (st_nlink 2)
+        with self.assertRaises(PermissionError):  # hard link (st_nlink 2)
             read_private_file(dfd, 'f.json')
         os.unlink(self.dir / 'g.json')
         os.chmod(self.dir / 'f.json', 0o640)
-        with self.assertRaises(PermissionError):      # group-readable
+        with self.assertRaises(PermissionError):  # group-readable
             read_private_file(dfd, 'f.json')
         os.chmod(self.dir / 'f.json', 0o600)
         os.symlink('f.json', self.dir / 'link.json')
-        with self.assertRaises(OSError):              # symlink not followed
+        with self.assertRaises(OSError):  # symlink not followed
             read_private_file(dfd, 'link.json')
         os.mkfifo(self.dir / 'pipe.json', 0o600)
-        with self.assertRaises(PermissionError):      # FIFO is not a regular file
+        with self.assertRaises(PermissionError):  # FIFO is not a regular file
             read_private_file(dfd, 'pipe.json')
 
     def test_directory_checks(self):
@@ -96,8 +96,20 @@ class PrivateFilesTests(unittest.TestCase):
 
 class CredentialKeyTests(unittest.TestCase):
     def test_denylist(self):
-        for key in ('password', 'Wifi_Password', 'auth_token', 'private-key', 'apiKey', 'token', 'PIN',
-                    'psk', 'refresh_token', 'clientSecret', 'wifiPassphrase', 'Authorization'):
+        for key in (
+            'password',
+            'Wifi_Password',
+            'auth_token',
+            'private-key',
+            'apiKey',
+            'token',
+            'PIN',
+            'psk',
+            'refresh_token',
+            'clientSecret',
+            'wifiPassphrase',
+            'Authorization',
+        ):
             with self.subTest(key=key):
                 self.assertTrue(is_credential_key(key))
         for key in ('endpoint', 'homeTemperature', 'pinned_note', 'timeZone', 'mode', 'tokens'):

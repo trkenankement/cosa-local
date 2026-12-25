@@ -1,0 +1,91 @@
+# Home Assistant configuration of one end-to-end test instance.
+# LANGUAGE is filled in by harness.py; the HTTP port is in .storage/http.
+homeassistant:
+  name: Test
+  latitude: 41.0
+  longitude: 29.0
+  elevation: 50
+  unit_system: metric
+  time_zone: Europe/Istanbul
+  language: LANGUAGE
+  country: TR
+frontend:
+config:
+api:
+auth:
+person:
+repairs:
+diagnostics:
+history:
+recorder:
+  commit_interval: 1
+input_number:
+  outdoor:
+    initial: 6.5
+    min: -30
+    max: 45
+    step: 0.1
+  boiler_water:
+    initial: 45
+    min: 25
+    max: 80
+    step: 1
+template:
+  - sensor:
+      - name: Outdoor temperature
+        unique_id: outdoor
+        unit_of_measurement: "°C"
+        device_class: temperature
+        state_class: measurement
+        state: "{{ states('input_number.outdoor') }}"
+  - number:
+      # A boiler flow output for the integration's flow temperature options.
+      - name: Boiler flow
+        unique_id: boiler_flow
+        unit_of_measurement: "°C"
+        state: "{{ states('input_number.boiler_water') }}"
+        min: 25
+        max: 80
+        step: 1
+        set_value:
+          - action: input_number.set_value
+            target:
+              entity_id: input_number.boiler_water
+            data:
+              value: "{{ value }}"
+# Two automations of the same moment; the event names the entities.
+automation:
+  - alias: Evening profile
+    triggers:
+      - trigger: event
+        event_type: evening
+    actions:
+      - action: climate.set_preset_mode
+        target:
+          entity_id: "{{ trigger.event.data.climate }}"
+        data:
+          preset_mode: sleep
+      - action: number.set_value
+        target:
+          entity_id: "{{ trigger.event.data.home }}"
+        data:
+          value: 21.2
+  - alias: Evening window
+    triggers:
+      - trigger: event
+        event_type: evening
+    actions:
+      - action: select.select_option
+        target:
+          entity_id: "{{ trigger.event.data.duration }}"
+        data:
+          option: "45"
+      - action: number.set_value
+        target:
+          entity_id: "{{ trigger.event.data.away }}"
+        data:
+          value: 16.4
+logger:
+  default: warning
+  logs:
+    custom_components.cosa_local: debug

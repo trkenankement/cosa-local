@@ -4,17 +4,20 @@ Every result is an estimate from a physical model plus this home's own
 measurements; nothing here is metered gas. Formulas and sources:
 docs/verim-ve-tasarruf.md
 """
+
 from __future__ import annotations
 
 import math
 
+from . import flow
+
 # Methane, 25 C reference (NIST): higher / lower heating value per mole.
-HHV, LHV = 890.3, 802.3                  # kJ/mol CH4
-H2O_PER_FUEL = 2.0                       # CH4 + 2 O2 -> CO2 + 2 H2O
-N2_PER_O2 = 3.76                         # dry air, molar
+HHV, LHV = 890.3, 802.3  # kJ/mol CH4
+H2O_PER_FUEL = 2.0  # CH4 + 2 O2 -> CO2 + 2 H2O
+N2_PER_O2 = 3.76  # dry air, molar
 # Mean molar heat capacities 20-80 C, J/(mol K) (NIST webbook, Shomate).
 CP = {'CO2': 37.4, 'H2O': 33.6, 'O2': 29.4, 'N2': 29.1}
-PRESSURE = 101.325                       # kPa
+PRESSURE = 101.325  # kPa
 # BRE STP09/B02 (Hayton 2009) test points: ~9 % dry CO2 (excess air ~1.27),
 # flue ~5 K above the return water, casing loss 0.2-0.45 %.
 DEFAULTS = {'excess_air': 1.27, 'approach': 5.0, 'other_loss': 0.003, 'air': 20.0}
@@ -42,9 +45,13 @@ def latent_heat(t: float) -> float:
     return (2501.0 - 2.37 * t) * 0.018015
 
 
-def boiler_efficiency(return_temp: float, excess_air: float = DEFAULTS['excess_air'],
-                      approach: float = DEFAULTS['approach'], other_loss: float = DEFAULTS['other_loss'],
-                      air: float = DEFAULTS['air']) -> dict:
+def boiler_efficiency(
+    return_temp: float,
+    excess_air: float = DEFAULTS['excess_air'],
+    approach: float = DEFAULTS['approach'],
+    other_loss: float = DEFAULTS['other_loss'],
+    air: float = DEFAULTS['air'],
+) -> dict:
     """Steady-state efficiency of a gas condensing boiler from its return water.
 
     Flue gas leaves ``approach`` K above the return water. Below the dew point
@@ -57,10 +64,15 @@ def boiler_efficiency(return_temp: float, excess_air: float = DEFAULTS['excess_a
     vapour = H2O_PER_FUEL if ps >= PRESSURE else min(H2O_PER_FUEL, dry * ps / (PRESSURE - ps))
     condensed = H2O_PER_FUEL - vapour
     cp = CP['CO2'] + CP['O2'] * 2.0 * (excess_air - 1.0) + CP['N2'] * 2.0 * N2_PER_O2 * excess_air + CP['H2O'] * vapour
-    sensible = cp * max(0.0, flue - air) / 1000.0           # kJ/mol CH4
+    sensible = cp * max(0.0, flue - air) / 1000.0  # kJ/mol CH4
     useful = LHV - sensible + condensed * latent_heat(flue) - other_loss * LHV
-    return {'lhv': useful / LHV, 'hhv': useful / HHV, 'condensed': condensed / H2O_PER_FUEL,
-            'flue': flue, 'dew_point': dew_point(excess_air)}
+    return {
+        'lhv': useful / LHV,
+        'hhv': useful / HHV,
+        'condensed': condensed / H2O_PER_FUEL,
+        'flue': flue,
+        'dew_point': dew_point(excess_air),
+    }
 
 
 def return_temperature(flow: float, spread: float, load: float) -> float:
@@ -69,6 +81,7 @@ def return_temperature(flow: float, spread: float, load: float) -> float:
 
 
 # --- Heat demand: degree-hours and energy signature -------------------------
+
 
 def degree_hours(hours, gains: float) -> float:
     """Sum of (room - gains - outdoor)+ over (room, outdoor, seconds) hours, K h."""
@@ -91,7 +104,7 @@ def signature(days, minimum: int = 7) -> dict | None:
     mx = sum(x for x, _ in pts) / n
     my = sum(y for _, y in pts) / n
     sxx = sum((x - mx) ** 2 for x, _ in pts)
-    if sxx < 4.0 * n:          # under ~2 K spread: the slope is noise
+    if sxx < 4.0 * n:  # under ~2 K spread: the slope is noise
         return None
     slope = sum((x - mx) * (y - my) for x, y in pts) / sxx
     if slope <= 0:
@@ -99,8 +112,7 @@ def signature(days, minimum: int = 7) -> dict | None:
     intercept = my - slope * mx
     ss = sum((y - my) ** 2 for _, y in pts)
     res = sum((y - intercept - slope * x) ** 2 for x, y in pts)
-    return {'slope': slope, 'gains': -intercept / slope, 'r2': 1 - res / ss if ss else 0.0,
-            'days': n, 'mean_duty': my}
+    return {'slope': slope, 'gains': -intercept / slope, 'r2': 1 - res / ss if ss else 0.0, 'days': n, 'mean_duty': my}
 
 
 def setpoint_saving(hours, gains: float, delta: float = 1.0) -> float | None:
@@ -127,8 +139,9 @@ def schedule_saving(hours, comfort: float, gains: float) -> float | None:
     return 1 - degree_hours(hours, gains) / held
 
 
-def flow_saving(hours, cfg_curve, current: float | None, spread: float, design_span: float,
-                gains: float, **boiler) -> dict | None:
+def flow_saving(
+    hours, cfg_curve, current: float | None, spread: float, design_span: float, gains: float, **boiler
+) -> dict | None:
     """Gas saved by the recommended flow against the boiler's current setting.
 
     For every recorded hour: heat ~ (Ti - g - To)+, return water from each
@@ -149,8 +162,7 @@ def flow_saving(hours, cfg_curve, current: float | None, spread: float, design_s
         heat += need
     if heat <= 0:
         return None
-    return {'saving': 1 - gas_rec / gas_now, 'efficiency_now': heat / gas_now,
-            'efficiency_recommended': heat / gas_rec}
+    return {'saving': 1 - gas_rec / gas_now, 'efficiency_now': heat / gas_now, 'efficiency_recommended': heat / gas_rec}
 
 
 # --- Burner cycling ----------------------------------------------------------
@@ -183,9 +195,9 @@ def cycling_loss(burn_seconds: float | None) -> float | None:
 
 # --- One estimate for the panel -----------------------------------------------
 
-ASSUMED_GAINS = 2.8          # K; ASHRAE Fundamentals, typical home gains ~5 F
-MIN_OUTDOOR_HOURS = 12      # below this no estimate at all
-PRELIMINARY_HOURS = 72      # below this the estimate is marked as preliminary
+ASSUMED_GAINS = 2.8  # K; ASHRAE Fundamentals, typical home gains ~5 F
+MIN_OUTDOOR_HOURS = 12  # below this no estimate at all
+PRELIMINARY_HOURS = 72  # below this the estimate is marked as preliminary
 
 
 def estimate(rows, flow_cfg, curve, comfort=None, current=None, cycle=None) -> dict:
@@ -210,9 +222,11 @@ def estimate(rows, flow_cfg, curve, comfort=None, current=None, cycle=None) -> d
     measured = fit is not None and fit['r2'] >= 0.5 and -2.0 <= fit['gains'] <= 10.0
     gains = fit['gains'] if measured else ASSUMED_GAINS
     result = {
-        'available': True, 'hours': round(sum(s for *_x, s in hours) / 3600),
+        'available': True,
+        'hours': round(sum(s for *_x, s in hours) / 3600),
         'preliminary': sum(s for *_x, s in hours) < PRELIMINARY_HOURS * 3600,
-        'gains': round(gains, 1), 'gains_source': 'measured' if measured else 'assumed',
+        'gains': round(gains, 1),
+        'gains_source': 'measured' if measured else 'assumed',
         'signature': ({k: round(v, 3) for k, v in fit.items()} if fit else None),
         'degree_hours': round(degree_hours(hours, gains)),
         'outdoor': round(sum(o * s for _r, o, s in hours) / sum(s for *_x, s in hours), 1),
@@ -229,8 +243,36 @@ def estimate(rows, flow_cfg, curve, comfort=None, current=None, cycle=None) -> d
         if recommended is not None:
             recommended = {'efficiency_recommended': recommended['efficiency_recommended']}
     if recommended:
-        result['flow'] = {k: (round(v * 100, 1) if k == 'saving' else round(v / (HHV / LHV) * 100, 1))
-                          for k, v in recommended.items()}
+        result['flow'] = {
+            k: (round(v * 100, 1) if k == 'saving' else round(v / (HHV / LHV) * 100, 1)) for k, v in recommended.items()
+        }
+    return result
+
+
+def for_boiler(rows, options, report, hand_set, comfort=None, cycle=None) -> dict:
+    """``estimate`` against what the device tab recommends, so both say the same.
+
+    A boiler set by hand stays on one value: the comparison is that one
+    recommended value (``report['manual']``), not a curve nobody can follow by
+    hand. A boiler entity does follow the curve; its present value changes all
+    the time, so there is no saving to state.
+    """
+    cfg, report = flow.settings(options), report or {}
+    trim = report.get('trim')
+    trim = trim if flow.stored_number(trim) else 0.0
+
+    def curve(room, outdoor):
+        return flow.calculate(cfg, room, outdoor, None, trim)['flow']
+
+    fixed = None if options.get('flow_output_entity') else report.get('manual')
+    if fixed is None:
+        result = estimate(rows, cfg, curve, comfort, None, cycle)
+        extra = {'basis': 'curve'}
+    else:
+        result = estimate(rows, cfg, lambda _room, _outdoor: fixed, comfort, hand_set, cycle)
+        extra = {'basis': 'fixed', 'recommended': fixed}
+    if 'flow' in result:
+        result['flow'].update(extra)
     return result
 
 

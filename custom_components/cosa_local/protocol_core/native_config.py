@@ -6,6 +6,7 @@ and ``apiUrl=<mqtt.baseUrl>`` (production value ``https://kiwi-iot.cosa.com.tr``
 5 s timeout, up to 5 attempts 1.5 s apart, success when JSON ``ok`` is truthy.
 Here ``apiUrl`` points to the Home Assistant host instead. Private IPv4 only.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -35,8 +36,10 @@ def request_bytes(device_ip: str, endpoint: str, url: str) -> bytes:
     if not re.fullmatch(r'https://[0-9.]{7,15}(:[0-9]{1,5})?', url):
         raise ValueError('apiUrl must be https://<private IPv4>')
     query = urlencode({'endpoint': endpoint, 'apiUrl': url})
-    return (f'GET /configure?{query} HTTP/1.1\r\nHost: {_private(device_ip)}\r\n'
-            'Accept: application/json, text/plain, */*\r\nConnection: close\r\n\r\n').encode('ascii')
+    return (
+        f'GET /configure?{query} HTTP/1.1\r\nHost: {_private(device_ip)}\r\n'
+        'Accept: application/json, text/plain, */*\r\nConnection: close\r\n\r\n'
+    ).encode('ascii')
 
 
 def parse_response(raw: bytes) -> bool:
@@ -55,7 +58,7 @@ def parse_response(raw: bytes) -> bool:
                 return False
             if size == 0:
                 break
-            out, rest = out + rest[:size], rest[size + 2:]
+            out, rest = out + rest[:size], rest[size + 2 :]
         body = out
     try:
         data = json.loads(body.decode('utf-8'))
@@ -80,8 +83,9 @@ async def _attempt(device_ip: str, request: bytes, port: int) -> bool:
         writer.close()
 
 
-async def configure(device_ip: str, endpoint: str, ha_host: str, *, port: int = 80,
-                    attempts: int = ATTEMPTS, delay: float = RETRY_DELAY) -> bool:
+async def configure(
+    device_ip: str, endpoint: str, ha_host: str, *, port: int = 80, attempts: int = ATTEMPTS, delay: float = RETRY_DELAY
+) -> bool:
     """Point the device's server address at Home Assistant. True on ``ok``."""
     request = request_bytes(device_ip, endpoint, api_url(ha_host))
     for attempt in range(attempts):
@@ -93,12 +97,3 @@ async def configure(device_ip: str, endpoint: str, ha_host: str, *, port: int = 
         if attempt + 1 < attempts:
             await asyncio.sleep(delay)
     return False
-
-
-async def port_open(device_ip: str, port: int = 80, timeout: float = 1.5) -> bool:
-    try:
-        _r, w = await asyncio.wait_for(asyncio.open_connection(_private(device_ip), port), timeout)
-    except (OSError, asyncio.TimeoutError):
-        return False
-    w.close()
-    return True

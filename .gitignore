@@ -13,3 +13,4 @@ cosa_local_private/
 *.apk
 *setup.log
 *mqtt-test.log
+node_modules/

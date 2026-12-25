@@ -1,4 +1,5 @@
 """HA entry-owned runtime. Pure Python adapter; no separate service."""
+
 from __future__ import annotations
 
 import asyncio
@@ -6,25 +7,26 @@ from datetime import datetime, timezone
 import logging
 import re
 from time import monotonic
+from zoneinfo import ZoneInfo
 
 from .const import DEMO, PHYSICAL, PAIRING_SECONDS
 from .demo import DemoPeer
+from .device_store import DeviceStore
 from .private import entry_directory, load_enrollment
 from .protocol_core.pending_file import FilePendingStore
+from .protocol_core.protocol import DeviceIdentity
+from .protocol_core.runtime import ApprovalRequired, Unavailable
 from .protocol_core.transport import LocalMQTT
 from .protocol_core.bootstrap import AutoStartup, DeviceState
 from .protocol_core.local_services import CLOCK_HOST, LocalServices
 from .protocol_core import esptouch, native_config
-
+from .shared_state import SharedState
 
 _LOGGER = logging.getLogger(__name__)
 _VERSION = re.compile(r'[0-9A-Za-z][0-9A-Za-z._+-]{0,31}')
 
 
-class EntryRuntime:
-    pairing_ip = None  # device LAN IP from the options; pairing logins only from there
-    on_listener_failed = None  # set by the HA layer: Repairs notice and reload
-
+class EntryRuntime(SharedState):
     def __init__(self, backend, kind, plan=None, *, auto=None, services=None, store=None, executor=None):
         self.backend = backend
         self.kind = kind
@@ -35,16 +37,13 @@ class EntryRuntime:
         self.executor = executor
         self._save_task = None
         self._state_revision = 0
-        self._state_write_running = False
+        self._state_lock = asyncio.Lock()
         self._pair_task = None
-        self.boiler_set = None  # hand-set boiler flow temperature (number entity)
-        self.boiler_mode = 'follow'  # 'follow' the recommendation or keep it 'fixed'
         self.provisioning = None
         self.controller = backend.controller
         self._listeners = set()
         self._last = None
-        self.closed = False
-        self.remove_tick = None
+        self._clock_source = None
 
     @property
     def simulation(self):
@@ -69,8 +68,13 @@ class EntryRuntime:
             services['clock_name_resolved'] = CLOCK_HOST in self.services.last_names
             # Only a client that resolved the vendor name (the device) sends this Host.
             services['clock_served'] = self.services.status['clock_host_requests'] > 0
-        return {**self.controller.diagnostics(), **connection, **services,
-                'simulation': self.simulation, 'closed': self.closed}
+        return {
+            **self.controller.diagnostics(),
+            **connection,
+            **services,
+            'simulation': self.simulation,
+            'closed': self.closed,
+        }
 
     def device_versions(self):
         """(receiver firmware, thermostat firmware, hardware); each a short
@@ -81,8 +85,10 @@ class EntryRuntime:
         hardware, so those are None rather than the placeholders sent in
         ``config``; the thermostat version is the one it reported itself.
         """
+
         def clean(value):
             return value if isinstance(value, str) and _VERSION.fullmatch(value) else None
+
         if self.auto is None:
             return None, None, None
         if self.auto.template.get('learn_node') is True:
@@ -106,7 +112,6 @@ class EntryRuntime:
         then unknown rather than guessed against UTC.
         """
         try:
-            from zoneinfo import ZoneInfo
             zone = (self.auto.template.get('config', {}).get('endpoint', {}) or {}).get('timeZone')
             if not isinstance(zone, str) or not zone:
                 return None
@@ -127,8 +132,11 @@ class EntryRuntime:
         offset = None
         if type(value) in (int, float):
             received = extra.get('time_received')
-            now = (datetime.fromtimestamp(received, timezone.utc) if type(received) is float
-                   else datetime.now(timezone.utc))
+            now = (
+                datetime.fromtimestamp(received, timezone.utc)
+                if type(received) is float
+                else datetime.now(timezone.utc)
+            )
             epoch = value / 1000 if value > 1e11 else value
             zone_offset = self._tz_offset(now)
             if 1.6e9 < epoch < 4.1e9 and zone_offset is not None:
@@ -140,30 +148,58 @@ class EntryRuntime:
     def state_changed(self):
         """Debounced private save of the device's own last settings."""
         source, _offset = self.device_clock()
-        if source != getattr(self, '_clock_source', None):
+        if source != self._clock_source:
             # Source name only (na/boot/nuvia/...), never the time value.
-            _LOGGER.info('Cosa Local: device clock source %s -> %s',
-                         getattr(self, '_clock_source', None), source)
+            _LOGGER.info('Cosa Local: device clock source %s -> %s', self._clock_source, source)
             self._clock_source = source
         if self.device_store is None or self.closed:
             return
         self._state_revision += 1
         if self._save_task and not self._save_task.done():
             return
+
         async def save():
             await asyncio.sleep(2)
             while not self.closed:
                 revision = self._state_revision
-                self._state_write_running = True
                 try:
-                    await self.executor(self.device_store.save_state, self.auto.state.to_json())
-                except (OSError, ValueError):
-                    _LOGGER.error('Cosa Local could not save device state')
-                finally:
-                    self._state_write_running = False
+                    await self._write_state()
+                except (OSError, ValueError) as err:
+                    _LOGGER.error('Cosa Local could not save device state (%s)', type(err).__name__)
                 if revision == self._state_revision:
                     break
+
         self._save_task = self.create_task(save(), 'cosa_local_save_state')
+
+    async def _write_state(self):
+        """One write at a time, so an older state never replaces a newer one."""
+        await self._state_lock.acquire()
+        try:
+            write = asyncio.ensure_future(self.executor(self.device_store.save_state, self.auto.state.to_json()))
+        except BaseException:
+            self._state_lock.release()
+            raise
+        # A disk write cannot be stopped: the next one waits for it even if this
+        # caller is cancelled.
+        write.add_done_callback(lambda _: self._state_lock.release())
+        try:
+            await asyncio.shield(write)
+        except asyncio.CancelledError:
+            await asyncio.wait({write})  # unlike gather, never cancels the write
+            raise
+
+    async def save_unconfirmed(self, fields):
+        """Controller: the settings a command may change, stored with the last reported ones."""
+        state = self.auto.state
+        before, state.unconfirmed = state.unconfirmed, fields
+        try:
+            await self._write_state()
+        except ValueError:
+            state.unconfirmed = before
+            raise OSError('device state not saved') from None
+        except BaseException:
+            state.unconfirmed = before
+            raise
 
     # HA sets this to entry.async_create_task so shutdown waits for the saves.
     create_task = staticmethod(lambda coro, name: asyncio.ensure_future(coro))
@@ -171,17 +207,21 @@ class EntryRuntime:
     def paired(self, auth):
         if self.device_store is None:
             return
+
         async def save():
             try:
                 profile = await self.executor(self.device_store.load)
-                profile['peer'] = {'client_id': auth.client_id,
-                                   'credential_digest_sha256': auth.credentials_sha256.hex()}
+                profile['peer'] = {
+                    'client_id': auth.client_id,
+                    'credential_digest_sha256': auth.credentials_sha256.hex(),
+                }
                 if auth.credentials_salt is not None:
                     profile['peer']['credential_salt'] = auth.credentials_salt.hex()
                 await self.executor(self.device_store.save, profile)
                 _LOGGER.info('Cosa Local: device paired')
-            except (OSError, ValueError):
-                _LOGGER.error('Cosa Local could not save device pairing')
+            except (OSError, ValueError) as err:
+                _LOGGER.error('Cosa Local could not save device pairing (%s)', type(err).__name__)
+
         # Keep a reference so the task is not garbage-collected mid-save.
         self._pair_task = self.create_task(save(), 'cosa_local_save_pairing')
 
@@ -194,9 +234,8 @@ class EntryRuntime:
 
     def _bind_known_device(self):
         """Only the device's configured LAN address may use an open pairing window."""
-        bind = getattr(self.backend, 'bind_pairing', None)
-        if bind is not None and self.pairing_ip:
-            bind(self.pairing_ip)
+        if self.pairing_ip:
+            self.backend.bind_pairing(self.pairing_ip)
 
     async def native_setup(self, ssid, password, bssid, host, timeout=90):
         """ESPTouch + local /configure, as the vendor app does, but to HA.
@@ -230,18 +269,15 @@ class EntryRuntime:
                 self.provisioning = 'esptouch_ip_mismatch'
                 return {'result': 'esptouch_ip_mismatch'}
             # Only the device that answered may use the open pairing window.
-            bind = getattr(self.backend, 'bind_pairing', None)
-            if bind is not None:
-                bind(found.ip)
-                bound = True
+            self.backend.bind_pairing(found.ip)
+            bound = True
             self.provisioning = 'configure'
             ok = await native_config.configure(found.ip, self.auto.identity.endpoint, host)
             self.provisioning = 'configured' if ok else 'configure_failed'
             return {'result': self.provisioning, 'device_ip': found.ip}
         finally:
-            close = getattr(self.backend, 'close_pairing', None)
-            if not bound and close is not None and not self.closed:
-                close()
+            if not bound and not self.closed:
+                self.backend.close_pairing()
             self.refresh()
 
     def listener_failed(self):
@@ -258,12 +294,15 @@ class EntryRuntime:
             return
         if self.simulation:
             self.backend.tick()
-        expire = getattr(self.backend, 'expire_pairing', None)
-        if expire is not None:
-            expire()
-        data = (self.snapshot(), tuple(sorted(self.controller.live.sensors.items())), tuple(self.diagnostics().items()),
-                self.controller.live.health.get('combiState'), self.device_clock(),
-                tuple((getattr(self, 'flow_report', None) or {}).items()))
+        self.backend.expire_pairing()
+        data = (
+            self.snapshot(),
+            tuple(sorted(self.controller.live.sensors.items())),
+            tuple(self.diagnostics().items()),
+            self.controller.live.health.get('combiState'),
+            self.device_clock(),
+            tuple((self.flow_report or {}).items()),
+        )
         if data != self._last:
             self._last = data
             for callback in tuple(self._listeners):
@@ -271,24 +310,56 @@ class EntryRuntime:
                     callback()
                 except Exception as err:
                     # Class names only (no message, which could carry device values), but enough to find the entity.
-                    _LOGGER.error("Cosa Local entity update failed (%s in %s)", type(err).__name__,
-                                  getattr(callback, '__qualname__', '?'))
+                    _LOGGER.error(
+                        'Cosa Local entity update failed (%s in %s)',
+                        type(err).__name__,
+                        getattr(callback, '__qualname__', '?'),
+                    )
 
     async def guarded_manual(self, profile, permit):
-        return await self.execute('manual', profile=profile,
-                                  _permit=lambda: not self.closed and permit())
-
-    async def execute(self, operation, **parameters):
+        """The guard's own correction. Its profile was chosen from the state (and
+        program) of this moment, so it does not wait for a program save."""
         if self.closed:
             raise RuntimeError('Entry closed')
-        # Native HA services also bind the request to the current session and
-        # control state, instead of interpreting an old request after queued
-        # commands or independent physical changes. The panel already does this.
-        revision = self.controller.program_revision()
+        revision = self.controller.control_revision()
         try:
-            return await self.controller.execute_if_revision(revision, operation, **parameters)
+            return await self.controller.execute_if_revision(
+                revision, 'manual', profile=profile, _permit=lambda: not self.closed and permit()
+            )
         finally:
             self.refresh()
+
+    def meant(self, operation, parameters):
+        """What to send. While HA runs the weekly program, "weekly program" is the
+        way back to it: the thermostat's own mode would be put back to manual."""
+        control = self.local_control
+        profile = control.running_profile() if operation == 'schedule' and control is not None else None
+        return (operation, parameters) if profile is None else ('manual', {'profile': profile})
+
+    async def execute(self, operation, **parameters):
+        """A native HA service call, bound to the session and state it was made in."""
+        if self.closed:
+            raise RuntimeError('Entry closed')
+        operation, parameters = self.meant(operation, parameters)
+        try:
+            return await self.controller.execute_request(operation, **parameters)
+        finally:
+            self.refresh()
+
+    async def resync(self):
+        """Let the thermostat reconnect and report its state after an unconfirmed
+        write. False when nothing is unconfirmed. Sends no heating command."""
+        if self.closed:
+            raise Unavailable('Entry closed')
+        if not self.simulation and self.auto is None:
+            # A manually approved entry could not log in again by itself.
+            raise ApprovalRequired('automatic startup mode required')
+        if not self.controller.review_required:
+            return False
+        if self.simulation or self.controller.needs_new_session:
+            await self.backend.drop_session()
+        self.refresh()
+        return True
 
     def approve(self):
         if self.closed or self.simulation or self.plan is None:
@@ -306,13 +377,11 @@ class EntryRuntime:
         if self.remove_tick:
             self.remove_tick()
             self.remove_tick = None
-        remove_control = getattr(self, 'remove_control_tick', None)
-        if remove_control:
-            remove_control()
+        if self.remove_control_tick:
+            self.remove_control_tick()
             self.remove_control_tick = None
-        remove_flow = getattr(self, 'remove_flow_tick', None)
-        if remove_flow:
-            remove_flow()
+        if self.remove_flow_tick:
+            self.remove_flow_tick()
             self.remove_flow_tick = None
         try:
             try:
@@ -328,22 +397,19 @@ class EntryRuntime:
                         await asyncio.wait({self._pair_task}, timeout=5)  # do not lose a pairing
                     if self.device_store is not None and self.auto is not None:
                         if self._save_task and not self._save_task.done():
-                            # Cancelling an executor await does not stop its disk
-                            # write. Let an active write finish before the final
-                            # save so an older snapshot cannot overwrite it.
-                            if not self._state_write_running:
+                            # Let an active write finish before the final save.
+                            if not self._state_lock.locked():
                                 self._save_task.cancel()
                             await asyncio.gather(self._save_task, return_exceptions=True)
                         try:
-                            await self.executor(self.device_store.save_state, self.auto.state.to_json())
-                        except (OSError, ValueError):
-                            pass
+                            await self._write_state()
+                        except (OSError, ValueError) as err:
+                            _LOGGER.error('Cosa Local could not save device state (%s)', type(err).__name__)
         finally:
             self._listeners.clear()
 
 
 def p_identity(template):
-    from .protocol_core.protocol import DeviceIdentity
     return DeviceIdentity(**template['identity'])
 
 
@@ -362,7 +428,6 @@ async def create_runtime(config_dir, data, executor):
             await runtime.close()
             raise
     elif data.get('format') == 3:
-        from .device_store import DeviceStore
         device_store = DeviceStore(path)
         profile = await executor(device_store.load)
         stored_state = await executor(device_store.load_state)
@@ -371,23 +436,34 @@ async def create_runtime(config_dir, data, executor):
         auto = AutoStartup(template, DeviceState(p_identity(template), stored_state))
         auth = DeviceStore.peer_auth(profile)
         holder = {}
-        backend = LocalMQTT(auto.identity, auth, context, store, auto=auto,
-                            # Unpaired with no device IP: pairing opens only from the admin step.
-                            pairing_until=None if auth or not profile['services']['clients'] else monotonic() + PAIRING_SECONDS,
-                            on_paired=lambda a: holder['runtime'].paired(a),
-                            on_state=lambda: holder['runtime'].state_changed(),
-                            on_fatal=lambda: holder['runtime'].listener_failed(),
-                            auto_reconcile=True)
+        backend = LocalMQTT(
+            auto.identity,
+            auth,
+            context,
+            store,
+            auto=auto,
+            # Unpaired with no device IP: pairing opens only from the admin step.
+            pairing_until=None if auth or not profile['services']['clients'] else monotonic() + PAIRING_SECONDS,
+            on_paired=lambda a: holder['runtime'].paired(a),
+            on_state=lambda: holder['runtime'].state_changed(),
+            on_fatal=lambda: holder['runtime'].listener_failed(),
+            auto_reconcile=True,
+        )
         backend.controller.combi_fallback = auto.combi_settings
         svc = profile['services']
-        services = (LocalServices(profile['host'], dns=svc['dns'], clock=svc['clock'], clients=svc['clients'])
-                    if svc['dns'] or svc['clock'] else None)
-        runtime = EntryRuntime(backend, PHYSICAL, None, auto=auto, services=services,
-                               store=device_store, executor=executor)
+        services = (
+            LocalServices(profile['host'], dns=svc['dns'], clock=svc['clock'], clients=svc['clients'])
+            if svc['dns'] or svc['clock']
+            else None
+        )
+        runtime = EntryRuntime(
+            backend, PHYSICAL, None, auto=auto, services=services, store=device_store, executor=executor
+        )
         runtime.pairing_ip = svc['clients'][0] if svc['clients'] else None
         if auth is None:
             runtime._bind_known_device()
         holder['runtime'] = runtime
+        backend.controller.save_unconfirmed = runtime.save_unconfirmed
         try:
             await backend.start(profile['host'], profile['port'])
             if services is not None:
@@ -399,8 +475,13 @@ async def create_runtime(config_dir, data, executor):
     else:
         enrollment = await executor(load_enrollment, config_dir, data['profile'])
         holder = {}
-        backend = LocalMQTT(enrollment.identity, enrollment.auth, enrollment.context, store,
-                            on_fatal=lambda: holder['runtime'].listener_failed())
+        backend = LocalMQTT(
+            enrollment.identity,
+            enrollment.auth,
+            enrollment.context,
+            store,
+            on_fatal=lambda: holder['runtime'].listener_failed(),
+        )
         runtime = EntryRuntime(backend, PHYSICAL, enrollment.plan)
         holder['runtime'] = runtime
         backend.enable_discovery(enrollment.plan)

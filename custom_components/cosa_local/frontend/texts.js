@@ -1,0 +1,882 @@
+/* Every text of the panel, Turkish and English side by side: [Turkish, English].
+   Functions fill in a value. Shared words stand in the first groups, the rest is grouped by where it is shown. */
+const TABLE = {
+  days: [
+    ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'],
+    ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
+  ],
+  shortDays: [
+    ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'],
+    ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+  ],
+  profile: {
+    home: ['Evde', 'Home'],
+    sleep: ['Uyku', 'Sleep'],
+    away: ['Dışarıda', 'Away'],
+    custom: ['Özel', 'Custom'],
+    unknown: ['Bilinmeyen', 'Unknown'],
+  },
+  mode: {
+    manual: ['Manuel', 'Manual'],
+    schedule: ['Haftalık', 'Schedule'],
+    ventilation: ['Havalandırma', 'Ventilation'],
+    station: ['İstasyon', 'Station'],
+    auto: ['Otomatik', 'Auto'],
+    unknown: ['Bilinmeyen', 'Unknown'],
+  },
+  unit: {
+    seconds: ['sn', 's'],
+    minutes: ['dk', 'min'],
+    hours: ['sa', 'h'],
+    days: ['gün', 'days'],
+    degreeHours: ['°C·sa', '°C·h'],
+    kelvinHours: ['K·sa', 'K·h'],
+    duration: [(hours, minutes) => `${hours} sa ${minutes} dk`, (hours, minutes) => `${hours} h ${minutes} min`],
+  },
+  common: {
+    on: ['Açık', 'On'],
+    off: ['Kapalı', 'Off'],
+    now: ['şu an', 'now'],
+    save: ['Kaydet', 'Save'],
+    cancel: ['Vazgeç', 'Cancel'],
+    change: ['Değiştir', 'Change'],
+    increase: ['Artır', 'Increase'],
+    decrease: ['Azalt', 'Decrease'],
+    sending: ['Gönderiliyor…', 'Sending…'],
+    details: ['Ayrıntılar', 'Details'],
+    tryAgain: ['Yeniden dene', 'Try again'],
+    tryAgainWith: [value => `Yeniden dene: ${value}`, value => `Try again: ${value}`],
+    retry: ['Yeniden dene', 'Retry'],
+  },
+
+  shell: {
+    title: ['Cosa Local', 'Cosa Local'],
+    tabs: {
+      general: ['Genel', 'Overview'],
+      program: ['Program', 'Program'],
+      statistics: ['İstatistik', 'Statistics'],
+      device: ['Cihaz', 'Device'],
+    },
+    chooseDevice: ['Cihaz', 'Device'],
+    localDevice: ['Yerel cihaz', 'Local device'],
+    simulation: ['Simülasyon — gerçek cihaz bağlı değil', 'Simulation — no physical device connected'],
+    simulationNotice: [
+      'Simülasyon: gerçek cihaz yok; yapılan değişiklikler kombiye gitmez.',
+      'Simulation: no real device; changes do not reach the boiler.',
+    ],
+    localFooter: ['Yerel · Home Assistant', 'Local · Home Assistant'],
+    refresh: ['Cihazdan oku', 'Read device'],
+    loading: ['Program okunuyor…', 'Reading program…'],
+    empty: [
+      'Cosa Local entegrasyonu eklenmemiş. Ayarlar → Cihazlar ve hizmetler → Entegrasyon ekle → Cosa Local ile ekleyin.',
+      'No Cosa Local integration is loaded. Add it under Settings → Devices & services → Add integration → Cosa Local.',
+    ],
+    denied: [
+      'Bu panel yalnızca HA yöneticileri için kullanılabilir.',
+      'This panel is available to HA administrators only.',
+    ],
+    // Why nothing could be read, see failures.js.
+    failure: {
+      unavailable: ['Güncel cihaz durumu alınamadı.', 'Fresh device state is unavailable.'],
+      lost: [
+        'Home Assistant bağlantısı koptu. Bağlantı gelince sayfa kendiliğinden yenilenir.',
+        'The connection to Home Assistant was lost. The page updates by itself once it is back.',
+      ],
+      timeout: [
+        'Home Assistant zamanında yanıt vermedi. Yeniden deneniyor.',
+        'Home Assistant did not answer in time. Trying again.',
+      ],
+      notLoaded: [
+        'Bu cihaz şu anda Home Assistant’ta yüklü değil. Home Assistant yeni başladıysa biraz bekleyin; sürerse Ayarlar → Cihazlar ve hizmetler → Cosa Local bölümüne bakın.',
+        'This device is not loaded in Home Assistant right now. If Home Assistant has just started, wait a moment; otherwise see Settings → Devices & services → Cosa Local.',
+      ],
+      invalid: [
+        'Beklenmeyen bir yanıt geldi. Sayfayı yenileyin; sürerse Home Assistant’ı yeniden başlatın.',
+        'An unexpected answer arrived. Reload the page; if this continues, restart Home Assistant.',
+      ],
+    },
+    discardDraft: ['Kaydedilmemiş taslak silinsin mi?', 'Discard the unsaved draft?'],
+    discardDraftNote: [
+      'Başka bir cihaza geçerseniz bu cihazın programındaki değişiklikleriniz kaybolur.',
+      'If you switch to another device, your changes to the program of this one are lost.',
+    ],
+    discardAndChange: ['Sil ve geç', 'Discard and switch'],
+    pill: {
+      connected: ['Bağlı', 'Connected'],
+      noHomeAssistant: ['Home Assistant yok', 'No Home Assistant'],
+      simulation: ['Simülasyon', 'Simulation'],
+      disconnected: ['Bağlı değil', 'Disconnected'],
+      reading: ['Okunuyor…', 'Reading…'],
+      noData: ['Veri yok', 'No data'],
+      waitingForData: ['Veri bekleniyor', 'Awaiting data'],
+      waiting: ['Onay bekleniyor', 'Waiting for confirmation'],
+    },
+  },
+
+  // What became of a command. The subject depends on the operation, the rest on what happened to it.
+  result: {
+    subject: {
+      manual_target: ['Hedef sıcaklık değişikliği', 'The target temperature change'],
+      manual: ['Profil değişikliği', 'The preset change'],
+      schedule: ['Haftalık programa dönüş', 'The return to the weekly program'],
+      ventilation_on: ['Havalandırmayı açma isteği', 'The request to start ventilation'],
+      ventilation_off: ['Havalandırmayı kapatma isteği', 'The request to stop ventilation'],
+      temperature: ['Profil sıcaklığı değişikliği', 'The preset temperature change'],
+      window_detection: ['Açık pencere algılama ayarı', 'The open window detection setting'],
+      window_duration: ['Havalandırma süresi değişikliği', 'The ventilation duration change'],
+      pid_window: ['Isıtma aralığı değişikliği', 'The heating band change'],
+      program: ['Program değişikliği', 'The program change'],
+    },
+    confirmed: ['Cihaz değişikliği doğruladı.', 'Device confirmed the change.'],
+    alreadySet: ['Değer zaten ayarlı.', 'Value already set.'],
+    stale: [
+      () => 'Durum bu sırada değişti, komut gönderilmedi. Yeni durumu görüp tekrar deneyin.',
+      () => 'The state changed in the meantime, the command was not sent. Check the new state and try again.',
+    ],
+    failed: [
+      what => `${what} gönderilemedi. Termostatın bağlı olduğunu kontrol edip tekrar deneyin.`,
+      what => `${what} could not be sent. Check that the thermostat is connected and try again.`,
+    ],
+    unconfirmed: [
+      what => `${what} gönderildi ama termostat onaylamadı. Uygulanıp uygulanmadığı henüz belli değil.`,
+      what => `${what} was sent, but the thermostat did not confirm it. It is not known yet whether it was applied.`,
+    ],
+    not_applied: [
+      what => `${what} uygulanmadı. Ekranda termostatın şimdiki durumu var; isterseniz tekrar deneyin.`,
+      what => `${what} was not applied. You see the current state of the thermostat; try again if you wish.`,
+    ],
+    not_loaded: [
+      what => `${what} gönderilmedi: cihaz şu anda Home Assistant’ta yüklü değil. Biraz bekleyip tekrar deneyin.`,
+      what => `${what} was not sent: the device is not loaded in Home Assistant right now. Wait a moment and try again.`,
+    ],
+    half_applied: [
+      (_, value) => `Özel profilinin sıcaklığı ${value} oldu ama termostat bu profile geçmedi; hâlâ önceki hedefle çalışıyor. Geçmek için “Özel”i seçin.`,
+      (_, value) => `The temperature of the Custom preset is now ${value}, but the thermostat did not switch to it and still uses the previous target. Choose “Custom” to switch.`,
+    ],
+    lost: [
+      what => `Home Assistant bağlantısı koptu. ${what} uygulandı mı belli değil; bağlantı gelince ekrandan kontrol edin.`,
+      what => `The connection to Home Assistant was lost. ${what} may or may not have been applied; check the screen once the connection is back.`,
+    ],
+    conflict: [
+      () => 'Siz kaydederken program termostatta da değiştirildi. Çizelgeyi kontrol edin.',
+      () => 'The program was also changed on the thermostat while you were saving. Check the timetable.',
+    ],
+    draftKept: ['Taslağınız duruyor.', 'Your draft is kept.'],
+    waiting: [
+      seconds => `Termostatın onayı bekleniyor · ${seconds} sn`,
+      seconds => `Waiting for the thermostat to confirm · ${seconds} s`,
+    ],
+    waitingLong: ['Termostatın onayı bekleniyor.', 'Waiting for the thermostat to confirm.'],
+    close: ['Mesajı kapat', 'Close message'],
+  },
+
+  // The notice about a setting that the thermostat has not confirmed.
+  pending: {
+    title: ['Son ayar doğrulanmadı', 'Last setting not confirmed'],
+    body: [
+      'Termostatın onayı bekleniyor. Bu sürede ayarlar kilitli.',
+      'Waiting for the thermostat to confirm. Settings are locked meanwhile.',
+    ],
+    offline: [
+      'Termostat bağlı değil. Bağlanınca durumunu bildirir ve ayarlar açılır.',
+      'The thermostat is not connected. Once it is back it reports its state and the settings unlock.',
+    ],
+    resync: ['Termostattan doğrula', 'Check with thermostat'],
+    resyncing: ['Doğrulanıyor…', 'Checking…'],
+    reconnecting: [
+      'Termostat yeniden bağlanıyor ve durumunu bildiriyor. Bu birkaç saniye sürebilir.',
+      'The thermostat is reconnecting and reports its state. This can take a few seconds.',
+    ],
+    noAnswer: [
+      'Termostat yanıt vermedi. Kontrol ünitesinin elektriğini ve Wi-Fi bağlantısını kontrol edin; yeniden bağlanınca ayarlar kendiliğinden açılır.',
+      'The thermostat did not answer. Check the power and Wi-Fi of the control unit; the settings unlock by themselves once it is connected again.',
+    ],
+    cannotAsk: [
+      'Bu kayıt eski kurulum yöntemiyle eklenmiş; bağlantısını buradan yenileyemez. Ayarlar → Cihazlar ve hizmetler → Cosa Local → Yapılandır bölümünde “Başlangıcı bir kez onayla” işlemini gönderin, sonra kontrol ünitesinin elektriğini kapatıp açın.',
+      'This entry was added with the old setup method and cannot renew its connection from here. Submit “Approve one start” under Settings → Devices & services → Cosa Local → Configure, then switch the control unit off and on.',
+    ],
+  },
+
+  general: {
+    readings: ['Oda ve hedef', 'Room and target'],
+    room: ['Oda sıcaklığı', 'Room temperature'],
+    roomShort: ['Oda', 'Room'],
+    humidity: ['Nem', 'Humidity'],
+    target: ['Hedef sıcaklık', 'Target temperature'],
+    targetShort: ['Hedef', 'Target'],
+    increaseTarget: ['Hedefi artır', 'Increase target'],
+    decreaseTarget: ['Hedefi azalt', 'Decrease target'],
+    targetLocked: ['Hedef bu durumda değiştirilemez.', 'The target cannot be changed in this state.'],
+    targetOtherMode: [
+      'Bu modda hedefi termostat belirler; + ve − bu yüzden çalışmaz.',
+      'In this mode the thermostat sets the target, so + and − do not work.',
+    ],
+    stopsProgram: [
+      'Sıcaklığı değiştirirseniz haftalık program durur ve Özel profil kullanılır.',
+      'If you change the temperature, the weekly program stops and the Custom preset is used.',
+    ],
+    switchesToCustom: [
+      'Sıcaklığı değiştirirseniz Özel profile geçilir.',
+      'If you change the temperature, the thermostat switches to the Custom preset.',
+    ],
+    // Home Assistant runs the program and lets a choice by hand stand until the program's next change.
+    customUntilNext: [
+      time => `Sıcaklığı değiştirirseniz Özel profil kullanılır; haftalık program sıradaki saatinde devam eder: ${time}.`,
+      time => `If you change the temperature, the Custom preset is used; the weekly program continues at its next change: ${time}.`,
+    ],
+    targetUntilNext: [
+      time => `Bu hedef, haftalık programın sıradaki saatine kadar geçerlidir: ${time}.`,
+      time => `This target is used until the next change of the weekly program: ${time}.`,
+    ],
+    chooseUntilNext: [
+      time => `ya da elle seçin; haftalık program sıradaki saatinde devam eder (${time}):`,
+      time => `or choose by hand; the weekly program continues at its next change (${time}):`,
+    ],
+    chosenUntilNext: [
+      time => `Elle seçildi. Haftalık program sıradaki saatinde devam eder: ${time}.`,
+      time => `Chosen by hand. The weekly program continues at its next change: ${time}.`,
+    ],
+    chosenForGood: [
+      'Elle seçildi. Devam ettirmek için “Haftalık program”ı seçin.',
+      'Chosen by hand. Choose “Weekly program” to continue with it.',
+    ],
+    runByHomeAssistant: ['Home Assistant yürütüyor', 'Run by Home Assistant'],
+    changesProfile: [
+      name => `${name} sıcaklığını kalıcı olarak değiştirir. Bu profili kullanan bütün saatler etkilenir.`,
+      name => `Permanently changes the ${name} temperature, for every hour that uses this preset.`,
+    ],
+    heating: ['Isıtıyor', 'Heating'],
+    idle: ['Isıtma beklemede', 'Heating idle'],
+    notHeatingWindow: ['Pencere açık, ısıtmıyor', 'Window open, not heating'],
+    notHeatingVentilation: ['Havalandırılıyor, ısıtmıyor', 'Ventilating, not heating'],
+    checking: ['Bağlantı kontrol ediliyor.', 'Checking connection.'],
+    modeHeading: ['Nasıl ısıtsın?', 'How should it heat?'],
+    weeklyProgram: ['Haftalık program', 'Weekly program'],
+    now: ['şimdi', 'now'],
+    nowIs: [name => `Şimdi ${name}`, name => `Now ${name}`],
+    nowWouldBe: [name => `Programda şimdi ${name}`, name => `The program has ${name} now`],
+    next: ['sonraki', 'next'],
+    programUnknown: ['Termostattaki günlük saatlere göre', 'By the daily times on the thermostat'],
+    profileNote: ['ya da elle seçin; haftalık program durur:', 'or choose by hand; the weekly program stops:'],
+    chosenByHand: ['Elle seçildi, haftalık program çalışmıyor.', 'Chosen by hand, the weekly program is not running.'],
+    otherMode: [
+      name => `Termostat ${name} modunda. Haftalık program ya da bir profil seçince bu moddan çıkar ve sıcaklığı buradan değiştirebilirsiniz.`,
+      name => `The thermostat is in ${name} mode. Choosing the weekly program or a preset leaves this mode; then you can change the temperature here.`,
+    ],
+    windowOpen: ['Açık pencere algılandı, ısıtma durdu', 'Open window detected, heating stopped'],
+    windowOpenNote: [
+      'Pencereyi kapatınca ısıtma kaldığı yerden devam eder.',
+      'Heating continues where it left off once the window is closed.',
+    ],
+    lockedByWindow: ['Pencere kapanınca yeniden seçebilirsiniz.', 'You can choose again once the window is closed.'],
+    lockedByVentilation: ['Havalandırma bitince yeniden seçebilirsiniz.', 'You can choose again when ventilation ends.'],
+    limits: ['Ayarlar bu durumda değiştirilemez.', 'The settings cannot be changed in this state.'],
+    ventilation: ['Havalandırma', 'Ventilation'],
+    ventilationNote: ['Isıtmayı kısa süre durdurur', 'Stops the heating for a short time'],
+    startVentilation: [time => `${time} aç`, time => `Start ${time}`],
+    stopVentilation: ['Kapat', 'Stop'],
+    ventilationUntil: [time => `Açık, ${time} saatinde biter`, time => `On, ends at ${time}`],
+    ventilationThen: {
+      program: ['Sonra haftalık program devam eder.', 'Then the weekly program goes on.'],
+      before: ['Sonra önceki ayara dönülür.', 'Then the setting from before returns.'],
+    },
+    ventilationOtherMode: [
+      'Açmak için önce yukarıdan haftalık programı ya da bir profili seçin.',
+      'To start it, first choose the weekly program or a preset above.',
+    ],
+    ventilationNeedsDetection: [
+      'Önce Cihaz sekmesinde “Açık pencere algılama” ayarını açın.',
+      'First switch on “Open window detection” in the Device tab.',
+    ],
+  },
+
+  // In place of the controls while the state of the thermostat is unknown.
+  noDevice: {
+    noData: ['Termostat bağlandı, bilgileri bekleniyor', 'The thermostat is connected, waiting for its data'],
+    noDataNote: [
+      'Birkaç dakika sürerse termostatın pilini kontrol edin.',
+      'If this takes more than a few minutes, check the battery of the thermostat.',
+    ],
+    offline: ['Termostata ulaşılamıyor', 'Thermostat not reachable'],
+    lostAt: [time => `Bağlantı kesildi: ${time}.`, time => `Connection lost: ${time}.`],
+    offlineNote: [
+      'Kontrol ünitesinin elektriğini ve Wi-Fi bağlantısını kontrol edin. Bağlanınca bu sayfa kendiliğinden açılır.',
+      'Check the power and Wi-Fi of the control unit. This page opens by itself once it is connected.',
+    ],
+    notConnected: ['Cosa henüz bağlanmadı', 'The Cosa has not connected yet'],
+    firstTime: [
+      'İlk kez bağlıyorsanız: Ayarlar → Cihazlar ve hizmetler → Cosa Local → Yapılandır bölümünde “Cosa\'ya Wi-Fi bilgilerini gönder” seçeneğini açın. Adımlar orada yazar.',
+      'If you connect it for the first time: open “Send the Wi-Fi details to the Cosa” under Settings → Devices & services → Cosa Local → Configure. The steps are shown there.',
+    ],
+    before: [
+      'Daha önce bağlıydıysa: kontrol ünitesinin elektriğini ve Wi-Fi bağlantısını kontrol edin. Bağlanınca bu sayfa kendiliğinden açılır.',
+      'If it was connected before: check the power and Wi-Fi of the control unit. This page opens by itself once it is connected.',
+    ],
+    openSettings: ['Ayarları aç', 'Open settings'],
+  },
+
+  // In place of every tab while the integration does not run the device.
+  notLoaded: {
+    starting: ['Cihaz yükleniyor', 'The device is being loaded'],
+    startingNote: [
+      'Bu sayfa kendiliğinden açılır. Bir dakikadan uzun sürerse entegrasyon sayfasına bakın.',
+      'This page opens by itself. If it takes longer than a minute, see the page of the integration.',
+    ],
+    disabled: ['Bu cihaz devre dışı bırakılmış', 'This device is disabled'],
+    disabledNote: [
+      'Kullanmak için entegrasyon sayfasında bu kaydın ⋮ menüsünden “Etkinleştir”i seçin.',
+      'To use it, choose “Enable” in the ⋮ menu of this entry on the page of the integration.',
+    ],
+    retrying: ['Cihaz başlatılamadı, yeniden deneniyor', 'The device could not be started, trying again'],
+    failed: ['Cihaz başlatılamadı', 'The device could not be started'],
+    seeSettings: ['Nedeni entegrasyon sayfasında yazar.', 'The page of the integration tells why.'],
+    restart: ['Home Assistant’ı yeniden başlatın.', 'Restart Home Assistant.'],
+  },
+
+  program: {
+    heading: ['Haftalık program', 'Weekly program'],
+    readFromDevice: ['Cihazdan okunan program', 'Program read from the device'],
+    runByHomeAssistant: ['programı Home Assistant yürütüyor', 'Home Assistant runs the program'],
+    nextChange: ['Sonraki değişim: ', 'Next change: '],
+    restored: ['Kaydedilmemiş taslağınız geri yüklendi.', 'Your unsaved draft was restored.'],
+    phoneHint: [
+      'Saatleri değiştirmek için bir güne, sıcaklığı değiştirmek için bir profile dokunun.',
+      'Tap a day to change its times, or a preset to change its temperature.',
+    ],
+    gridHint: [
+      'Saatleri seçmek için çizelgede sürükleyin. Tek bir günü listeden de düzenleyebilirsiniz.',
+      'Drag over the timetable to select hours. You can also edit a single day in the list.',
+    ],
+    selected: [what => `Seçili: ${what}. Profil seçin.`, what => `Selected: ${what}. Choose a preset.`],
+    selectedTime: [time => `toplam ${time}`, time => `${time} in total`],
+    dayGroup: { '01234': ['Hafta içi', 'Weekdays'], '56': ['Hafta sonu', 'Weekend'], '0123456': ['Her gün', 'Every day'] },
+    selectWeekdays: ['Hafta içini seç', 'Select weekdays'],
+    selectWeekend: ['Hafta sonunu seç', 'Select weekend'],
+    weekdays: ['Hafta içi', 'Weekdays'],
+    weekend: ['Hafta sonu', 'Weekend'],
+    clearSelection: ['Seçimi temizle', 'Clear selection'],
+    undo: ['Geri al', 'Undo'],
+    discard: ['Vazgeç', 'Discard'],
+    discardQuestion: ['Değişikliklerinizden vazgeçilsin mi?', 'Discard your changes?'],
+    discardConfirm: ['Değişiklikleri sil', 'Discard changes'],
+    changedDays: [
+      (count, names, time) => `${count} gün değişti (${names}), toplam ${time}`,
+      (count, names, time) => `${count === 1 ? '1 day' : `${count} days`} changed (${names}), ${time} in total`,
+    ],
+    nothingToSave: ['Kaydedilecek değişiklik yok.', 'No changes to save.'],
+    saveQuestion: ['Program termostata yazılsın mı?', 'Write the program to the thermostat?'],
+    saveNote: ['Başka hiçbir saat değişmez.', 'No other hours change.'],
+    savingNote: ['Termostata gönderiliyor…', 'Sending to the thermostat…'],
+    saving: ['Kaydediliyor…', 'Saving…'],
+    saved: ['Program kaydedildi.', 'Program saved.'],
+    same: ['Program zaten aynı.', 'The program is already the same.'],
+    changedOnDevice: [
+      'Termostattaki program bu sırada değişti. Kaydetmeden önce taslağınızla birleştirin.',
+      'The program on the thermostat has changed. Combine it with your draft before saving.',
+    ],
+    compare: ['Güncel programla birleştir', 'Combine with the current program'],
+    compareNote: [
+      'Değişiklikleriniz yeni programın üzerine konur. Termostata henüz yazılmaz.',
+      'Your changes are put on top of the new program. Nothing is written to the thermostat yet.',
+    ],
+    conflict: [
+      (_, where) => `Şu saatler hem burada hem termostatta farklı değişti: ${where}. Hangisi kalsın?`,
+      (_, where) => `These hours were changed differently here and on the thermostat: ${where}. Which should stay?`,
+    ],
+    conflictMore: [count => `ve ${count} yer daha`, count => `and ${count} more`],
+    keepMine: ['Benimki kalsın', 'Keep mine'],
+    keepDevice: ['Termostattaki kalsın', 'Keep the thermostat’s'],
+    onDevice: [name => `termostatta: ${name}`, name => `on the thermostat: ${name}`],
+    nothingPainted: [
+      'Seçilen saatler zaten böyle, bir şey değişmedi.',
+      'The selected hours are like this already, nothing changed.',
+    ],
+    nothingCopied: ['Bu günler zaten aynı, bir şey değişmedi.', 'These days are the same already, nothing changed.'],
+    nothingApplied: ['Program zaten böyle, bir şey değişmedi.', 'The program is like this already, nothing changed.'],
+    lock: {
+      pending: [
+        'Son ayar doğrulanana kadar program düzenlenemez.',
+        'The program cannot be edited until the last setting is confirmed.',
+      ],
+      ventilation: [
+        'Havalandırma sürerken program düzenlenemez.',
+        'The program cannot be edited while ventilation is active.',
+      ],
+      window: [
+        'Açık pencere algılandı; program pencere kapanınca düzenlenebilir.',
+        'Open window detected; the program can be edited once the window is closed.',
+      ],
+      mode: [
+        'Program yalnız Manuel ve Haftalık program modlarında düzenlenebilir.',
+        'The program can only be edited in Manual and Weekly program modes.',
+      ],
+      manual_required: ['Program şu anda düzenlenemez.', 'The program cannot be edited right now.'],
+      unknown_code: [
+        'Bilinmeyen program kodu var. Orijinal program korunuyor; yazma kapalı.',
+        'Unknown schedule code. Original schedule retained; editing disabled.',
+      ],
+    },
+    lastRead: ['Son okuma', 'Last read'],
+    mode: ['Mod', 'Mode'],
+    profileTemperature: {
+      home: ['Evde profili sıcaklığı', 'Home preset temperature'],
+      sleep: ['Uyku profili sıcaklığı', 'Sleep preset temperature'],
+      away: ['Dışarıda profili sıcaklığı', 'Away preset temperature'],
+      custom: ['Özel profil sıcaklığı', 'Custom preset temperature'],
+    },
+    openToEdit: [
+      (label, value) => `${label} ${value}, düzenlemek için açın`,
+      (label, value) => `${label} ${value}, open to edit`,
+    ],
+    profileNote: ['Programda bu rengi kullanan tüm saatler değişir.', 'Every slot using this colour changes.'],
+    profileLabel: ['Profil', 'Preset'],
+    range: ['+ Aralık ekle', '+ Add a time range'],
+    start: ['Başlangıç', 'Start'],
+    end: ['Bitiş', 'End'],
+    addRange: ['Programa ekle', 'Add to the program'],
+    removeBlock: ['Aralığı sil', 'Delete this time range'],
+    invalidRange: ['Bitiş, başlangıçtan sonra olmalı.', 'End must follow start.'],
+    noDay: ['Önce en az bir gün seçin.', 'Choose at least one day first.'],
+    noTargetDay: ['Önce kopyalanacak günleri seçin.', 'Choose the days to copy to first.'],
+    copy: ['Başka günlere kopyala', 'Copy to other days'],
+    copyApply: ['Kopyala', 'Copy'],
+  },
+
+  templates: {
+    heading: ['Hazır programlar', 'Templates'],
+    office: { name: ['Mesai düzeni', 'Office'],
+      description: ['08.00–17.30 dışarıda · Akşam evde', '08:00–17:30 away · Home in the evening'] },
+    remote: { name: ['Evden çalışma', 'Remote work'],
+      description: ['06.30–23.00 evde · Gece uyku', '06:30–23:00 home · Sleep at night'] },
+    early: { name: ['Erken mesai', 'Early shift'],
+      description: ['06.30–15.30 dışarıda · 22.00 uyku', '06:30–15:30 away · Sleep at 22:00'] },
+    evening: { name: ['Akşam mesaisi', 'Evening shift'],
+      description: ['13.00–22.00 dışarıda · Gece evde', '13:00–22:00 away · Home late'] },
+    help: [
+      'Uygulayınca önce taslağa geçer; termostata ancak Kaydet’e basınca yazılır. Profil sıcaklıkları değişmez.',
+      'Applying fills the draft only; the thermostat gets it when you press Save. Preset temperatures do not change.',
+    ],
+    previewHelp: [
+      'Şu anda yalnız bakabilirsiniz. Program düzenlenebilir olunca uygulayabilirsiniz.',
+      'You can only look at them now. They can be applied once the program can be edited.',
+    ],
+    apply: ['Uygula', 'Apply'],
+    applyQuestion: [name => `“${name}” taslağınızın yerine geçsin mi?`, name => `Replace your draft with “${name}”?`],
+    applyNote: [
+      'Kaydedilmemiş değişikliklerinizin yerini alır. “Geri al” ile dönebilirsiniz.',
+      'It takes the place of your unsaved changes. “Undo” brings them back.',
+    ],
+    // The user's own, kept by Home Assistant.
+    saveCurrent: ['Şu anki programı şablon olarak kaydet', 'Save the current program as a template'],
+    name: ['Şablonun adı', 'Name of the template'],
+    edit: ['Düzenle', 'Edit'],
+    rename: ['Adı kaydet', 'Save name'],
+    overwrite: ['Şu anki programla değiştir', 'Replace with the current program'],
+    remove: ['Şablonu sil', 'Delete template'],
+    removeQuestion: [name => `“${name}” şablonu silinsin mi?`, name => `Delete the template “${name}”?`],
+    replaceQuestion: [
+      name => `“${name}” şablonunun yerine şu anki program konsun mu?`,
+      name => `Replace the template “${name}” with the current program?`,
+    ],
+    saved: ['Şablon kaydedildi.', 'Template saved.'],
+    removed: ['Şablon silindi.', 'Template deleted.'],
+    problem: {
+      invalid: ['Şablona 1–40 karakterlik bir ad verin.', 'Give the template a name of 1–40 characters.'],
+      taken: ['Bu adda başka bir şablon var. Başka bir ad verin.', 'Another template has this name. Choose a different one.'],
+      limit: [
+        'En fazla 20 şablon saklanır. Yeni eklemek için birini silin.',
+        'Up to 20 templates are kept. Delete one to add another.',
+      ],
+      not_found: ['Bu şablon artık yok. Sayfayı yenileyin.', 'This template no longer exists. Reload the page.'],
+      storage: [
+        'Şablonlar Home Assistant’ın dosyasına yazılamadı ya da okunamadı. Diskte yer olup olmadığını kontrol edin.',
+        'The templates could not be written to or read from the file of Home Assistant. Check whether the disk has free space.',
+      ],
+      unavailable: [
+        'Şablon kaydedilemedi: Home Assistant yanıt vermedi. Tekrar deneyin.',
+        'The template was not saved: Home Assistant did not answer. Try again.',
+      ],
+    },
+  },
+
+  statistics: {
+    period: {
+      1: ['Bugün', 'Today'],
+      yesterday: ['Dün', 'Yesterday'],
+      7: ['7 gün', '7 days'],
+      month: ['Bu ay', 'This month'],
+      previous: ['Geçen ay', 'Last month'],
+      30: ['30 gün', '30 days'],
+      365: ['365 gün', '365 days'],
+    },
+    periodLabel: ['Dönem', 'Period'],
+    refresh: ['Yenile', 'Refresh'],
+    refreshLabel: ['İstatistikleri yenile', 'Refresh statistics'],
+    customRange: ['Tarih seç', 'Choose dates'],
+    start: ['Başlangıç', 'Start'],
+    end: ['Bitiş', 'End'],
+    show: ['Göster', 'Show'],
+    dates: {
+      missing: ['Başlangıç ve bitiş tarihini seçin.', 'Choose a start and an end date.'],
+      reversed: ['Bitiş, başlangıçtan önce olamaz.', 'The end cannot be before the start.'],
+      future: ['Bitiş bugünden sonra olamaz.', 'The end cannot be after today.'],
+      tooLong: ['Bir seferde en fazla 367 gün seçebilirsiniz.', 'You can choose up to 367 days at once.'],
+    },
+    updating: ['Güncelleniyor…', 'Updating…'],
+    simulation: ['Simülasyon geçmişi gerçek istatistik değildir.', 'Simulation is not real statistics.'],
+    example: [
+      'Örnek kayıtlar: simülasyonun geçmişi uydurmadır, gerçek ölçüm değildir.',
+      'Example records: the history of the simulation is made up, not measured.',
+    ],
+    reading: ['Yerel kayıtlar okunuyor…', 'Reading local records…'],
+    failed: ['İstatistikler okunamadı', 'Statistics could not be read'],
+    unavailable: ['Yerel istatistik verisi henüz alınamadı.', 'Local statistics unavailable.'],
+    storageFailed: [
+      'İstatistik dosyası okunamadı. Ayrıntı için Ayarlar → Onarımlar bölümüne bakın.',
+      'The statistics file could not be read. See Settings → Repairs for details.',
+    ],
+    collecting: ['Veri toplanıyor', 'Collecting data'],
+    collectingNote: [
+      'Oranlar yaklaşık bir saatlik kayıttan sonra gösterilir.',
+      'Shares are shown after about one hour of records.',
+    ],
+    tooFewRecords: [
+      'Bu dönemde oran hesaplamaya yetecek kayıt yok.',
+      'This period has too few records for shares.',
+    ],
+    demand: ['Isıtma süresi', 'Heating time'],
+    perDay: [total => `günde ortalama · toplam ${total}`, total => `a day on average · ${total} in total`],
+    demandShare: [
+      (share, starts) => `Sürenin ${share} kadarı · ${starts} kez ısı talebi başladı`,
+      (share, starts) => `${share} of the time · started ${starts} times`,
+    ],
+    partlyRecorded: [
+      share => `Bu dönemin ${share} kadarı kayıtlı; eksik süreler hesaba katılmadı.`,
+      share => `${share} of this period is recorded; missing time is not counted.`,
+    ],
+    hardlyRecorded: [
+      time => `Bu dönemin yalnız ${time} kadarı kayıtlı; eksik süreler hesaba katılmadı.`,
+      time => `Only ${time} of this period is recorded; missing time is not counted.`,
+    ],
+    recordingOff: ['İstatistik kaydı kapalı.', 'Recording is disabled.'],
+    // The running day or month beside the same part of the one before.
+    compare: {
+      day: {
+        less: [(difference, before) => `Dün bu saate kadar: ${before}. Bugün ${difference} daha az.`, (difference, before) => `Yesterday up to this time: ${before}. Today is ${difference} less.`],
+        more: [(difference, before) => `Dün bu saate kadar: ${before}. Bugün ${difference} daha fazla.`, (difference, before) => `Yesterday up to this time: ${before}. Today is ${difference} more.`],
+        same: [before => `Dün bu saate kadar: ${before}. Bugün hemen hemen aynı.`, before => `Yesterday up to this time: ${before}. Today is about the same.`],
+        gaps: [before => `Dün bu saate kadar: ${before}. Kayıtlar eksik olduğu için fark hesaplanmadı.`, before => `Yesterday up to this time: ${before}. Records are missing, so no difference is shown.`],
+      },
+      month: {
+        less: [(difference, before) => `Geçen ay aynı güne kadar: ${before}. Bu ay ${difference} daha az.`, (difference, before) => `Last month up to the same day: ${before}. This month is ${difference} less.`],
+        more: [(difference, before) => `Geçen ay aynı güne kadar: ${before}. Bu ay ${difference} daha fazla.`, (difference, before) => `Last month up to the same day: ${before}. This month is ${difference} more.`],
+        same: [before => `Geçen ay aynı güne kadar: ${before}. Bu ay hemen hemen aynı.`, before => `Last month up to the same day: ${before}. This month is about the same.`],
+        gaps: [before => `Geçen ay aynı güne kadar: ${before}. Kayıtlar eksik olduğu için fark hesaplanmadı.`, before => `Last month up to the same day: ${before}. Records are missing, so no difference is shown.`],
+      },
+    },
+    byPeriod: ['Isıtma süresi grafiği', 'Chart of the heating time'],
+    stillRunning: ['Son sütun henüz bitmedi.', 'The last column is not complete yet.'],
+    notRecorded: ['kayıt yok', 'no records'],
+    recordedHours: [
+      (recorded, expected) => `${expected} saatin ${recorded} saati kayıtlı`,
+      (recorded, expected) => `${recorded} of ${expected} hours recorded`,
+    ],
+    clockQuestion: [
+      "Home Assistant'ın saati son kayıttan çok farklı. Tarihi siz onaylayana kadar yeni kayıtlar kalıcı olarak saklanmaz.",
+      'The time of Home Assistant is very different from the last record. Until you confirm the date, new records are not kept permanently.',
+    ],
+    openRepairs: ['Onarımları aç', 'Open Repairs'],
+    cleared: ['Kayıtlar silindi.', 'The records were deleted.'],
+    roomAndTarget: [(room, target) => `oda ${room}, hedef ${target}`, (room, target) => `room ${room}, target ${target}`],
+    showTable: ['Tablo olarak göster', 'Show as a table'],
+    hideTable: ['Tabloyu gizle', 'Hide the table'],
+    table: {
+      period: ['Dönem', 'Period'],
+      heating: ['Isıtma', 'Heating'],
+      room: ['Oda', 'Room'],
+      target: ['Hedef', 'Target'],
+    },
+    noRecords: ['Bu dönem için kayıt yok.', 'No records for this period.'],
+    comfort: ['Konfor', 'Comfort'],
+    comfortText: [
+      (share, tolerance) => `Sürenin ${share} kadarında oda hedefe ±${tolerance} yakındı.`,
+      (share, tolerance) => `For ${share} of the time the room was within ±${tolerance} of target.`,
+    ],
+    tolerance: ['Ne kadar fark “yakın” sayılsın?', 'How large a difference still counts as close?'],
+    meanRoom: ['Ortalama oda / hedef', 'Mean room / target'],
+    below: ['Hedefin altında kalma', 'Below target'],
+    above: ['Hedefin üstüne çıkma', 'Above target'],
+    deviation: ['Ortalama sapma', 'Mean deviation'],
+    cycle: ['Ortalama ısıtma talebi süresi', 'Mean demand cycle'],
+    recorded: ['Kayıtlı süre', 'Recorded time'],
+    comfortNote: [
+      'Dışarıda, havalandırma ve kaydı olmayan süreler konfor hesabına katılmaz.',
+      'Away, ventilation and unrecorded time are left out of comfort.',
+    ],
+    demandNote: [
+      'Süre, termostatın ısı talebini gösterir. Brülör süresi ve gaz tüketimi ayrıca ölçülmelidir.',
+      'Duration measures thermostat demand. Burner time and gas use require separate measurements.',
+    ],
+    storage: ['Kayıtları indir ya da sil', 'Download or delete the records'],
+    fileSize: [size => `İstatistik dosyası · ${size} KiB`, size => `Statistics file · ${size} KiB`],
+    download: ['Tablo dosyası indir (CSV)', 'Download as a table (CSV)'],
+    csv: {
+      period: ['Dönem', 'Period'],
+      heating: ['Isıtma (sn)', 'Heating (s)'],
+      recorded: ['Kayıtlı süre (sn)', 'Recorded time (s)'],
+      room: ['Ortalama oda (°C)', 'Mean room (°C)'],
+      target: ['Ortalama hedef (°C)', 'Mean target (°C)'],
+    },
+    clear: ['Tüm kayıtları sil', 'Delete all records'],
+    clearQuestion: ['Bu cihazın bütün istatistikleri silinsin mi?', 'Delete all statistics of this device?'],
+    clearNote: [
+      'Bu işlem geri alınamaz. Petek suyu sıcaklığı için öğrenilenler korunur.',
+      'This cannot be undone. What was learned for the flow temperature is kept.',
+    ],
+    clearFailed: ['İstatistikler silinemedi.', 'Could not clear statistics.'],
+  },
+
+  efficiency: {
+    heading: ['Verim ve tasarruf (tahmini)', 'Efficiency and savings (estimate)'],
+    needsOutdoor: [
+      'Tahmin için en az 12 saatlik dış sıcaklık kaydı gerekiyor.',
+      'At least 12 hours of outdoor temperature records are needed.',
+    ],
+    none: ['Bu dönem için tahmin yapılamadı.', 'No estimate for this period.'],
+    preliminary: [
+      hours => `Ön tahmin: yalnızca ${hours} dış sıcaklık kaydına dayanıyor. 3 gün dolduğunda daha güvenilir olur.`,
+      hours => `Preliminary: based on only ${hours} of outdoor records. It becomes more reliable after 3 days.`,
+    ],
+    saving: [
+      (saving, now, then) => `Petek suyunu öneriye göre ayarlamak, kombideki şimdiki değere göre gazın yaklaşık ${saving} kadarını kazandırır (yoğuşma verimi ${now} → ${then}).`,
+      (saving, now, then) => `Following the recommended flow would save about ${saving} gas against the current boiler setting (condensing efficiency ${now} → ${then}).`,
+    ],
+    alreadyGood: ['Kombi ayarınız zaten uygun', 'Your boiler setting is already right'],
+    alreadyGoodNote: [
+      (now, then) => `Öneriye geçmek gaz kullanımını belirgin değiştirmez (yoğuşma verimi ${now}, öneriyle ${then}).`,
+      (now, then) => `Following the recommendation would hardly change the gas use (condensing efficiency ${now}, recommended ${then}).`,
+    ],
+    moreGas: ['Öneri daha çok gaz kullanır', 'The recommendation uses more gas'],
+    moreGasNote: [
+      (extra, now, then) => `Petek suyunu öneriye çıkarmak gazı yaklaşık ${extra} artırır (yoğuşma verimi ${now} → ${then}). Oda istediğiniz sıcaklığa ulaşıyorsa değiştirmeniz gerekmez.`,
+      (extra, now, then) => `Raising the flow to the recommendation would use about ${extra} more gas (condensing efficiency ${now} → ${then}). If the room reaches the temperature you want, there is no need to change it.`,
+    ],
+    recommended: ['Öneriyle kombi verimi', 'Boiler efficiency on the recommendation'],
+    cooler: ['Odayı 1 °C düşürmek', 'Room 1 °C cooler'],
+    lessHeat: [share => `${share} daha az ısı`, share => `${share} less heat`],
+    schedule: ['Programın kazancı (sürekli konfora göre)', 'Schedule saving (vs. comfort all day)'],
+    cycling: ['Aç/kapa kaybı (en az)', 'On/off cycling loss (at least)'],
+    cyclingValue: [share => `${share} verim`, share => `${share} efficiency`],
+    how: ['Nasıl hesaplandı?', 'How is this calculated?'],
+    outdoor: ['Dış sıcaklık kaydı / ortalaması', 'Outdoor record / mean'],
+    gains: ['Bedava ısı (güneş, insan, cihaz)', 'Free heat (sun, people, appliances)'],
+    gainsMeasured: ['bu evden ölçüldü', 'measured in this home'],
+    gainsAssumed: ['varsayılan (ASHRAE)', 'assumed (ASHRAE)'],
+    degreeHours: ['Derece-saat', 'Degree-hours'],
+    signature: ['Enerji imzası (PRISM)', 'Energy signature (PRISM)'],
+    slope: [slope => `eğim ${slope}`, slope => `slope ${slope}`],
+    method: [
+      'Isı ihtiyacı derece-saat yöntemiyle (oda − bedava ısı − dış sıcaklık), kombi verimi doğalgaz yanma hesabıyla (baca gazı dönüş suyundan 5 K sıcak, BRE ile doğrulandı), aç/kapa kaybı Orr vd. 2009 ölçümleriyle hesaplanır. Verim üst ısıl değere göredir. Sayaç ölçümü değildir; kaynaklar ve formüller belgede.',
+      'Heat need by degree-hours (room − free heat − outdoor), boiler efficiency from natural-gas combustion (flue 5 K above return, checked against BRE), cycling loss from Orr et al. 2009. Gross (HHV) efficiency. Not metered gas; sources and formulas in the docs.',
+    ],
+  },
+
+  device: {
+    banner: {
+      ventilation: ['Havalandırma açık', 'Ventilation is on'],
+      ventilationBody: ['Bitince ayarlar yeniden açılır.', 'Settings unlock when it ends.'],
+      window: ['Açık pencere algılandı', 'Open window detected'],
+      windowBody: ['Pencere kapanınca ayarlar yeniden açılır.', 'Settings unlock once the window is closed.'],
+      locked: ['Ayarlar kilitli', 'Settings locked'],
+      lockedBody: [
+        'Ayarlar yalnız Manuel ve Haftalık programda değişir.',
+        'Settings change only in Manual and Weekly program modes.',
+      ],
+    },
+    settings: ['Ayarlar', 'Settings'],
+    detection: ['Açık pencere algılama', 'Open window detection'],
+    detectionNote: ['Pencere açılınca ısıtmayı durdurur', 'Stops the heating when a window is opened'],
+    duration: ['Havalandırma süresi', 'Ventilation duration'],
+    status: ['Durum', 'Status'],
+    connection: ['Bağlantı', 'Connection'],
+    connected: ['Bağlı', 'Connected'],
+    connectedNoData: ['Bağlı · veri bekleniyor', 'Connected · awaiting data'],
+    disconnected: ['Bağlı değil', 'Disconnected'],
+    power: ['Güç kaynağı', 'Power source'],
+    powerSource: {
+      battery: ['Pille çalışıyor', 'Running on battery'],
+      adapter: ['Adaptöre bağlı', 'Adapter connected'],
+      plugged: ['Adaptöre bağlı', 'Adapter connected'],
+      unplugged: ['Adaptöre bağlı değil', 'Adapter not connected'],
+      mains: ['Adaptöre bağlı', 'Adapter connected'],
+      charging: ['Adaptöre bağlı', 'Adapter connected'],
+      discharging: ['Pille çalışıyor', 'Running on battery'],
+    },
+    signal: ['Sinyal', 'Signal'],
+    signalLevel: { good: ['İyi', 'Good'], fair: ['Orta', 'Fair'], weak: ['Zayıf', 'Weak'] },
+    window: ['Açık pencere', 'Open window'],
+    windowDetected: ['Algılandı', 'Detected'],
+    windowNotDetected: ['Algılanmadı', 'Not detected'],
+    childLock: ['Çocuk kilidi', 'Child lock'],
+    childLocked: ['Kilitli', 'Locked'],
+    childUnlocked: ['Kilitli değil', 'Not locked'],
+    childHint: ['Termostatta P04 menüsünden değişir', 'Changed on the thermostat, menu P04'],
+    dialStep: ['+ ve − adımı', 'Step of + and −'],
+    dialStepNote: ['Yalnız bu ekranda geçerlidir', 'Only on this screen'],
+    lastAction: {
+      heading: ['Son otomatik müdahale', 'Last automatic action'],
+      scheduled: ['Haftalık program', 'Weekly schedule'],
+      guard: ['Manuel koruma', 'Manual guard'],
+      confirmed: ['Cihaz doğruladı', 'Confirmed by device'],
+    },
+    technical: {
+      heading: ['Teknik ayrıntılar', 'Technical details'],
+      connection: ['Bağlantı', 'Connection'],
+      boiler: ['Petek suyu önerisi', 'Flow temperature recommendation'],
+      since: ['Son bağlantı', 'Last connection'],
+      uptime: ['Kesintisiz bağlı', 'Connected for'],
+      disconnects: ['Son 24 saatte kopma', 'Disconnects in 24 hours'],
+      lastCommand: ['Son doğrulanan komut', 'Last confirmed command'],
+      latency: ['Yanıt süresi', 'Response time'],
+      lastProblem: ['Son sorun', 'Last problem'],
+      none: ['Yok', 'None'],
+      disconnected: ['Bağlantı kesildi', 'Disconnected'],
+      unconfirmed: ['Komut doğrulanamadı', 'Command unconfirmed'],
+      firmware: ['Alıcı / termostat yazılımı', 'Receiver / thermostat firmware'],
+      signal: ['Sinyal gücü', 'Signal strength'],
+      lastSetting: ['Son ayar', 'Last setting'],
+      waiting: ['Onay bekliyor', 'Awaiting confirmation'],
+      confirmed: ['Onaylandı', 'Confirmed'],
+      localNote: [
+        'Bu panel verileri Home Assistant’tan okur ve dış hizmetlere bağlanmaz. Sayaçlar entegrasyon yüklenince sıfırlanır.',
+        'This panel reads from Home Assistant and does not connect to external services. Counters reset when the integration loads.',
+      ],
+    },
+  },
+
+  // Heating band: how far around the target the thermostat starts and stops heating.
+  band: {
+    label: ['Isıtma aralığı', 'Heating band'],
+    note: [
+      (low, high) => `Oda hedefin ${low} altına inince başlar, ${high} üstüne çıkınca durur`,
+      (low, high) => `Starts when the room is ${low} below the target, stops ${high} above it`,
+    ],
+    notEditable: ['Buradan değiştirilemez', 'Not editable here'],
+    low: ['Başlasın: hedefin altında', 'Start: below target'],
+    high: ['Dursun: hedefin üstünde', 'Stop: above target'],
+    help: [
+      'Dar aralık odayı sabit tutar ama kombi sık çalışır.',
+      'A narrow band keeps the room steady but the boiler runs more often.',
+    ],
+    changedOnDevice: [
+      'Cihazdaki aralık değişti. Vazgeçip güncel değerlerle yeniden düzenleyin.',
+      'Device settings changed. Cancel and edit the current values.',
+    ],
+    saved: [band => `Isıtma aralığı kaydedildi. ${band}.`, band => `Heating band saved. ${band}.`],
+  },
+
+  // Temperature of the water that the boiler sends to the radiators.
+  boiler: {
+    heading: ['Petek suyu sıcaklığı', 'Boiler flow temperature'],
+    live: ['Anlık öneri (oda düzeltmeli)', 'Live recommendation'],
+    curve: ['Eğri değeri', 'Curve value'],
+    roomCorrection: ['Oda düzeltmesi', 'Room correction'],
+    learnedShift: ['Öğrenilen kaydırma', 'Learned shift'],
+    outdoor: ['Ortalama dış sıcaklık', 'Averaged outdoor'],
+    coldest: ['Son 7 günün en soğuk saati', 'Coldest hour of last 7 days'],
+    condensing: ['Yoğuşma', 'Condensing'],
+    condensingYes: ['Beklenir', 'Expected'],
+    condensingNo: ['Beklenmez', 'Unlikely'],
+    explanation: [
+      'Petek suyu sıcaklığı, kombideki kalorifer suyu ayarıdır (kombiden peteklere giden su). Cosa Local kombiye yazmaz.',
+      'The flow temperature is the heating water setting on the boiler (water sent to the radiators). Cosa Local never writes to the boiler.',
+    ],
+    waiting: [
+      'Öneri hazırlanıyor. Dış sıcaklık ve oda bilgisi toplanınca burada görünür.',
+      'The recommendation is being prepared. It appears here once outdoor and room data are there.',
+    ],
+    noOutdoor: [
+      'Öneri için dış sıcaklık gerekiyor. Entegrasyonun “Dış sıcaklık kaynağı” ayarından bir hava durumu ya da dış sıcaklık sensörü seçin.',
+      'The recommendation needs the outdoor temperature. Choose a weather service or an outdoor sensor under “Outdoor temperature source” of the integration.',
+    ],
+    openSettings: ['Ayarları aç', 'Open settings'],
+    handBlocked: [
+      'Manuel öneri için 30–80 °C arasında geçerli bir tam sayı aralığı seçin.',
+      'Choose a whole-degree manual range within 30–80 °C.',
+    ],
+    modeUncertain: [
+      'Kayıtlı mod doğrulanamadı. Otomatik yazma durduruldu. Depolamayı kontrol edip modu yeniden seçin.',
+      'Stored mode unavailable. Automatic writes paused. Check storage and select the mode again.',
+    ],
+    outputBlocked: [
+      'Otomatik yazma durduruldu. Kombi çıkışını, birimini ve sıcaklık sınırlarını kontrol edin.',
+      'Automatic writes paused. Check the boiler output, units and temperature limits.',
+    ],
+    stale: [
+      'Dış hava verisi şu an yok; son hesap gösteriliyor.',
+      'Outdoor data is missing right now; showing the last result.',
+    ],
+    modeLabel: ['Petek suyu sıcaklığı ayarı', 'Boiler flow temperature setting'],
+    follow: ['Öneriyi izle', 'Follow advice'],
+    fixed: ['Sabit tut', 'Keep fixed'],
+    fixedAutomatic: [
+      'Sabit tutuluyor: kombi varlığına yazılmıyor.',
+      'Kept fixed: nothing is written to the boiler entity.',
+    ],
+    tooLowAutomatic: [
+      'Son 3 saattir kombi neredeyse hep çalıştı ama oda hedefin altında kaldı; kombi değeri bu havada yetmiyor.',
+      'For 3 hours the boiler ran nearly all the time yet the room stayed below target; the boiler value is not enough in this weather.',
+    ],
+    decrease: ['Kombi değerini azalt', 'Decrease boiler value'],
+    increase: ['Kombi değerini artır', 'Increase boiler value'],
+    fixedValue: ['Sabit değer', 'Fixed value'],
+    adequacy: ['Son 3 saatte bu değer', 'Last 3 h this value was'],
+    adequate: {
+      short: ['Yetmiyor', 'Not enough'],
+      ok: ['Yetiyor', 'Enough'],
+      ample: ['Bol geliyor', 'More than enough'],
+      unknown: ['Henüz veri yok (3 saat gerekir)', 'Not enough data yet (needs 3 h)'],
+    },
+    askValue: [
+      'Kombinizde ayarlı kalorifer suyu sıcaklığını girin: + ya da − ile kombide gördüğünüz değere gelin. Yeterli olup olmadığı ondan sonra gösterilir.',
+      'Enter the heating water temperature that is set on your boiler: use + or − to reach the value shown there. Only then can the panel tell whether it is enough.',
+    ],
+    tooLow: [
+      (value, next) => `Son 3 saattir kombi neredeyse hep çalıştı ama oda hedefin altında kaldı. ${value} bu havada yetmiyor; ${next ? next + ' değerini deneyebilirsiniz.' : 'üst sınırdasınız, petek vanalarını ve kombi ayarını kontrol edin.'}`,
+      (value, next) => `For 3 hours the boiler ran nearly all the time yet the room stayed below target. ${value} is not enough in this weather; ${next ? 'try ' + next + '.' : 'you are at the upper limit, check the radiator valves and boiler setting.'}`,
+    ],
+    didRaise: [value => `Kombiyi ${value} yaptım`, value => `I set the boiler to ${value}`],
+    adviceInfo: ['Bu hava için öneri (bilgi)', 'Recommendation for this weather (info)'],
+    advice: ['Öneri', 'Recommended'],
+    current: ['Kombide', 'On the boiler'],
+    raise: [value => `Kombiyi ${value}’ye çıkarın.`, value => `Raise the boiler to ${value}.`],
+    enough: [
+      value => `Kombideki ${value} bu hafta için yeterli, değiştirmeniz gerekmez.`,
+      value => `The ${value} on the boiler is enough for this week, no need to change it.`,
+    ],
+    nextWrite: [time => `Kombiye yazılacak: ${time}`, time => `Next write to the boiler: ${time}`],
+    nothingToWrite: [
+      'Kombideki değer öneriye uygun, yazılacak bir şey yok.',
+      'The boiler has the recommended value, there is nothing to write.',
+    ],
+    lower: [value => `Kombiyi ${value}’ye düşürebilirsiniz.`, value => `You can lower the boiler to ${value}.`],
+    didFollow: [value => `Öneriyi kombiye girdim (${value})`, value => `I set the boiler to ${value}`],
+    recordQuestion: [
+      value => `Kombide ${value} ayarlı olarak kaydedilsin mi?`,
+      value => `Record ${value} as the boiler setting?`,
+    ],
+    recordNote: ['Yalnız not alınır; kombiye bir şey gönderilmez.', 'It is only noted; nothing is sent to the boiler.'],
+    valueNotSaved: ['Kombi değeri kaydedilemedi.', 'Boiler value not saved.'],
+    modeNotSaved: ['Ayar kaydedilemedi.', 'Setting not saved.'],
+  },
+};
+
+function pick(node, index) {
+  if (Array.isArray(node)) return node[index];
+  return Object.fromEntries(Object.entries(node).map(([key, value]) => [key, pick(value, index)]));
+}
+const TURKISH = pick(TABLE, 0);
+const ENGLISH = pick(TABLE, 1);
+
+export const isTurkish = language => String(language ?? '').toLowerCase().startsWith('tr');
+export const textsFor = language => (isTurkish(language) ? TURKISH : ENGLISH);

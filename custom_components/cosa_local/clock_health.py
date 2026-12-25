@@ -4,12 +4,15 @@ Without internet the receiver takes its clock from the paired battery
 thermostat (``hasTime: boot``). A missing clock (``na``) for a long time or a
 large offset means weekly programs run at the wrong time; the user is told.
 """
+
 from __future__ import annotations
 
 from time import monotonic
 
-MISSING_AFTER = 10 * 60     # s of continuous ``na`` before raising
-MAX_OFFSET = 5 * 60         # s absolute offset to the HA clock
+from .const import DOMAIN
+
+MISSING_AFTER = 10 * 60  # s of continuous ``na`` before raising
+MAX_OFFSET = 5 * 60  # s absolute offset to the HA clock
 
 
 class ClockHealth:
@@ -31,31 +34,48 @@ class ClockHealth:
         return None
 
 
+def _notice(found, offset):
+    """(translation key, placeholders) for the Repairs issue; None: no issue."""
+    if found is None:
+        return None
+    if found == 'missing':
+        return 'device_clock_missing', {}
+    hours, minutes = divmod(round(abs(offset) / 60), 60)
+    key = 'device_clock_fast' if offset > 0 else 'device_clock_slow'
+    return key, {'hours': str(hours), 'minutes': str(minutes)}
+
+
 def attach(hass, entry, runtime):
-    """Return a tick callback that creates/deletes one Repairs issue on change."""
-    from homeassistant.helpers import issue_registry as ir
-    from .const import DOMAIN
-    health, state = ClockHealth(), {'last': None}
+    """Return a tick callback that keeps one Repairs issue up to date."""
+    from homeassistant.helpers import issue_registry as ir  # the rest also runs without HA
+
+    health, state = ClockHealth(), {'shown': None}
     issue_id = 'device_clock_' + entry.entry_id
 
     def tick():
-        if getattr(runtime, 'auto', None) is None or runtime.closed:
+        if runtime.auto is None or runtime.closed:
             return
         if not runtime.controller.session_alive():
             return  # keep the last verdict while disconnected
         source, offset = runtime.device_clock()
-        found = health.problem(source, offset)
-        if found == state['last']:
+        notice = _notice(health.problem(source, offset), offset)
+        if notice == state['shown']:
             return
-        state['last'] = found
-        if found is None:
+        state['shown'] = notice
+        if notice is None:
             ir.async_delete_issue(hass, DOMAIN, issue_id)
         else:
-            ir.async_create_issue(hass, DOMAIN, issue_id, is_fixable=False,
-                                  severity=ir.IssueSeverity.WARNING,
-                                  translation_key='device_clock_' + found,
-                                  translation_placeholders={'offset': str(offset or 0)})
+            ir.async_create_issue(
+                hass,
+                DOMAIN,
+                issue_id,
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key=notice[0],
+                translation_placeholders=notice[1],
+            )
 
     def remove():
         ir.async_delete_issue(hass, DOMAIN, issue_id)
+
     return tick, remove

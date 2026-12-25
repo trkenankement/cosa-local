@@ -18,6 +18,7 @@ The harness release is built for Home Assistant 2026.10.4; no release for
 
 Remove this module once a harness release for 2026.12 is out.
 """
+
 import importlib.abc
 import importlib.util
 import sys
@@ -41,6 +42,7 @@ class _LoggerLoader(importlib.abc.Loader):
         self._loader.exec_module(module)
         if not hasattr(module, '_clear_logger_overwrites'):
             from homeassistant.components.logger import helpers
+
             if hasattr(helpers, '_clear_logger_overwrites'):
                 module._clear_logger_overwrites = helpers._clear_logger_overwrites
 

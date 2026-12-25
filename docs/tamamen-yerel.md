@@ -38,7 +38,7 @@ Zayıf yanı: termostatın pili değişir ve aynı sırada ünitenin elektriği 
 Cihazın `time.nuvia.com.tr` adını Home Assistant'ın IP'sine çözmesi gerekir.
 
 1. Modeminizde ya da yerel DNS sunucunuzda (AdGuard Home, Pi-hole, OpenWrt) `time.nuvia.com.tr` için Home Assistant IP'sine kayıt ekleyin. Entegrasyonun kendi DNS hizmeti yalnız Cosa'nın iki adını yanıtlar ve başka hiçbir sorguyu iletmez, bu yüzden bütün ağın DNS'i olarak kullanılmaz.
-2. **Cosa Local → Yapılandır → Yerel DNS / saat servisleri** altında saat servisini açın. 80 portu boş olmalı. Home Assistant OS'ta arayüz varsayılan olarak 8123 portundadır; 80'i çoğu zaman bir eklenti ya da elle yapılmış bir ayar kullanır. Home Assistant arayüzü 80'de çalışıyorsa önce 8123'e taşıyın; bu yer imlerini, mobil uygulamadaki sunucu adresini ve varsa ters vekil (reverse proxy) ayarını değiştirir, hepsini yeni porta göre güncelleyin. 80'i boşaltamıyorsanız saati termostattan almak (1. yol) ya da programı HA'ya yürütmek (3. yol) daha güvenlidir. Port doluyken saat hizmeti açılırsa entegrasyon çalışmaya devam eder ama tanılamada `clock_error: true` görünür.
+2. **Cosa Local → Yapılandır → Yerel ad ve saat hizmeti** sayfasında **Yerel saat hizmeti**'ni açın. 80 portu boş olmalı. Home Assistant OS'ta arayüz varsayılan olarak 8123 portundadır; 80'i çoğu zaman bir eklenti ya da elle yapılmış bir ayar kullanır. Home Assistant arayüzü 80'de çalışıyorsa önce 8123'e taşıyın; bu yer imlerini, mobil uygulamadaki sunucu adresini ve varsa ters vekil (reverse proxy) ayarını değiştirir, hepsini yeni porta göre güncelleyin. 80'i boşaltamıyorsanız saati termostattan almak (1. yol) ya da programı HA'ya yürütmek (3. yol) daha güvenlidir. Port doluysa form bunu söyler. Port sonradan dolarsa termostat çalışmaya devam eder ve Onarımlar'da bildirim çıkar.
 3. Üniteyi yeniden başlatın. **Cihaz saat kaynağı** sensörü `nuvia` gösteriyorsa saat Home Assistant'tan gelmiştir.
 
 Modeminiz yerel DNS kaydı desteklemiyorsa her şey HA içinde kalacak şekilde **AdGuard Home** eklentisi kullanılabilir:
@@ -48,22 +48,20 @@ Modeminiz yerel DNS kaydı desteklemiyorsa her şey HA içinde kalacak şekilde 
 3. DNS'i mümkünse **yalnız Cosa ünitesine** Home Assistant IP'si olarak verin (modemde cihaza özel DHCP/DNS seçeneği ya da sabit IP + DNS). Bütün ağın DNS'ini HA'ya verirseniz HA güncellenirken ya da yeniden başlarken evdeki bütün cihazlarda ad çözümleme durur; ikinci bir DNS sunucusu eklemek ise yeniden yazımın rastgele atlanmasına yol açar. Modem bunu desteklemiyorsa DHCP'de DNS'i HA IP'si yapın ve bu riski bilerek kabul edin. Bu durumda da entegrasyonun kendi DNS hizmetini **kapalı** tutun (53 portunu AdGuard kullanır), yalnız saat hizmetini açın.
 4. Tanılama dosyasında `clock_served: true` görünüyorsa cihaz saati HA'dan almıştır. `clock_name_resolved` yalnız entegrasyonun kendi DNS'i kullanıldığında anlamlıdır.
 
-Saat hizmeti, gerçek sunucu gibi her yola ve her `Host` başlığına yanıt verir. Önceki sürümler yalnız `GET /` isteğini yanıtlıyordu, cihaz başka bir yol isterse 404 alıyordu.
-
 Bu yol gerçek cihazla henüz doğrulanmadı. Denerseniz sonucu bir issue olarak paylaşın.
 
 ### 3. Programı Home Assistant yürütsün
 
-**Cosa Local → Yapılandır → HA denetimli kontrol (manuel koruması / program)** altında iki seçenek vardır:
+**Cosa Local → Yapılandır → Haftalık program ve manuel mod** altında iki seçenek vardır. İkisi de yalnız Home Assistant çalışırken işler.
 
-- **Manuelde tutma koruması:** cihazı manuelde tutar. Elektrik kesintisinden sonra kendiliğinden başka moda geçerse eski profili geri uygular.
-- **Haftalık programı HA yürütsün (HA saati):** haftalık programı Home Assistant'ın saatiyle değerlendirir ve 15 dakikalık dilimin profilini manuel olarak uygular. Yazma başarısız olursa yeniden dener. İki geçiş arasında elle yaptığınız değişikliğe dokunmaz.
+- **Haftalık programı Home Assistant yürütsün:** programı Home Assistant'ın saatiyle uygular; Cosa'nın saati artık önemli değildir. Açtığınızda o an çalışması gereken profil hemen uygulanır. İki geçiş arasında elle seçtiğiniz profil ya da sıcaklık bir sonraki geçişe kadar kalır; hemen programa dönmek için "Haftalık program"ı seçin. "Özel" profili programda kullanılıyorsa sıcaklık değişikliği geçici değildir: o an çalışan profilin sıcaklığı değişir. Termostat bu sırada manuel modda görünür.
+- **Elektrik kesilince manuel moda geri dön:** bazı kesintilerden sonra Cosa kendi istasyon moduna geçer. Açıksa Home Assistant onu son manuel ayara geri getirir. Yukarıdaki seçenek bunu da içerir.
 
-Manuel koruma, 20 saniyelik kontrolde görülen son manuel profili değiştiğinde yerel olarak kaydeder. Home Assistant da yeniden başlarsa bu profili yalnızca alıcı istasyon modundayken geri uygular. Koruma kapatıldığında veya cihaz program moduna geçtiğinde sonraki kontrolde tercih silinir. HA programı etkinse güncel program önceliklidir.
+Bilmeniz gerekenler:
 
-HA çalışırken cihaz bağlantısı kesilirse aradaki program geçişleri kontrol edilir. HA yeniden başlarken cihaz manuelde kaldıysa ilk görülen manuel seçim bir sonraki geçişe kadar korunur. **Cihaz** sekmesindeki son doğrulanmış otomatik müdahale bilgisi yeniden başlatmada sıfırlanır.
-
-Bu durumda cihazın saati zamanlamada kullanılmaz. Karşılığında program Home Assistant çalışırken ilerler. Cihazın kendi gece modunun manuel modda da devreye girip girmediği henüz bilinmiyor, ilk gece izleyin.
+- Home Assistant kapalıyken program ilerlemez. Yeniden açılınca termostat manueldeyse o ayar bir sonraki program geçişine kadar korunur.
+- Termostatla bağlantı kesilip geri gelirse arada kaçan geçiş varsa yalnız güncel profil uygulanır.
+- Cihazın kendi gece modunun manuel modda da devreye girip girmediği henüz bilinmiyor, ilk gece izleyin.
 
 ## Uygulama üzerinden başka bir yol var mı
 

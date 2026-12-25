@@ -2,6 +2,44 @@
 
 0.13.6 ve 0.13.13 sürümleri yayımlanmadı.
 
+## 1.2.0
+
+Yeni panel, yeni kurulum ve baştan sona düzeltilmiş kod. Sentetik termostatla denendi; gerçek termostatta deneme sonuçları [doğrulama kaydına](docs/dogrulama.md) yazılır. `1.2.0b1` deneme sürümündeki her şeyi içerir.
+
+### Panel
+
+- **Yeni görünüm**: dört sekme de telefon ve bilgisayar için yeniden tasarlandı. Yazılar okunaklı, düğmeler parmakla rahat basılacak boyda; açık ve koyu tema, büyük yazı boyu ve yalnız klavyeyle kullanım denendi.
+- **Genel**: oda ve hedef sıcaklık tek kadranda, kadran sürüklenebilir. Haftalık program mı çalışıyor, elle mi seçildi, hemen görünür. Pencere açıksa ya da termostata ulaşılamıyorsa nedeni ve yapılacak şey yazar.
+- **Program**: telefonda güne ve saat aralığına dokunarak düzenlenir. Kendi haftalık programınızı şablon olarak saklayabilirsiniz. Aynı saat hem panelde hem termostatta değiştiyse hangisinin kalacağını siz seçersiniz.
+- **İstatistik**: günlük ısıtma süresi, grafik ve tablo. Devam eden gün ve ay, önceki dönemin aynı kısmıyla karşılaştırılır. Konfor sınırı seçilebilir. CSV dosyası Türkçe Excel'de doğru açılır.
+- **Cihaz**: günlük ayarlar üstte, teknik bilgiler kapalı bir bölümde. Kombi önerisi neden yoksa nedeni yazar.
+- **Mesajlar**: başarı bilgisi kısa süre görünüp kaybolur; hata, neyin neden olmadığını söyler. "Yeniden dene" yalnız termostata hiçbir şey gitmediği kesinse çıkar.
+- Panel son kullanılan cihazı, sekmeyi, dönemi ve sıcaklık adımını hatırlar.
+
+### Termostat
+
+- **Program tek adımda kaydedilir**: haftanın tamamı bir komutla gider; yarım kayıt kalmaz. O an çalışan saat dilimi de değiştirilebilir.
+- **Aynı anda gelen Home Assistant komutları sırayla uygulanır**: + düğmesine art arda basmak ya da birkaç ayarı birden değiştiren bir sahne eksiksiz çalışır; program kaydı sürerken gelen komut da bekler. Arada termostat başka bir yerden değiştirilirse bekleyen komut gönderilmez.
+- **"Özel" programda kullanılsa da sıcaklık ayarlanır**: o an çalışan profilin sıcaklığı değişir.
+- **Onay gelmezse ekran açıklar**: "Termostattan doğrula" düğmesi gerçek durumu yeniden okur. Komut kendiliğinden tekrarlanmaz; onayı kaybolan bir değişiklik yeniden bağlanınca geri alınmaz.
+- **"Haftalık programı Home Assistant yürütsün" açılınca** o anki saat dilimi hemen uygulanır; elle seçimden sonra "Haftalık program" sizi hemen programa döndürür.
+- Tek bir hatalı oda ya da nem ölçümü ısıtma düğmelerini kapatmaz.
+
+### Kurulum ve Home Assistant
+
+- **Kurulum tek pencerede**: kayıt, Wi-Fi bilgileri ve "Cosa bağlandı" onayı art arda gelir. Pencereyi kapatmak bağlanma iznini de kapatır.
+- Ayar, onarım ve hata metinleri sadeleşti; Türkçe ve İngilizce aynı şeyi söyler. Hata, ilgili alanın yanında çıkar.
+- Havalandırma termostat kartında görünür. Isıtma sensörü "Açık / Kapalı" yazar. Varlıkların kendi simgeleri var.
+- Birden çok Cosa ayrı adlarla görünür. Cihaz adı artık kaydın adıdır; kaydı yeniden adlandırdıysanız cihazda o ad görünür.
+- Home Assistant bir günden uzun kapalı kaldıktan sonra istatistik kaydı devam eder.
+- **Önerilen petek suyu sıcaklığı** sensörü panelin önerdiği değeri gösterir. Kombi elle ayarlanıyorsa bu, günlerce yeten yuvarlak değerdir; o an için hesaplanan sıcaklık artık sensörün `calculated` özniteliğindedir. Bu sensörü otomasyonda kullanıyorsanız kontrol edin.
+- **Simülasyon** ısınan, soğuyan ve programı izleyen bir ev gösterir; geçmişi örnek veridir.
+
+### Kod
+
+- Panel küçük dosyalara ayrıldı, kullanılmayan kod silindi, bütün Python kodu tek biçimde. Termostata giden mesajlar 1.1.0 ile karşılaştırılarak denendi.
+- Gerçek Home Assistant ve sentetik termostatla çalışan uçtan uca testler depoda (`tests/e2e`).
+
 ## 1.1.0
 
 - Entegrasyon kapanırken MQTT bağlantısı hata verse veya iptal edilse de yerel DNS/saat servisleri kapatılır ve son cihaz durumu kaydedilir. Yerel servis kapanışındaki hata da son kaydı engellemez.

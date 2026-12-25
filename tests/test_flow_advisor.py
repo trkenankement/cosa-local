@@ -1,20 +1,33 @@
 """FlowAdvisor: trim use and learning follow the boiler entity (HA stubbed)."""
+
 import asyncio
 import sys
 import types
 import unittest
 from types import SimpleNamespace
+from unittest import mock
 
 
 def _stub_homeassistant():
     try:  # use the real package where it is installed (Linux CI)
         import homeassistant.const  # noqa: F401
+
         return
     except ImportError:
         pass
-    mods = {name: types.ModuleType(name) for name in (
-        'homeassistant', 'homeassistant.const', 'homeassistant.helpers',
-        'homeassistant.helpers.storage', 'homeassistant.util', 'homeassistant.util.unit_conversion')}
+    mods = {
+        name: types.ModuleType(name)
+        for name in (
+            'homeassistant',
+            'homeassistant.const',
+            'homeassistant.helpers',
+            'homeassistant.helpers.storage',
+            'homeassistant.helpers.entity_registry',
+            'homeassistant.helpers.issue_registry',
+            'homeassistant.util',
+            'homeassistant.util.unit_conversion',
+        )
+    }
     mods['homeassistant.const'].UnitOfTemperature = SimpleNamespace(CELSIUS='°C')
     mods['homeassistant.helpers.storage'].Store = object
     mods['homeassistant.util.unit_conversion'].TemperatureConverter = SimpleNamespace(VALID_UNITS={'°C'})
@@ -23,6 +36,7 @@ def _stub_homeassistant():
 
 _stub_homeassistant()
 from custom_components.cosa_local import flow_ha  # noqa: E402
+from tests.fakes import FakeRuntime  # noqa: E402
 
 
 class State(SimpleNamespace):
@@ -45,18 +59,26 @@ class Hass:
         class S:
             def get(self, entity_id):
                 return outer._states.get(entity_id)
+
         return S()
 
 
 def advisor(options, boiler=None, trim=6.0):
     states = {}
     if boiler is not None:
-        states['number.boiler'] = State(state=str(boiler[0]), attributes={
-            'unit_of_measurement': '°C', 'min': boiler[1], 'max': boiler[2]})
+        states['number.boiler'] = State(
+            state=str(boiler[0]), attributes={'unit_of_measurement': '°C', 'min': boiler[1], 'max': boiler[2]}
+        )
     hass = Hass(states)
-    snap = SimpleNamespace(operation_mode='heating', open_window_state=False, mode='manual', target=21.0)
-    runtime = SimpleNamespace(closed=False, snapshot=lambda: snap, sensor=lambda k: 20.0,
-                              controller=SimpleNamespace(live=SimpleNamespace(health={'combiState': 'on'})))
+    snap = SimpleNamespace(
+        operation_mode='heating', rollback=None, rollback_at=None, open_window_state=False, mode='manual', target=21.0
+    )
+    runtime = FakeRuntime(
+        closed=False,
+        snapshot=lambda: snap,
+        sensor=lambda k: 20.0,
+        controller=SimpleNamespace(live=SimpleNamespace(health={'combiState': 'on'})),
+    )
     entry = SimpleNamespace(options=options)
     store = SimpleNamespace(async_delay_save=lambda *a: None)
     adv = flow_ha.FlowAdvisor(hass, entry, runtime, store, {'trim': trim})
@@ -78,20 +100,21 @@ class FlowAdvisorTests(unittest.TestCase):
         self.assertEqual(runtime.flow_report['trim'], 0.0)
 
     def test_hand_minimum_and_fractional_output_limit(self):
-        adv, _, runtime = advisor({'flow_min_flow': 20}, trim=0.)
-        flow_ha.outdoor_observation = lambda *_: 35.
+        adv, _, runtime = advisor({'flow_min_flow': 20}, trim=0.0)
+        flow_ha.outdoor_observation = lambda *_: 35.0
         self.tick(adv, 1000)
         self.assertEqual(runtime.flow_report['manual'], 30)
-        adv, hass, _ = advisor({'flow_max_flow': 44.7, 'flow_output_entity': 'number.boiler'},
-                               boiler=(35, 30, 80), trim=0.)
+        adv, hass, _ = advisor(
+            {'flow_max_flow': 44.7, 'flow_output_entity': 'number.boiler'}, boiler=(35, 30, 80), trim=0.0
+        )
         hass._states['number.boiler'].attributes['step'] = 5
-        flow_ha.outdoor_observation = lambda *_: -20.
+        flow_ha.outdoor_observation = lambda *_: -20.0
         self.tick(adv, 1000)
         self.assertEqual(hass.calls[0]['value'], 40)
 
     def test_emitter_change_discards_previous_recommendation(self):
-        adv, _, runtime = advisor({'flow_max_flow': 65}, trim=0.)
-        flow_ha.outdoor_observation = lambda *_: -20.
+        adv, _, runtime = advisor({'flow_max_flow': 65}, trim=0.0)
+        flow_ha.outdoor_observation = lambda *_: -20.0
         self.tick(adv, 1000)
         adv.entry.options.update(flow_emitter='underfloor')
         flow_ha.outdoor_observation = lambda *_: None
@@ -99,23 +122,75 @@ class FlowAdvisorTests(unittest.TestCase):
         self.assertIsNone(runtime.flow_report)
 
     def test_changed_source_across_restart(self):
-        adv, hass, runtime = advisor({'outdoor_entity': 'sensor.a'}, trim=0.)
-        flow_ha.outdoor_observation = lambda *_: -20.
+        adv, hass, runtime = advisor({'outdoor_entity': 'sensor.a'}, trim=0.0)
+        flow_ha.outdoor_observation = lambda *_: -20.0
         self.tick(adv, 3600)
         saved = adv.storage_data()
         self.assertTrue(saved['cold'])
         adv.entry.options['outdoor_entity'] = 'sensor.b'
         fresh = flow_ha.FlowAdvisor(hass, adv.entry, runtime, adv.store, saved)
-        flow_ha.outdoor_observation = lambda *_: 20.
+        flow_ha.outdoor_observation = lambda *_: 20.0
         self.tick(fresh, 3660)
-        self.assertEqual(runtime.flow_report['cold_outdoor'], 20.)
+        self.assertEqual(runtime.flow_report['cold_outdoor'], 20.0)
+
+    def test_one_recommended_value_for_panel_and_sensor(self):
+        """The panel showed the value to set by hand (45), the sensor the value of this moment (38.0)."""
+        adv, _, runtime = advisor({}, trim=0.0)
+        self.tick(adv, 1000)
+        report = runtime.flow_report
+        self.assertNotEqual(report['manual'], report['flow'])
+        self.assertEqual(report['recommended'], report['manual'])
+        adv, _, runtime = advisor({'flow_output_entity': 'number.boiler'}, boiler=(45, 30, 80), trim=0.0)
+        self.tick(adv, 1000)
+        self.assertEqual(runtime.flow_report['recommended'], runtime.flow_report['flow'])
+
+    def test_plan_for_a_boiler_entity(self):
+        adv, hass, runtime = advisor({'flow_output_entity': 'number.boiler'}, boiler=(70, 30, 80), trim=0.0)
+        self.assertEqual(adv.boiler_plan(5000), {'boiler_now': 70, 'next_write_at': None})  # nothing computed yet
+        elapsed = [1000.0]
+        with mock.patch.object(flow_ha, 'monotonic', lambda: elapsed[0]):
+            adv.written_at = 700.0  # five minutes ago
+            self.tick(adv, 5000)
+            self.assertEqual(hass.calls, [])
+            self.assertEqual(adv.boiler_plan(5000), {'boiler_now': 70, 'next_write_at': 5300})
+            elapsed[0] += 30
+            self.assertEqual(adv.boiler_plan(5030)['next_write_at'], 5300)
+            for minute in range(1, 6):
+                elapsed[0] = 1000.0 + 60 * minute
+                self.tick(adv, 5000 + 60 * minute)
+            self.assertEqual(len(hass.calls), 1)  # as announced, at 5300
+            value = hass.calls[0]['value']
+            self.assertEqual(adv.boiler_plan(5300), {'boiler_now': value, 'next_write_at': None})  # it holds the value
+            hass._states['number.boiler'].state = '70'  # changed on the boiler itself
+            self.assertEqual(adv.boiler_plan(5300), {'boiler_now': 70, 'next_write_at': 5900})
+            runtime.boiler_mode = 'fixed'
+            self.assertEqual(adv.boiler_plan(5300), {'boiler_now': 70, 'next_write_at': None})
+            runtime.boiler_mode = 'follow'
+            snap = runtime.snapshot()
+            snap.open_window_state = True
+            self.assertIsNone(adv.boiler_plan(5300)['next_write_at'])
+            snap.open_window_state = False
+            flow_ha.outdoor_observation = lambda *_: None
+            elapsed[0] += 60
+            self.tick(adv, 5360)
+            self.assertIsNone(adv.boiler_plan(5360)['next_write_at'])  # no weather, no write
+            hass._states['number.boiler'].state = 'unavailable'
+            self.assertEqual(adv.boiler_plan(5360), {'boiler_now': None, 'next_write_at': None})
+
+    def test_no_plan_without_a_boiler_entity(self):
+        adv, _, _ = advisor({})
+        self.tick(adv, 1000)
+        self.assertEqual(adv.boiler_plan(1000), {'boiler_now': None, 'next_write_at': None})
 
     def test_disjoint_output_never_writes(self):
-        for options, boiler in [({'flow_emitter': 'underfloor'}, (60, 55, 80)),
-                                ({'flow_max_flow': 45}, (60, 55, 80)),
-                                ({}, (22, 5, 32)), ({}, (42, 30, None))]:
+        for options, boiler in [
+            ({'flow_emitter': 'underfloor'}, (60, 55, 80)),
+            ({'flow_max_flow': 45}, (60, 55, 80)),
+            ({}, (22, 5, 32)),
+            ({}, (42, 30, None)),
+        ]:
             adv, hass, runtime = advisor(dict(options, flow_output_entity='number.boiler'), boiler=boiler)
-            self.tick(adv, 1000.)
+            self.tick(adv, 1000.0)
             self.assertEqual(hass.calls, [])
             self.assertTrue(runtime.flow_report['output_blocked'])
 
@@ -128,9 +203,9 @@ class FlowAdvisorTests(unittest.TestCase):
 
     def test_no_learning_when_boiler_value_overridden(self):
         adv, hass, _ = advisor({'flow_output_entity': 'number.boiler'}, boiler=(40, 30, 80), trim=0.0)
-        self.tick(adv, 1000.0)                         # writes the recommendation
+        self.tick(adv, 1000.0)  # writes the recommendation
         self.assertIsNotNone(adv.written_value)
-        hass._states['number.boiler'].state = '70'     # someone sets the boiler by hand
+        hass._states['number.boiler'].state = '70'  # someone sets the boiler by hand
         self.tick(adv, 1060.0)
         self.assertEqual(adv.trim.samples, [])
         hass._states['number.boiler'].state = str(adv.written_value)
@@ -141,7 +216,7 @@ class FlowAdvisorTests(unittest.TestCase):
         adv, hass, _ = advisor({'flow_output_entity': 'number.boiler'}, boiler=(40, 30, 80), trim=0.0)
         self.tick(adv, 1000.0)
         written = adv.written_value
-        hass._states['number.boiler'].state = str(written + 3)   # set by hand
+        hass._states['number.boiler'].state = str(written + 3)  # set by hand
         self.tick(adv, 1060.0)
         self.assertEqual(adv.trim.samples, [])
         # The recommendation reaches the hand value: no rewrite is needed,
@@ -150,7 +225,6 @@ class FlowAdvisorTests(unittest.TestCase):
         self.tick(adv, 1120.0)
         self.assertEqual(len(adv.trim.samples), 1)
 
-
     def test_hand_set_value_report_and_advice(self):
         adv, _, runtime = advisor({}, trim=0.0)
         self.tick(adv, 1000.0)
@@ -158,14 +232,14 @@ class FlowAdvisorTests(unittest.TestCase):
         self.assertIsInstance(rep['manual'], int)
         self.assertIsNone(rep['boiler_set'])
         self.assertIsNone(rep['advice'])
-        runtime.boiler_set = float(rep['need'] - 3)        # boiler set 3 K too low
+        runtime.boiler_set = float(rep['need'] - 3)  # boiler set 3 K too low
         self.tick(adv, 1060.0)
-        self.assertEqual(runtime.flow_report['advice'], 'raise')   # at once
-        runtime.boiler_set = float(rep['need'] + 7)        # 7 K too high
+        self.assertEqual(runtime.flow_report['advice'], 'raise')  # at once
+        runtime.boiler_set = float(rep['need'] + 7)  # 7 K too high
         self.tick(adv, 1120.0)
-        self.assertIsNone(runtime.flow_report['advice'])           # lowering waits
+        self.assertIsNone(runtime.flow_report['advice'])  # lowering waits
         self.tick(adv, 1120.0 + flow_ha.ADVICE_LOWER_AFTER)
-        self.assertIsNone(runtime.flow_report['advice'])   # < 12 h of weather since start
+        self.assertIsNone(runtime.flow_report['advice'])  # < 12 h of weather since start
         adv.cold.appendleft((1000.0 - flow_ha.LOWER_COVERAGE, 30.0, 0.0))
         self.tick(adv, 1180.0 + flow_ha.ADVICE_LOWER_AFTER)
         self.assertIsNone(runtime.flow_report['advice'])  # two isolated records
@@ -178,7 +252,7 @@ class FlowAdvisorTests(unittest.TestCase):
         runtime.boiler_set = float(manual - 3)
         self.tick(adv, 1060.0)
         self.assertEqual(runtime.flow_report['advice'], 'raise')
-        runtime.boiler_set = float(manual + 7)   # jumps over the band
+        runtime.boiler_set = float(manual + 7)  # jumps over the band
         self.tick(adv, 1060.0 + flow_ha.ADVICE_LOWER_AFTER - 60)
         self.assertIsNone(runtime.flow_report['advice'])
 
@@ -186,7 +260,7 @@ class FlowAdvisorTests(unittest.TestCase):
         adv, _, runtime = advisor({}, trim=0.0)
         self.tick(adv, 1000.0)
         comfort = runtime.flow_report['manual']
-        runtime.snapshot().target = 18.0          # eco setback of a weekly program
+        runtime.snapshot().target = 18.0  # eco setback of a weekly program
         self.tick(adv, 1060.0)
         self.assertEqual(runtime.flow_report['manual'], comfort)
 
@@ -202,12 +276,12 @@ class FlowAdvisorTests(unittest.TestCase):
     def test_fixed_mode_never_nags_and_never_writes(self):
         adv, hass, runtime = advisor({}, trim=0.0)
         runtime.boiler_mode = 'fixed'
-        runtime.boiler_set = 30.0                # far below any recommendation
+        runtime.boiler_set = 30.0  # far below any recommendation
         self.tick(adv, 1000.0)
         rep = runtime.flow_report
         self.assertIsNone(rep['advice'])
         self.assertEqual(rep['boiler_mode'], 'fixed')
-        self.assertIsNone(rep['adequacy'])        # no 3 h of evidence yet
+        self.assertIsNone(rep['adequacy'])  # no 3 h of evidence yet
         self.assertNotIn('raise_to', rep)
 
     def test_fixed_mode_output_entity_is_not_written(self):
@@ -222,7 +296,7 @@ class FlowAdvisorTests(unittest.TestCase):
         for t in range(60, 3 * 3600 + 1, 60):
             result = adv._adequacy(t, 22.0, 21.3, True, False)
         self.assertEqual(result, 'short')
-        self.assertIsNone(adv._adequacy(t + 60, 22.0, 21.3, True, True))   # window open: start over
+        self.assertIsNone(adv._adequacy(t + 60, 22.0, 21.3, True, True))  # window open: start over
         for t2 in range(t + 120, t + 120 + 3 * 3600 + 1, 60):
             result = adv._adequacy(t2, 22.0, 22.0, t2 % 600 < 120, False)
         self.assertEqual(result, 'ample')
@@ -242,28 +316,28 @@ class FlowAdvisorTests(unittest.TestCase):
         flow_ha.outdoor_observation = lambda hass, entry, now: 15.0
         for t in range(60, 6 * 3600, 600):
             self.tick(adv, float(t))
-        self.assertEqual(runtime.flow_report['manual'], cold)      # still covers last night
+        self.assertEqual(runtime.flow_report['manual'], cold)  # still covers last night
         self.assertLess(runtime.flow_report['flow'], cold)
 
     def test_hand_limits_across_applied_values(self):
         for emitter in ('radiator', 'underfloor'):
-            for low, high in [(20., 40.), (38., 65.), (40.5, 44.5), (30., 80.)]:
+            for low, high in [(20.0, 40.0), (38.0, 65.0), (40.5, 44.5), (30.0, 80.0)]:
                 cfg = flow_ha.flow.settings(dict(flow_emitter=emitter, flow_min_flow=low, flow_max_flow=high))
                 for need in range(20, 81):
-                    for applied in (None, 30., 40., 45., 49., 65., 80.):
+                    for applied in (None, 30.0, 40.0, 45.0, 49.0, 65.0, 80.0):
                         value = flow_ha._hand_value(cfg, need, applied)
-                        self.assertTrue(low <= value <= (min(high, 45.) if emitter == 'underfloor' else high))
+                        self.assertTrue(low <= value <= (min(high, 45.0) if emitter == 'underfloor' else high))
 
     def test_stale_weather_keeps_actual_hand_setting(self):
         adv, _, runtime = advisor({'flow_emitter': 'underfloor'})
-        runtime.boiler_set = 49.
-        flow_ha.outdoor_observation = lambda *_: -15.
+        runtime.boiler_set = 49.0
+        flow_ha.outdoor_observation = lambda *_: -15.0
         self.tick(adv, 1000)
         self.assertEqual(runtime.flow_report['manual'], 45)
-        runtime.boiler_set = 50.
+        runtime.boiler_set = 50.0
         flow_ha.outdoor_observation = lambda *_: None
         self.tick(adv, 1060)
-        self.assertEqual(runtime.flow_report['boiler_set'], 50.)
+        self.assertEqual(runtime.flow_report['boiler_set'], 50.0)
         self.assertIsNone(runtime.flow_report['advice'])
         self.assertTrue(runtime.flow_report['stale'])
         self.tick(adv, 20000)
@@ -271,6 +345,7 @@ class FlowAdvisorTests(unittest.TestCase):
 
     def test_periodic_requests_per_day(self):
         from unittest.mock import patch
+
         with patch.object(flow_ha, 'monotonic') as clock:
             for interval in (15, 30, 60, 120):
                 clock.return_value = 0
@@ -286,11 +361,11 @@ class FlowAdvisorTests(unittest.TestCase):
     def test_hand_value_keeps_current_and_uses_round_steps(self):
         cfg = flow_ha.flow.settings({})
         self.assertEqual(flow_ha._hand_value(cfg, 43.0, None), 45)
-        self.assertEqual(flow_ha._hand_value(cfg, 43.0, 45.0), 45)   # covers it: keep
-        self.assertEqual(flow_ha._hand_value(cfg, 46.0, 45.0), 45)   # within 2 K: keep
-        self.assertEqual(flow_ha._hand_value(cfg, 47.5, 45.0), 50)   # next round step
-        self.assertEqual(flow_ha._hand_value(cfg, 40.0, 45.0), 45)   # 5 K over: keep
-        self.assertEqual(flow_ha._hand_value(cfg, 38.5, 45.0), 40)   # far over: lower
+        self.assertEqual(flow_ha._hand_value(cfg, 43.0, 45.0), 45)  # covers it: keep
+        self.assertEqual(flow_ha._hand_value(cfg, 46.0, 45.0), 45)  # within 2 K: keep
+        self.assertEqual(flow_ha._hand_value(cfg, 47.5, 45.0), 50)  # next round step
+        self.assertEqual(flow_ha._hand_value(cfg, 40.0, 45.0), 45)  # 5 K over: keep
+        self.assertEqual(flow_ha._hand_value(cfg, 38.5, 45.0), 40)  # far over: lower
         self.assertEqual(flow_ha._hand_value(cfg, 30.0, None), cfg['min_flow'])
 
     def test_refresh_does_not_double_learn_or_write(self):
@@ -300,7 +375,7 @@ class FlowAdvisorTests(unittest.TestCase):
         n = len(adv.evidence)
         self.assertEqual(n, 1)
         asyncio.run(adv.tick(1065.0, write=False))
-        self.assertEqual(len(adv.evidence), n)        # same minute: no extra sample
+        self.assertEqual(len(adv.evidence), n)  # same minute: no extra sample
         self.assertEqual(hass.calls, [])
 
     def test_raise_to_stays_in_range(self):
@@ -311,6 +386,31 @@ class FlowAdvisorTests(unittest.TestCase):
         rep = runtime.flow_report
         self.assertEqual(rep['adequacy'], 'short')
         self.assertLessEqual(rep.get('raise_to', 0), 80)
+
+    def test_a_changed_boiler_value_is_judged_on_its_own_evidence(self):
+        """Each press of "I set the boiler to X" used to ask for 3 K more at once."""
+        adv, _, runtime = advisor({}, trim=0.0)
+        runtime.boiler_mode, runtime.boiler_set = 'fixed', 45.0
+        for t in range(0, 3 * 3600 + 61, 60):
+            self.tick(adv, float(t))
+        asked = runtime.flow_report['raise_to']
+        runtime.boiler_set = float(asked)
+        asyncio.run(adv.tick(t + 1.0, write=False))  # what the number entity does
+        self.assertIsNone(runtime.flow_report['adequacy'])
+        self.assertNotIn('raise_to', runtime.flow_report)
+        for later in range(t + 60, t + 3 * 3600 + 121, 60):
+            self.tick(adv, float(later))
+        self.assertGreater(runtime.flow_report['raise_to'], asked)  # still too cold after 3 h
+
+    def test_a_changed_boiler_entity_is_judged_on_its_own_evidence(self):
+        adv, hass, runtime = advisor({'flow_output_entity': 'number.boiler'}, boiler=(45, 30, 80), trim=0.0)
+        runtime.boiler_mode = 'fixed'
+        for t in range(0, 3 * 3600 + 61, 60):
+            self.tick(adv, float(t))
+        self.assertIn('raise_to', runtime.flow_report)
+        hass._states['number.boiler'].state = '48'
+        self.tick(adv, t + 60.0)
+        self.assertNotIn('raise_to', runtime.flow_report)
 
     def test_underfloor_never_suggests_above_45(self):
         cfg = flow_ha.flow.settings({'flow_emitter': 'underfloor'})
@@ -323,40 +423,43 @@ class FlowAdvisorTests(unittest.TestCase):
         self.assertLessEqual(runtime.flow_report.get('raise_to', 0), 45)
 
     def test_unfinished_ventilation_rollback_blocks_the_write(self):
-        for field, value in (('rollback', {'mode': 'schedule', 'option': 'home'}), ('rollback_at', '2026-12-20T10:00:00Z')):
+        for field, value in (
+            ('rollback', {'mode': 'schedule', 'option': 'home'}),
+            ('rollback_at', '2026-12-20T10:00:00Z'),
+        ):
             with self.subTest(field):
-                adv, hass, runtime = advisor({'flow_output_entity': 'number.boiler'}, boiler=(40, 30, 80), trim=0.)
+                adv, hass, runtime = advisor({'flow_output_entity': 'number.boiler'}, boiler=(40, 30, 80), trim=0.0)
                 setattr(runtime.snapshot(), field, value)
-                self.tick(adv, 1000.)
+                self.tick(adv, 1000.0)
                 self.assertEqual(hass.calls, [])
-        adv, hass, _ = advisor({'flow_output_entity': 'number.boiler'}, boiler=(40, 30, 80), trim=0.)
-        self.tick(adv, 1000.)
-        self.assertEqual(len(hass.calls), 1)       # the same setup writes once nothing blocks it
+        adv, hass, _ = advisor({'flow_output_entity': 'number.boiler'}, boiler=(40, 30, 80), trim=0.0)
+        self.tick(adv, 1000.0)
+        self.assertEqual(len(hass.calls), 1)  # the same setup writes once nothing blocks it
 
     def test_write_interval_uses_elapsed_time_across_clock_corrections(self):
-        adv, hass, _ = advisor({'flow_output_entity': 'number.boiler'}, boiler=(40, 30, 80), trim=0.)
+        adv, hass, _ = advisor({'flow_output_entity': 'number.boiler'}, boiler=(40, 30, 80), trim=0.0)
         original = flow_ha.monotonic
         self.addCleanup(setattr, flow_ha, 'monotonic', original)
         elapsed = 0
         flow_ha.monotonic = lambda: elapsed
-        self.tick(adv, 1000.)
+        self.tick(adv, 1000.0)
         self.assertEqual(len(hass.calls), 1)
         hass._states['number.boiler'].state = '40'
         elapsed = 60
-        self.tick(adv, 7200.)
+        self.tick(adv, 7200.0)
         self.assertEqual(len(hass.calls), 1)
         elapsed = flow_ha.WRITE_INTERVAL
-        self.tick(adv, 900.)
+        self.tick(adv, 900.0)
         self.assertEqual(len(hass.calls), 2)
 
     def test_same_hour_opt_out_keeps_live_low_out_of_persisted_average(self):
         options = {}
         adv, _, _ = advisor(options)
-        for t, enabled, value in [(3600, True, 9.), (4200, False, -30.), (4800, True, 8.)]:
+        for t, enabled, value in [(3600, True, 9.0), (4200, False, -30.0), (4800, True, 8.0)]:
             options['history_outdoor'] = enabled
             flow_ha.outdoor_observation = lambda *_: value
             self.tick(adv, t)
-        self.assertEqual(adv.storage_data()['cold'], [[3600, 8., 21.]])
+        self.assertEqual(adv.storage_data()['cold'], [[3600, 8.0, 21.0]])
 
     def test_future_weather_is_never_displayed_as_current_after_clock_rollback(self):
         adv, _, runtime = advisor({})
@@ -368,22 +471,32 @@ class FlowAdvisorTests(unittest.TestCase):
 
     def test_malformed_advice_and_oversized_numbers_are_discarded(self):
         adv, hass, runtime = advisor({})
-        restored = flow_ha.FlowAdvisor(hass, adv.entry, runtime, adv.store,
-                                      {'cold': [[10**400, 1, 20], [3600, 4, 20]], 'advice': [-1, True],
-                                       'trim': 10**400, 'bound': {'low': 10**400}})
+        restored = flow_ha.FlowAdvisor(
+            hass,
+            adv.entry,
+            runtime,
+            adv.store,
+            {
+                'cold': [[10**400, 1, 20], [3600, 4, 20]],
+                'advice': [-1, True],
+                'trim': 10**400,
+                'bound': {'low': 10**400},
+            },
+        )
         self.assertEqual(list(restored.cold), [(3600, 4, 20)])
         self.assertIsNone(restored.advice_since)
 
     def test_future_hours_dropped_after_clock_jump(self):
         adv, _, runtime = advisor({}, trim=0.0)
         flow_ha.outdoor_observation = lambda hass, entry, now: -15.0
-        self.tick(adv, 400 * 86400.0)                 # clock a year ahead
+        self.tick(adv, 400 * 86400.0)  # clock a year ahead
         flow_ha.outdoor_observation = lambda hass, entry, now: 5.0
         self.tick(adv, 1000.0)
         self.assertEqual(runtime.flow_report['cold_outdoor'], 5.0)
 
     def test_minima_are_batched(self):
         from unittest.mock import patch
+
         calls = []
         with patch.object(flow_ha, 'monotonic') as clock:
             clock.return_value = 0
@@ -421,13 +534,14 @@ class FlowAdvisorTests(unittest.TestCase):
         self.tick(adv, 0.0)
         cold = runtime.flow_report['manual']
         flow_ha.outdoor_observation = lambda hass, entry, now: 15.0
-        self.tick(adv, 6 * 86400.0)                 # six days later: still covered
+        self.tick(adv, 6 * 86400.0)  # six days later: still covered
         self.assertEqual(runtime.flow_report['manual'], cold)
         saved = [list(h) for h in adv.cold]
-        again = flow_ha.FlowAdvisor(adv.hass, adv.entry, runtime, adv.store,
-                                    {'cold': saved + [['x', 1, 2], [0, float('nan'), 20]]})
+        again = flow_ha.FlowAdvisor(
+            adv.hass, adv.entry, runtime, adv.store, {'cold': saved + [['x', 1, 2], [0, float('nan'), 20]]}
+        )
         self.assertEqual(list(again.cold), [tuple(map(float, h)) for h in saved])
-        self.tick(adv, 8 * 86400.0)                 # the cold hour left the week
+        self.tick(adv, 8 * 86400.0)  # the cold hour left the week
         self.assertLess(adv.cold[0][0], 8 * 86400.0)
         self.assertGreater(min(x for _t, x, _g in adv.cold), 0.0)
 
@@ -438,7 +552,7 @@ class FlowAdvisorTests(unittest.TestCase):
         adv.cold.appendleft((1000.0 - flow_ha.LOWER_COVERAGE, 30.0, 0.0))
         self.tick(adv, 1060.0)
         self.tick(adv, 1060.0 + 12 * 3600)
-        self.assertIsNone(runtime.flow_report['advice'])      # not after half a day
+        self.assertIsNone(runtime.flow_report['advice'])  # not after half a day
         for hour in range(13, 72):
             self.tick(adv, 1060.0 + hour * 3600)
             self.assertIsNone(runtime.flow_report['advice'])

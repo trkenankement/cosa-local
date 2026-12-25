@@ -12,7 +12,7 @@ Cosa Local üç terimi toplayıp sınırlar arasında tutar:
 gidiş suyu = ısıtma eğrisi + oda düzeltmesi + öğrenilen kaydırma
 ```
 
-Sonuç **Önerilen petek suyu sıcaklığı** sensöründe ve panelin Cihaz sekmesinde görünür. Sensörün öznitelikleri her terimi ayrı ayrı gösterir. Kullanım (musluk) suyu bu hesaba dahil değildir.
+Sonuç **Önerilen petek suyu sıcaklığı** sensöründe ve panelin Cihaz sekmesinde görünür; ikisi aynı değerdir. Kombiyi elle ayarlıyorsanız bu, haftanın en soğuk saatine yeten yuvarlak değerdir. Kombiye Home Assistant yazıyorsa o an gereken değerdir. O an için hesaplanan değer sensörün `calculated` özniteliğinde her zaman vardır; öteki öznitelikler her terimi ayrı ayrı gösterir. Kullanım (musluk) suyu bu hesaba dahil değildir.
 
 ## Isıtma eğrileri
 
@@ -69,16 +69,16 @@ gidiş = taban + eğim / 4 × şekil + kaydırma        (taban: radyatör 27,2, 
 
 ### Karşılaştırma
 
-Oda hedefi 21 °C, diğer ayarlar varsayılan (tasarım −3 °C'de 60/45, eğim 1,4, alt sınır 30, üst sınır 65):
+Oda hedefi 21 °C, diğer ayarlar varsayılan (tasarım −3 °C'de 60/45, eğim 1,4). Değerler eğrinin kendi sonucudur; en düşük (varsayılan 38 °C) ve en yüksek (varsayılan 65 °C) su sıcaklığı sonra uygulanır. Örneğin 15 °C'de dört eğri de 38 °C önerir.
 
 | Dış sıcaklık | Radyatör yasası | Viessmann | Doğrusal | SAT |
 | ---: | ---: | ---: | ---: | ---: |
-| 15 °C | 35 | 32 | 30 | 30 |
+| 15 °C | 35 | 32 | 29 | 30 |
 | 10 °C | 43 | 40 | 36 | 31 |
 | 5 °C | 51 | 47 | 43 | 33 |
 | 0 °C | 58 | 53 | 50 | 36 |
 | −3 °C | 62 | 57 | 55 | 37 |
-| −10 °C | 65 | 65 | 64 | 42 |
+| −10 °C | 72 | 65 | 64 | 42 |
 
 Aynı eğim sayısı her eğride aynı anlama gelmez. SAT eğrisi, kendi PID düzeltmesiyle birlikte kullanılmak üzere tasarlandığı için burada belirgin biçimde düşük kalır. Yöntem değiştirirken eğimi de yeniden ayarlayın.
 
@@ -100,7 +100,7 @@ Altı saatlik kesintisiz bir pencerede hedef değişmediyse eğri en fazla bir a
 | Oda hedefte ve ısı talebi sürenin yarısından az | −2 K |
 | Kombi modülasyonu ortalama %90 ve üstü | Yükseltilmez |
 
-Açık pencere, havalandırma ve bağlantı boşluğu pencereyi sıfırlar. Kaydırma yalnız **Kombiye otomatik yazılacak petek suyu sıcaklığı varlığı** seçiliyken uygulanır ve yalnız o varlık son yazılan değeri tutarken öğrenir: değer kombiye gitmiyorsa ya da elle değiştirildiyse odanın tepkisi kaydırmayla ilgili değildir. Sonuç pencerenin en az yarısında Cosa Local'in ya da kombi varlığının üst sınırındaysa kaydırma yükseltilmez, alt sınırındaysa düşürülmez (birikme önlenir). Sensörün `limit` özniteliği o anki sınırı (`high`/`low`) gösterir. Eşikler ürünün temkinli başlangıç kurallarıdır, bir standarttan gelmez.
+Açık pencere, havalandırma ve bağlantı boşluğu pencereyi sıfırlar. Kaydırma yalnız **Kombinin su sıcaklığı varlığı** seçiliyken uygulanır ve yalnız o varlık son yazılan değeri tutarken öğrenir: değer kombiye gitmiyorsa ya da elle değiştirildiyse odanın tepkisi kaydırmayla ilgili değildir. Sonuç pencerenin en az yarısında Cosa Local'in ya da kombi varlığının üst sınırındaysa kaydırma yükseltilmez, alt sınırındaysa düşürülmez (birikme önlenir). Sensörün `limit` özniteliği o anki sınırı (`high`/`low`) gösterir. Eşikler ürünün temkinli başlangıç kurallarıdır, bir standarttan gelmez.
 
 ## Elle ayarlı kombi (röle ile çalışan)
 
@@ -136,15 +136,25 @@ Yoğuşmalı kombiler, [dönüş suyu yaklaşık 54 °C'nin altındayken](https:
 
 | Ayar | Varsayılan | Not |
 | --- | --- | --- |
-| Isıtma eğrisi | Radyatör yasası | |
-| Isıtıcı tipi | Radyatör | Yerden ısıtmada üst sınır 45 °C'yi geçmez |
-| Tasarım dış sıcaklığı | −3 °C | İlinizin kış tasarım değeri |
-| Tasarım gidiş / dönüş | 60 / 45 °C | Petekleriniz küçükse yükseltin |
-| İç ısı kazancı | 0 K | Yalnız radyatör yasası |
-| Alt / üst sınır | 38 / 65 °C | Röleli kombide kısa çevrimi azaltmak için alt sınır 38 °C; kombi kılavuzundaki sınırlar önceliklidir |
-| Dış sıcaklık kaynağı | Tek hava durumu varlığı | Birden fazlaysa seçmeniz gerekir |
-| Kombi modülasyonu | Boş | `%` veren bir sensör |
-| Yazılacak varlık | Boş | Boşken kombiye hiçbir şey yazılmaz |
+| Evinizdeki ısıtma | Petek (radyatör) | Yerden ısıtmada üst sınır 45 °C'yi geçmez |
+| En düşük / en yüksek su sıcaklığı | 38 / 65 °C | Röleli kombide kısa çevrimi azaltmak için alt sınır 38 °C; kombi kılavuzundaki sınırlar önceliklidir |
+| Öneri zamanla evinize göre ayarlansın | Açık | [Öğrenilen kaydırma](#öğrenilen-kaydırma) |
+| Kombinin su sıcaklığı varlığı | Boş | Boşken kombiye hiçbir şey yazılmaz |
+
+**İleri ayarlar** kapalı durur; çoğu evde değiştirmeniz gerekmez:
+
+| Ayar | Varsayılan | Not |
+| --- | --- | --- |
+| Hesaplama yöntemi | Radyatör hesabı | Yukarıdaki dört eğriden biri |
+| En soğuk gündeki dış sıcaklık | −3 °C | İlinizin kış tasarım değeri |
+| O gün gereken / kombiye dönen su sıcaklığı | 60 / 45 °C | Petekleriniz küçükse yükseltin |
+| Eğrinin dikliği | 1,4 | Radyatör hesabında kullanılmaz |
+| Öneriyi kaydır | 0 °C | Bütün öneriler bu kadar artar ya da azalır |
+| Oda sıcaklığına tepki | 2 | [Oda düzeltmesi](#oda-düzeltmesi) |
+| Güneş, insan ve cihazların ısısı | 0 °C | İç ısı kazancı; yalnız radyatör hesabı |
+| Kombinin çalışma gücü varlığı | Boş | `%` veren bir sensör |
+
+Dış sıcaklığın nereden alınacağını **Yapılandır → Dış sıcaklık kaynağı** sayfasında seçersiniz. Boşsa ve tek bir hava durumu varsa o kullanılır.
 
 Entegrasyon yüklendikten sonra otomatik sıcaklık çıkışı 10 dakika bekler. Kayıtlı mod doğrulanamazsa çıkış durur. Depolamayı kontrol edip **Cihaz** sekmesinde modu yeniden seçin.
 

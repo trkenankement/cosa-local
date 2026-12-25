@@ -7,7 +7,7 @@
 
 Panelin **İstatistik** sekmesindeki "Verim ve tasarruf (tahmini)" kartı dört sayı gösterir. Hepsi fizik modeli ile bu evin kendi ölçümlerinden hesaplanır; **sayaçtan okunmuş gaz değildir**. Kod: `custom_components/cosa_local/efficiency.py`.
 
-Kullanılan ölçümler (seçilen dönem, saatlik): oda sıcaklığı, hedef, kombinin ısı talebi süresi, termostat çevrimleri ve **dış sıcaklık**. Dış sıcaklık 0.13.14 ile kaydedilmeye başladı; tahmin en az 12 saatlik dış sıcaklık kaydı ister. 72 saatten az kayıt varsa sonuç ön tahmin olarak işaretlenir.
+Kullanılan ölçümler (seçilen dönem, saatlik): oda sıcaklığı, hedef, kombinin ısı talebi süresi, termostat çevrimleri ve **dış sıcaklık**. Tahmin en az 12 saatlik dış sıcaklık kaydı ister. 72 saatten az kayıt varsa sonuç ön tahmin olarak işaretlenir.
 
 Simgeler: `Ti` oda, `To` dış sıcaklık, `g` bedava ısı (güneş, insan, cihaz; kelvin cinsinden), `Δt` süre.
 
@@ -41,7 +41,7 @@ Aynı saatlerde odanın 1 K daha serin olduğu varsayılır:
 tasarruf = 1 − Σ max(0, Ti − 1 − g − To) / Σ max(0, Ti − g − To)
 ```
 
-Isıtma süren her saatte bu ≈ `1 / ortalama(Ti − g − To)` olur. Örnek: dışarısı ortalama 5 °C, oda 21 °C, `g` 2,8 K ise ≈ 1/13,2 ≈ **%7,6**. Ilık iklimde oran büyür. Kaynaklardaki ölçümler aynı mertebededir: tado verisinde 1 °C ≈ %6, İsveç tahmininde ≈ %7 (ayrıntılar araştırma raporunda).
+Isıtma süren her saatte bu ≈ `1 / ortalama(Ti − g − To)` olur. Örnek: dışarısı ortalama 5 °C, oda 21 °C, `g` 2,8 K ise ≈ 1/13,2 ≈ **%7,6**. Ilık iklimde oran büyür. Kaynaklardaki ölçümler aynı mertebededir: tado verisinde 1 °C ≈ %6, İsveç tahmininde ≈ %7.
 
 ## 3. Programın kazancı
 
@@ -104,7 +104,7 @@ gaz     = Σ ısı_saat / η(T_dönüş)
 tasarruf = 1 − gaz_öneri / gaz_kombideki_değer
 ```
 
-Her kayıtlı saat için hem önerilen petek suyuyla hem kombide elle ayarlı değerle hesaplanır, ısı ihtiyacıyla ağırlıklanır. Kombiye bir varlık üzerinden yazılıyorsa (elle ayar yoksa) karşılaştırma yapılmaz, yalnız öneriyle beklenen mevsim verimi gösterilir.
+Her kayıtlı saat için hem Cihaz sekmesinde önerilen petek suyuyla hem kombide elle ayarlı değerle hesaplanır, ısı ihtiyacıyla ağırlıklanır. Kombiye bir varlık üzerinden yazılıyorsa (elle ayar yoksa) karşılaştırma yapılmaz, yalnız öneriyle beklenen mevsim verimi gösterilir.
 
 ## 5. Aç/kapa (çevrim) kaybı
 

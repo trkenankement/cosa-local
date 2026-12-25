@@ -1,7 +1,10 @@
 """Pure local statistics: no device, network or fabricated historical backfill."""
-import unittest
 
-from custom_components.cosa_local.statistics import LocalStatistics
+from datetime import datetime
+import unittest
+from zoneinfo import ZoneInfo
+
+from custom_components.cosa_local.statistics import SIZE, LocalStatistics
 
 
 class StatisticsTests(unittest.TestCase):
@@ -14,11 +17,11 @@ class StatisticsTests(unittest.TestCase):
     def test_missing_and_disconnected_are_not_zero_filled(self):
         s = self.stats
         s.observe(self.t, self.on)
-        s.observe(self.t+60, self.on)
-        s.observe(self.t+61, None)
-        s.observe(self.t+600, self.off)
-        s.observe(self.t+660, self.off)
-        r = s.summary(1, 0.5, 'UTC', now=self.t+660)
+        s.observe(self.t + 60, self.on)
+        s.observe(self.t + 61, None)
+        s.observe(self.t + 600, self.off)
+        s.observe(self.t + 660, self.off)
+        r = s.summary(1, 0.5, 'UTC', now=self.t + 660)
         self.assertEqual(r['valid'], 120)
         self.assertEqual(r['heat'], 60)
         self.assertEqual(r['ratio'], 0.5)
@@ -26,7 +29,7 @@ class StatisticsTests(unittest.TestCase):
         self.assertEqual(r['mae'], 0.5)
 
     def test_empty_history_unknown(self):
-        r = self.stats.summary(1, 0.5, 'UTC', now=self.t+3600)
+        r = self.stats.summary(1, 0.5, 'UTC', now=self.t + 3600)
         self.assertEqual(r['valid'], 0)
         self.assertIsNone(r['heat'])
         self.assertIsNone(r['comfort'])
@@ -45,19 +48,19 @@ class StatisticsTests(unittest.TestCase):
     def test_gap_and_restart_do_not_bridge(self):
         s = self.stats
         s.observe(self.t, self.on)
-        s.observe(self.t+100, self.on)
-        s.observe(self.t+160, self.on)
-        restored = LocalStatistics(s.data(), now=self.t+160)
-        restored.observe(self.t+300, self.on)
-        restored.observe(self.t+360, self.on)
-        self.assertEqual(restored.summary(1, 0.5, 'UTC', now=self.t+360)['valid'], 120)
+        s.observe(self.t + 100, self.on)
+        s.observe(self.t + 160, self.on)
+        restored = LocalStatistics(s.data(), now=self.t + 160)
+        restored.observe(self.t + 300, self.on)
+        restored.observe(self.t + 360, self.on)
+        self.assertEqual(restored.summary(1, 0.5, 'UTC', now=self.t + 360)['valid'], 120)
 
     def test_away_excluded_from_comfort(self):
         s = self.stats
         sample = (20.0, 17.0, False, 'manual', 'away', False)
         s.observe(self.t, sample)
-        s.observe(self.t+60, sample)
-        r = s.summary(1, 0.5, 'UTC', now=self.t+60)
+        s.observe(self.t + 60, sample)
+        r = s.summary(1, 0.5, 'UTC', now=self.t + 60)
         self.assertEqual(r['valid'], 60)
         self.assertIsNone(r['comfort'])
         self.assertEqual(r['heat'], 0)
@@ -68,36 +71,39 @@ class StatisticsTests(unittest.TestCase):
             stats.observe(self.t + second, self.on)
         for second in range(3000, 3601, 60):
             stats.observe(self.t + second, self.on)
-        self.assertEqual(stats.summary(1, .5, 'UTC', self.t+3600)['heat'], 3600)
-        saved = LocalStatistics(stats.data(), self.t+3600)
-        self.assertEqual(saved.summary(1, .5, 'UTC', self.t+3600)['heat'], 3600)
-        saved.observe(self.t+3600, self.on)
-        saved.observe(self.t+3660, self.on)
-        self.assertEqual(saved.summary(1, .5, 'UTC', self.t+3660)['heat'], 3660)
+        self.assertEqual(stats.summary(1, 0.5, 'UTC', self.t + 3600)['heat'], 3600)
+        saved = LocalStatistics(stats.data(), self.t + 3600)
+        self.assertEqual(saved.summary(1, 0.5, 'UTC', self.t + 3600)['heat'], 3600)
+        saved.observe(self.t + 3600, self.on)
+        saved.observe(self.t + 3660, self.on)
+        self.assertEqual(saved.summary(1, 0.5, 'UTC', self.t + 3660)['heat'], 3660)
 
     def test_month_custom_dates_and_retention(self):
         from datetime import datetime
         from zoneinfo import ZoneInfo
+
         zone = 'Europe/Istanbul'
         t = datetime(2026, 12, 1, tzinfo=ZoneInfo(zone)).timestamp()
-        s = LocalStatistics(now=t-60)
-        for at in (t-60, t, t+60):
+        s = LocalStatistics(now=t - 60)
+        for at in (t - 60, t, t + 60):
             s.observe(at, self.on)
         for days in ('month', 'previous', 'yesterday'):
-            self.assertEqual(s.summary(days, .5, zone, t+60)['heat'], 60)
-        self.assertEqual(s.summary('custom', .5, zone, t+60, start='2026-11-30', end='2026-12-01')['heat'], 120)
+            self.assertEqual(s.summary(days, 0.5, zone, t + 60)['heat'], 60)
+        self.assertEqual(s.summary('custom', 0.5, zone, t + 60, start='2026-11-30', end='2026-12-01')['heat'], 120)
+        one_day = s.summary('custom', 0.5, zone, t + 60, start='2026-11-30', end='2026-11-30')['series']
+        self.assertTrue(one_day and all(point['label'].endswith(':00') for point in one_day), one_day)
         with self.assertRaises(ValueError):
-            s.summary('custom', .5, zone, t+60, start='2026-12-02', end='2026-12-01')
-        s.prune(t+86400*9, 7)
+            s.summary('custom', 0.5, zone, t + 60, start='2026-12-02', end='2026-12-01')
+        s.prune(t + 86400 * 9, 7)
         self.assertEqual(s.hours, {})
 
     def test_restart_while_clock_behind_preserves_next_bucket(self):
         s = self.stats
         for delta in (3540, 3600, 3660):
-            s.observe(self.t+delta, self.on)
-        restored = LocalStatistics(s.data(), self.t+3500)
-        restored.observe(self.t+3590, self.off)
-        self.assertEqual(restored.summary(1, .5, 'UTC', self.t+3660)['heat'], 120)
+            s.observe(self.t + delta, self.on)
+        restored = LocalStatistics(s.data(), self.t + 3500)
+        restored.observe(self.t + 3590, self.off)
+        self.assertEqual(restored.summary(1, 0.5, 'UTC', self.t + 3660)['heat'], 120)
 
     def test_boot_before_clock_sync(self):
         for offset in (0, 60):
@@ -137,10 +143,125 @@ class StatisticsTests(unittest.TestCase):
 
     def test_legacy_v1_upgrade(self):
         from custom_components.cosa_local.statistics import SIZE_V1
+
         for seconds in (0, 60):
             self.stats.observe(self.t + seconds, self.on)
         row = self.stats.hours[self.t][:SIZE_V1]
         old = {'version': 1, 'hours': {str(self.t): row, 'invalid': []}}
-        restored = LocalStatistics(old, now=self.t+120)
+        restored = LocalStatistics(old, now=self.t + 120)
         self.assertEqual(restored.data()['version'], 2)
-        self.assertEqual(restored.hours[self.t], row + [0., 0.])
+        self.assertEqual(restored.hours[self.t], row + [0.0, 0.0])
+
+
+def at(text, zone, fold=0):
+    return datetime.fromisoformat(text).replace(tzinfo=ZoneInfo(zone), fold=fold).timestamp()
+
+
+class RecordedDaysTests(unittest.TestCase):
+    """A day recorded for one hour looked like a complete day without heating."""
+
+    def summary(self, days, hours, now, zone='Europe/Istanbul', **dates):
+        stats = LocalStatistics(now=now)
+        tz = ZoneInfo(zone)
+        for text, seconds in hours.items():
+            row = [0.0] * SIZE
+            row[0] = seconds
+            stats.hours[int(datetime.fromisoformat(text).replace(tzinfo=tz).timestamp())] = row
+        return stats.summary(days, 0.5, zone, now=now, **dates)
+
+    def at(self, text, zone='Europe/Istanbul'):
+        return datetime.fromisoformat(text).replace(tzinfo=ZoneInfo(zone)).timestamp()
+
+    def test_partly_recorded_and_missing_days(self):
+        hours = {'2026-12-10T08:00': 3600, '2026-12-10T09:00': 1800, '2026-12-12T00:00': 3600, '2026-12-11T05:00': 0}
+        r = self.summary(7, hours, self.at('2026-12-12T06:30'))
+        shown = {item['label']: (item['recorded_hours'], item['expected_hours']) for item in r['series']}
+        self.assertEqual(shown, {'2026-12-10': (1.5, 24), '2026-12-11': (0, 24), '2026-12-12': (1, 6.5)})
+        self.assertEqual(r['without_records'], ['2026-12-11'])  # nothing is missing before the first record
+        self.assertEqual(r['first_record'], int(self.at('2026-12-10T08:00')))
+
+    def test_hours_and_months(self):
+        r = self.summary('yesterday', {'2026-12-11T00:00': 600, '2026-12-11T03:00': 3600}, self.at('2026-12-12T06:30'))
+        self.assertEqual([item['expected_hours'] for item in r['series']], [1, 1])
+        self.assertEqual(r['without_records'][:3], ['01:00', '02:00', '04:00'])
+        r = self.summary(365, {'2026-10-05T00:00': 3600, '2026-12-01T03:00': 3600}, self.at('2026-12-12T00:00'))
+        self.assertEqual([item['expected_hours'] for item in r['series']], [31 * 24, 11 * 24])
+        self.assertEqual(r['without_records'], ['2026-11'])
+
+    def test_the_day_the_clocks_change(self):
+        zone = 'Europe/Berlin'
+        r = self.summary(7, {'2026-10-25T10:00': 3600}, self.at('2026-10-27T00:00', zone), zone)
+        self.assertEqual((r['series'][0]['expected_hours'], r['without_records']), (25, ['2026-10-26']))
+
+    def test_nothing_recorded_at_all(self):
+        r = self.summary(7, {}, self.at('2026-12-12T06:30'))
+        self.assertEqual((r['series'], r['without_records'], r['first_record']), ([], [], None))
+
+    def test_a_range_before_the_first_record(self):
+        r = self.summary('yesterday', {'2026-12-12T03:00': 3600}, self.at('2026-12-12T06:30'))
+        self.assertEqual((r['series'], r['without_records']), ([], []))
+
+
+class SamePartTests(unittest.TestCase):
+    """What the previous day or month had reached at the same local time."""
+
+    def history(self, first, last, zone='Europe/Istanbul', heat=1800.0):
+        stats = LocalStatistics(now=at(last, zone))
+        hour = int(at(first, zone) // 3600) * 3600
+        while hour < at(last, zone):
+            row = [0.0] * SIZE
+            row[0], row[1], row[4], row[5] = 3600.0, heat, 21.0 * 3600, 22.0 * 3600
+            stats.hours[hour] = row
+            hour += 3600
+        return stats
+
+    def part(self, stats, days, now, zone='Europe/Istanbul'):
+        return stats.same_part(days, zone, at(now, zone))
+
+    def test_yesterday_until_the_same_time(self):
+        stats = self.history('2026-12-01', '2026-12-24')
+        part = self.part(stats, 1, '2026-12-24T14:30')
+        self.assertEqual(part, {'heat': round(14.5 * 1800), 'coverage': 1.0, 'room': 21.0, 'target': 22.0})
+
+    def test_month_until_the_same_day_and_time(self):
+        stats = self.history('2026-10-01', '2026-12-24')
+        self.assertEqual(self.part(stats, 'month', '2026-12-24T12:00')['heat'], round(23.5 * 24 * 1800))
+
+    def test_a_shorter_previous_month_has_no_equal_part(self):
+        stats = self.history('2026-01-01', '2026-03-31')
+        self.assertEqual(self.part(stats, 'month', '2026-02-28T12:00')['heat'], round(27.5 * 24 * 1800))
+        self.assertEqual(self.part(stats, 'month', '2026-03-28T12:00')['heat'], round(27.5 * 24 * 1800))
+        self.assertIsNone(self.part(stats, 'month', '2026-03-29T12:00'))
+        self.assertIsNone(self.part(stats, 'month', '2026-03-31T23:00'))
+
+    def test_the_turn_of_the_year(self):
+        stats = self.history('2025-12-01', '2026-01-10')
+        self.assertEqual(self.part(stats, 'month', '2026-01-03T00:00')['heat'], 48 * 1800)
+        self.assertEqual(self.part(stats, 1, '2026-01-01T10:00')['heat'], 10 * 1800)
+
+    def test_daylight_saving_keeps_the_local_time(self):
+        stats = self.history('2026-02-01', '2026-10-30', 'Europe/Berlin')
+        for now, hours in (
+            ('2026-03-29T12:00', 12),  # today has 23 hours
+            ('2026-03-30T12:00', 11),  # yesterday had: noon came after 11 hours
+            ('2026-10-26T12:00', 13),
+        ):  # yesterday had 25 hours
+            with self.subTest(now=now):
+                self.assertEqual(self.part(stats, 1, now, 'Europe/Berlin')['heat'], hours * 1800)
+        # 02:30 did not exist yesterday; 03:30 is the same moment.
+        self.assertEqual(self.part(stats, 1, '2026-03-30T02:30', 'Europe/Berlin')['heat'], round(2.5 * 1800))
+
+    def test_too_little_data_is_no_comparison(self):
+        self.assertIsNone(self.part(LocalStatistics(), 1, '2026-12-24T14:00'))
+        stats = self.history('2026-12-23T08:00', '2026-12-24')  # nothing before 08:00
+        self.assertIsNone(self.part(stats, 1, '2026-12-24T14:00'))  # 6 of 14 hours
+        self.assertEqual(self.part(stats, 1, '2026-12-24T16:00')['coverage'], 0.5)
+        stats = self.history('2026-12-01', '2026-12-24')
+        self.assertIsNone(self.part(stats, 1, '2026-12-24T00:40'))  # less than an hour
+        self.assertIsNotNone(self.part(stats, 1, '2026-12-24T01:00'))
+
+    def test_a_complete_period_has_none(self):
+        stats = self.history('2026-10-01', '2026-12-24')
+        for days in ('yesterday', 'previous', 'custom', 7, 30, 365):
+            with self.subTest(days=days):
+                self.assertIsNone(self.part(stats, days, '2026-12-24T12:00'))

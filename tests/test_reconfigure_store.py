@@ -1,4 +1,5 @@
 """Changing the HA listen address in the private device store (no HA needed)."""
+
 import ipaddress
 import os
 import tempfile
@@ -11,8 +12,11 @@ from tests.test_local_auto import bootstrap
 
 def san_addresses(pem):
     from cryptography import x509
+
     cert = x509.load_pem_x509_certificate(pem)
-    return cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value.get_values_for_type(x509.IPAddress)
+    return cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value.get_values_for_type(
+        x509.IPAddress
+    )
 
 
 class ChangeHostTests(unittest.TestCase):
@@ -28,7 +32,11 @@ class ChangeHostTests(unittest.TestCase):
         self.store = DeviceStore(tmp.name)
         self.store.create(import_bootstrap(bootstrap()), '192.168.0.10', dns=True, clients=['192.168.0.50'])
         profile = self.store.load()
-        profile['peer'] = {'client_id': 'cosa-client', 'credential_digest_sha256': 'ab' * 32, 'credential_salt': 'cd' * 32}
+        profile['peer'] = {
+            'client_id': 'cosa-client',
+            'credential_digest_sha256': 'ab' * 32,
+            'credential_salt': 'cd' * 32,
+        }
         self.store.save(profile)
 
     def read(self, name):
@@ -66,6 +74,7 @@ if __name__ == '__main__':
 
 class StoreRecoveryTests(unittest.TestCase):
     """A damaged state file is reported, a mismatched certificate pair is replaced."""
+
     setUp = ChangeHostTests.setUp
     read = ChangeHostTests.read
 
@@ -83,6 +92,7 @@ class StoreRecoveryTests(unittest.TestCase):
     @unittest.skipUnless(os.path.isdir('/proc/self/fd'), 'TLS files are opened through /proc (Linux)')
     def test_mismatched_certificate_and_key_are_replaced(self):
         from custom_components.cosa_local.certs import generate
+
         _cert, other_key = generate('192.168.0.77')
         with open(os.path.join(self.dir, 'server.key'), 'wb') as file:
             file.write(other_key)

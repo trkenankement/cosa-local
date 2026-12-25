@@ -1,6 +1,8 @@
 {
   "domain": "cosa_local",
   "name": "Cosa Local",
+  "after_dependencies": ["hassio"],
+  "categories": ["climate.thermostats_heating"],
   "codeowners": [
     "@trkenankement"
   ],
@@ -16,5 +18,5 @@
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/trkenankement/cosa-local/issues",
   "requirements": [],
-  "version": "1.1.0"
+  "version": "1.2.0"
 }

@@ -1,4 +1,5 @@
 """HA-side control authority: manual guard and HA-run schedule (opt-in)."""
+
 import asyncio
 import unittest
 from datetime import datetime
@@ -6,6 +7,7 @@ from types import SimpleNamespace
 
 from custom_components.cosa_local.local_control import LocalControl, MIN_INTERVAL
 from custom_components.cosa_local.protocol_core import protocol as p
+from tests.fakes import FakeRuntime
 
 
 def program(home_everywhere_but_sleep_from_slot=None):
@@ -17,33 +19,45 @@ def program(home_everywhere_but_sleep_from_slot=None):
 
 
 def snap(mode='manual', option='home', *, prog=None, window=False, rollback=None, rollback_at=None):
-    return p.Snapshot(mode=mode, option=option, operation_mode='heating', target=20.0,
-                      profiles={k: 20.0 for k in p.PROFILES}, program=prog or program(),
-                      open_window_enabled=True, open_window_duration=15, open_window_state=window,
-                      child_lock=False, rollback=rollback, rollback_at=rollback_at)
+    return p.Snapshot(
+        mode=mode,
+        option=option,
+        operation_mode='heating',
+        target=20.0,
+        profiles={k: 20.0 for k in p.PROFILES},
+        program=prog or program(),
+        open_window_enabled=True,
+        open_window_duration=15,
+        open_window_state=window,
+        child_lock=False,
+        rollback=rollback,
+        rollback_at=rollback_at,
+    )
 
 
 def fake(options, snapshot, clock):
     calls = []
+
     async def execute(op, **kw):
         calls.append((op, kw))
         return SimpleNamespace(result='confirmed')
-    runtime = SimpleNamespace(snapshot=lambda: snapshot[0], execute=execute, auto=object())
+
+    runtime = FakeRuntime(snapshot=lambda: snapshot[0], execute=execute, auto=object())
     entry = SimpleNamespace(options=options)
     lc = LocalControl(runtime, entry, monotonic=lambda: clock[0])
     return lc, calls
 
 
-AT_HOME = datetime(2026, 12, 7, 9, 0)      # slot 36
-AT_SLEEP = datetime(2026, 12, 7, 23, 0)    # slot 92
+AT_HOME = datetime(2026, 12, 7, 9, 0)  # slot 36
+AT_SLEEP = datetime(2026, 12, 7, 23, 0)  # slot 92
 
 
 class ManualGuardTests(unittest.TestCase):
     def test_restores_manual_after_station_revert(self):
         s = [snap('manual', 'sleep')]
         lc, calls = fake({'manual_guard': True}, s, [0.0])
-        self.assertIsNone(lc.desired(s[0], AT_HOME))         # records intent 'sleep'
-        s[0] = snap('station', 'home')                        # power-on revert
+        self.assertIsNone(lc.desired(s[0], AT_HOME))  # records intent 'sleep'
+        s[0] = snap('station', 'home')  # power-on revert
         self.assertEqual(lc.desired(s[0], AT_HOME), 'sleep')  # restore held profile
 
     def test_no_intent_no_action(self):
@@ -70,6 +84,51 @@ class RestartTests(unittest.TestCase):
         self.assertEqual(lc.desired(s[0], AT_SLEEP), 'sleep')
 
 
+class SwitchOnTests(unittest.TestCase):
+    """Turning the option on applies the running slot, not only the next one."""
+
+    def test_current_slot_is_applied_when_switched_on(self):
+        s, clock = [snap('manual', 'sleep', prog=program(80))], [0.0]
+        lc, calls = fake({}, s, clock)
+        asyncio.run(lc.tick(AT_HOME))
+        lc.entry.options = {'ha_schedule': True}
+        asyncio.run(lc.tick(AT_HOME))
+        self.assertEqual(calls, [('manual', {'profile': 'home'})])
+        # Once only: a manual choice made afterwards is held as before.
+        s[0] = snap('manual', 'away', prog=program(80))
+        clock[0] += MIN_INTERVAL + 1
+        asyncio.run(lc.tick(AT_HOME))
+        self.assertEqual(len(calls), 1)
+
+    def test_waits_for_a_device_that_is_unavailable(self):
+        s = [None]
+        lc, calls = fake({'manual_guard': True}, s, [0.0])
+        lc.entry.options = {'ha_schedule': True}
+        asyncio.run(lc.tick(AT_HOME))
+        s[0] = snap('manual', 'sleep')
+        asyncio.run(lc.tick(AT_HOME))
+        self.assertEqual(calls, [('manual', {'profile': 'home'})])
+
+    def test_switched_off_again_before_it_was_applied(self):
+        s = [None]
+        lc, calls = fake({}, s, [0.0])
+        for options in ({'ha_schedule': True}, {}):
+            lc.entry.options = options
+            asyncio.run(lc.tick(AT_HOME))
+        s[0] = snap('manual', 'sleep')
+        asyncio.run(lc.tick(AT_HOME))
+        self.assertEqual(calls, [])
+
+    def test_already_on_the_scheduled_profile(self):
+        s = [snap('manual', 'home')]
+        lc, calls = fake({}, s, [0.0])
+        lc.entry.options = {'ha_schedule': True}
+        asyncio.run(lc.tick(AT_HOME))
+        s[0] = snap('manual', 'sleep')
+        asyncio.run(lc.tick(AT_HOME))
+        self.assertEqual(calls, [])
+
+
 class RetryTests(unittest.TestCase):
     def test_failed_transition_is_retried_until_confirmed(self):
         s = [snap('manual', 'home', prog=program(92))]
@@ -81,7 +140,7 @@ class RetryTests(unittest.TestCase):
                 failures.pop()
                 raise RuntimeError('stale')
 
-        runtime = SimpleNamespace(snapshot=lambda: s[0], execute=execute, auto=object())
+        runtime = FakeRuntime(snapshot=lambda: s[0], execute=execute, auto=object())
         lc = LocalControl(runtime, SimpleNamespace(options={'ha_schedule': True}), monotonic=lambda: clock[0])
 
         async def run():
@@ -109,16 +168,16 @@ class HaScheduleTests(unittest.TestCase):
         prog = program()  # all home
         s = [snap('manual', 'home', prog=prog)]
         lc, _ = fake({'ha_schedule': True}, s, [0.0])
-        lc.desired(s[0], AT_HOME)                       # establish slot profile 'home'
-        s[0] = snap('manual', 'sleep', prog=prog)        # user holds sleep
-        self.assertIsNone(lc.desired(s[0], AT_HOME))     # not fought mid-block
+        lc.desired(s[0], AT_HOME)  # establish slot profile 'home'
+        s[0] = snap('manual', 'sleep', prog=prog)  # user holds sleep
+        self.assertIsNone(lc.desired(s[0], AT_HOME))  # not fought mid-block
 
     def test_scheduled_transition_enforced_over_hold(self):
         prog = program(home_everywhere_but_sleep_from_slot=92)
         s = [snap('manual', 'home', prog=prog)]
         lc, _ = fake({'ha_schedule': True}, s, [0.0])
-        self.assertIsNone(lc.desired(s[0], AT_HOME))     # 09:00 home aligned
-        s[0] = snap('manual', 'home', prog=prog)         # still home while clock reaches 23:00
+        self.assertIsNone(lc.desired(s[0], AT_HOME))  # 09:00 home aligned
+        s[0] = snap('manual', 'home', prog=prog)  # still home while clock reaches 23:00
         self.assertEqual(lc.desired(s[0], AT_SLEEP), 'sleep')  # transition enforced
 
     def test_schedule_implies_guard(self):
@@ -141,7 +200,7 @@ class SafetyTests(unittest.TestCase):
         lc._intent = 'sleep'
         asyncio.run(lc.tick(AT_HOME))
         self.assertEqual(calls, [('manual', {'profile': 'sleep'})])
-        asyncio.run(lc.tick(AT_HOME))                    # within MIN_INTERVAL: no repeat
+        asyncio.run(lc.tick(AT_HOME))  # within MIN_INTERVAL: no repeat
         self.assertEqual(len(calls), 1)
         clock[0] += MIN_INTERVAL + 1
         asyncio.run(lc.tick(AT_HOME))
@@ -151,6 +210,7 @@ class SafetyTests(unittest.TestCase):
 class RecoveryTests(unittest.TestCase):
     def test_schedule_cancels_guard_after_restart(self):
         from unittest.mock import AsyncMock
+
         store = SimpleNamespace(async_load=AsyncMock(return_value={'profile': 'sleep'}), async_save=AsyncMock())
         state = [snap('station')]
         control, calls = fake({'manual_guard': True}, state, [0.0])
@@ -187,9 +247,10 @@ class RecoveryTests(unittest.TestCase):
     def test_seeded_schedule_outages(self):
         from datetime import timedelta
         from random import Random
+
         rng = Random(144)
         week = ''.join(rng.choice('2345') * 8 for _ in range(84))
-        prog = p.WeeklyProgram(tuple(week[i:i+96] for i in range(0, 672, 96)))
+        prog = p.WeeklyProgram(tuple(week[i : i + 96] for i in range(0, 672, 96)))
         for _ in range(500):
             start = rng.randrange(672)
             end = start + rng.randrange(1, 800)
@@ -197,14 +258,15 @@ class RecoveryTests(unittest.TestCase):
             before = p.CODE_PROFILES[week[start]]
             after = p.CODE_PROFILES[week[end % 672]]
             held = rng.choice(p.PROFILES)
-            control, _ = fake({'ha_schedule': True}, [None], [0.])
-            control.desired(snap('manual', before, prog=prog), day + timedelta(minutes=start*15))
-            wanted = control.desired(snap('manual', held, prog=prog), day + timedelta(minutes=end*15))
-            changed = len(set((week * 3)[start:end+1])) > 1
+            control, _ = fake({'ha_schedule': True}, [None], [0.0])
+            control.desired(snap('manual', before, prog=prog), day + timedelta(minutes=start * 15))
+            wanted = control.desired(snap('manual', held, prog=prog), day + timedelta(minutes=end * 15))
+            changed = len(set((week * 3)[start : end + 1])) > 1
             self.assertEqual(wanted, after if changed and held != after else None)
 
     def test_guard_saves_changes_only(self):
         from unittest.mock import AsyncMock
+
         state = [snap('manual', 'away')]
         control, _ = fake({'manual_guard': True}, state, [0.0])
         control.store = AsyncMock()

@@ -44,6 +44,16 @@ Tam durumdaki başlıca alanlar: `mode, option, targetTemperature, operationMode
 | `updates` | Komutlar: mod, profil sıcaklıkları, program, pencere algılama, havalandırma |
 | `WeatherInfoResponse` | `updates.temperature` (dış sıcaklık, °C) |
 
+### Onaylanmayan yazmadan sonra `config`
+
+- Haftalık program tek `updates` komutuyla, 672 dilimin tamamı olarak gönderilir. Yazma, cihaz aynı programı kendi bildiriminde yayınlayınca onaylanır.
+- `config` cihazın son bildirdiği ayarları taşır. Onaylanmayan bir yazmadan sonra bu ayarlar eski olabilir ve cihazın uyguladığı değişikliği geri alabilir.
+- Bu yüzden komutun değiştirebileceği alanların adları, komut gönderilmeden önce son bildirilen ayarlarla birlikte diske yazılır (`state.json`, `unconfirmed`). Onaydan sonra önce onaylanan ayar yazılır, sonra bekleyen yazma işareti kaldırılır.
+- Böyle bir yazmadan sonraki bağlantıda Cosa Local cihazın kendi bildirimini en çok 3 saniye bekler, sonra `config` gönderir. Cihazın bu sürede bildirmediği alanlardan yalnız adı yazılı olanlar çıkarılır. Haftalık modda onaylanmayan bir programda etkin profil ve hedef sıcaklık da çıkarılır. Bu sırada gelen istekler `config` sonrasında yanıtlanır.
+- Eksik `config` sonrasında cihaz 15 saniye içinde tam durumunu bildirmezse ya da üç bağlantı üst üste bu bildirim gelmeden koparsa `config` bir kez eksiksiz gönderilir. İlk bağlantıdan sonrakilerde 3 saniye beklenmez, çünkü cihaz `config` beklerken bağlantıyı kapatabilir. Bu durumda onaylanmayan değişiklik geri alınabilir; panel cihazın bildirdiği durumu gösterir.
+- Bekleyen yazma işareti var ama alan adı yoksa (ilk eşleştirme, eski sürümden geçiş) `config` hemen ve eksiksiz gönderilir. Onaylanmayan yazma yoksa bağlantı mesajları 1.1.0 ile aynıdır.
+- `deviceSetTemp` mesajının yalnız `config` içindeki sıcaklıklara yanıt olarak gelip gelmediği bilinmiyor. Bu sıra her iki olasılıkla da sahte cihazda sınandı. Gerçek termostatın eksik alanlı `config` mesajına nasıl davrandığı henüz denenmedi.
+
 ### Çocuk kilidi uzaktan değiştirilemiyor (2026-12-10 denemesi)
 
 Kilit yalnız termostatın menüsünden (P04) değişir; termostat değişikliği `{endpoint, childLock}` ile bildirir. `updates` ile denenen üç biçimin hiçbiri termostata ulaşmadı (P04 `0` kaldı, kilit bildirimi gelmedi):
@@ -65,7 +75,7 @@ Cihaz 80 portunu yalnız kurulum modunda açar.
 
 `GET http://time.nuvia.com.tr/` isteğine gövdede `YYYY-MM-DDTHH:MM:SS.sssZ` biçiminde UTC zamanı döner (24 bayt, `Content-Type: text/html; charset=utf-8`, `Date` başlığı ile).
 
-Sunucu (2026-12-08 yoklaması) Express'tir ve **her yola ve her `Host` başlığına** `GET`/`HEAD` için aynı yanıtı verir, `POST` için 404 döner. HTTPS (443) yanıt vermez. Cosa Local'in saat hizmeti bu davranışı birebir taklit eder. Cihazın gönderdiği ilk istek satırı HA günlüğüne `Cosa Local clock request from device` olarak yazılır.
+Sunucu (2026-12-08 yoklaması) Express'tir ve **her yola ve her `Host` başlığına** `GET`/`HEAD` için aynı yanıtı verir, `POST` için 404 döner. HTTPS (443) yanıt vermez. Cosa Local'in saat hizmeti bu davranışı birebir taklit eder. Cihazın gönderdiği ilk istek satırı HA günlüğüne `Cosa Local clock request: GET / (host clock)` biçiminde yazılır. İstek başka bir sunucu adına yapıldıysa `host other` görünür; sonraki farklı istekler yalnızca hata ayıklama günlüğüne yazılır.
 
 ### Saat sıçramaları (2026-12-07/08 gözlemi, `hasTime: boot`)
 

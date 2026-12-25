@@ -1,4 +1,5 @@
 """One failing shutdown component must not strand the other resources."""
+
 import asyncio
 from types import SimpleNamespace
 import unittest
@@ -30,9 +31,14 @@ class RuntimeCleanupTests(unittest.IsolatedAsyncioTestCase):
         backend = SimpleNamespace(controller=object(), close=backend_close)
         services = SimpleNamespace(close=service_close)
         state = SimpleNamespace(to_json=lambda: {'fixture': 'last-state'})
-        runtime = EntryRuntime(backend, PHYSICAL, auto=SimpleNamespace(state=state),
-                               services=services, store=SimpleNamespace(save_state=saved.append),
-                               executor=executor)
+        runtime = EntryRuntime(
+            backend,
+            PHYSICAL,
+            auto=SimpleNamespace(state=state),
+            services=services,
+            store=SimpleNamespace(save_state=saved.append),
+            executor=executor,
+        )
         runtime.add_listener(lambda: None)
         expected = asyncio.CancelledError if failure == 'cancelled' else OSError
         with self.assertRaises(expected):

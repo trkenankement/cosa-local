@@ -10,6 +10,7 @@ address embedded in the datum code.
 
 No internet access, no vendor server, no credential is stored or logged.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -148,9 +149,17 @@ class _Reply(asyncio.DatagramProtocol):
             self.result.set_result(res)
 
 
-async def provision(ssid: str, password: str, bssid: str, local_ip: str, *,
-                    timeout: float = 60.0, broadcast: str = '255.255.255.255',
-                    target_port: int = TARGET_PORT, listen_port: int = LISTEN_PORT) -> EsptouchResult | None:
+async def provision(
+    ssid: str,
+    password: str,
+    bssid: str,
+    local_ip: str,
+    *,
+    timeout: float = 60.0,
+    broadcast: str = '255.255.255.255',
+    target_port: int = TARGET_PORT,
+    listen_port: int = LISTEN_PORT,
+) -> EsptouchResult | None:
     """Send ESPTouch until one device answers or the timeout elapses.
 
     ``local_ip`` must be this host's private IPv4 on the same LAN as the Wi-Fi
@@ -194,7 +203,7 @@ async def provision(ssid: str, password: str, bssid: str, local_ip: str, *,
                         await send(length)
                 last_guide = now
             else:
-                for length in datum[index:index + ONE_DATA_LEN]:
+                for length in datum[index : index + ONE_DATA_LEN]:
                     await send(length)
                 index = (index + ONE_DATA_LEN) % len(datum)
         if rx.result.done():

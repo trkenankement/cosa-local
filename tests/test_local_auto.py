@@ -2,6 +2,7 @@
 
 Synthetic identities and loopback sockets only; no device, router or internet.
 """
+
 import asyncio
 from datetime import datetime, timezone
 import ipaddress
@@ -16,7 +17,12 @@ from urllib.parse import parse_qs, urlsplit
 
 from custom_components.cosa_local.protocol_core import esptouch, native_config, local_services as ls, mqtt_wire as w
 from custom_components.cosa_local.protocol_core import protocol as p
-from custom_components.cosa_local.protocol_core.bootstrap import AutoStartup, DeviceState, TemplateError, import_bootstrap
+from custom_components.cosa_local.protocol_core.bootstrap import (
+    AutoStartup,
+    DeviceState,
+    TemplateError,
+    import_bootstrap,
+)
 from custom_components.cosa_local.protocol_core.pending_file import FilePendingStore
 from custom_components.cosa_local.protocol_core.runtime import Unavailable
 from custom_components.cosa_local.protocol_core.transport import LocalMQTT, PeerAuth
@@ -29,20 +35,58 @@ PROFILES = {'home': 22.0, 'sleep': 19.0, 'away': 17.0, 'custom': 23.0}
 
 
 def bootstrap(**endpoint_changes):
-    endpoint = {'homeTemperature': 22.0, 'sleepTemperature': 19.0, 'awayTemperature': 17.0, 'customTemperature': 23.0,
-                'targetTemperature': 22.0, 'rollback': {}, 'rollbackAt': None, 'option': 'home', 'mode': 'manual',
-                'operationMode': 'heating', 'schedulePresetType': 4, 'openWindowDuration': 15, 'openWindowEnable': True,
-                'openWindowState': False, 'timeZone': 'Europe/Istanbul',
-                'combiSettings': {'heating': True, 'cooling': False, 'pidWindowHigh': 0.2, 'pidWindowLow': 0.2},
-                **endpoint_changes}
+    endpoint = {
+        'homeTemperature': 22.0,
+        'sleepTemperature': 19.0,
+        'awayTemperature': 17.0,
+        'customTemperature': 23.0,
+        'targetTemperature': 22.0,
+        'rollback': {},
+        'rollbackAt': None,
+        'option': 'home',
+        'mode': 'manual',
+        'operationMode': 'heating',
+        'schedulePresetType': 4,
+        'openWindowDuration': 15,
+        'openWindowEnable': True,
+        'openWindowState': False,
+        'timeZone': 'Europe/Istanbul',
+        'combiSettings': {'heating': True, 'cooling': False, 'pidWindowHigh': 0.2, 'pidWindowLow': 0.2},
+        **endpoint_changes,
+    }
     node = {**NODE_REQ, 'endpoint': E, 'id': N, 'details': None}
-    msg = lambda topic, payload: {'topic': topic, 'payload': payload, 'payload_b64': ''}
-    return json.dumps({'format': 'cosa-local-v11-bootstrap-v1', 'messages': {
-        'config': msg('/endpoint/' + E, {'action': 'config', 'device': {'id': R, 'macAddress': '02:00:00:00:00:02', 'version': '3.4.0', 'hardwareVersion': 'KKU1_230V'}, 'endpoint': endpoint}),
-        'configSchedule': msg('/endpoint/' + E, {'action': 'configSchedule', 'schedule': PROGRAM}),
-        'configRelaySchedule': msg('/endpoint/' + E, {'action': 'configRelaySchedule', 'relaySchedule': PROGRAM}),
-        'subscription': msg('/subscription/' + R, {'action': 'subscription', 'updates': {'combi': {'subscriptionLength': -1}}}),
-        'nodeSetup': msg('/endpoint/' + E, {'action': 'nodeSetup', 'node': node})}}).encode()
+
+    def msg(topic, payload):
+        return {'topic': topic, 'payload': payload, 'payload_b64': ''}
+
+    return json.dumps(
+        {
+            'format': 'cosa-local-v11-bootstrap-v1',
+            'messages': {
+                'config': msg(
+                    '/endpoint/' + E,
+                    {
+                        'action': 'config',
+                        'device': {
+                            'id': R,
+                            'macAddress': '02:00:00:00:00:02',
+                            'version': '3.4.0',
+                            'hardwareVersion': 'KKU1_230V',
+                        },
+                        'endpoint': endpoint,
+                    },
+                ),
+                'configSchedule': msg('/endpoint/' + E, {'action': 'configSchedule', 'schedule': PROGRAM}),
+                'configRelaySchedule': msg(
+                    '/endpoint/' + E, {'action': 'configRelaySchedule', 'relaySchedule': PROGRAM}
+                ),
+                'subscription': msg(
+                    '/subscription/' + R, {'action': 'subscription', 'updates': {'combi': {'subscriptionLength': -1}}}
+                ),
+                'nodeSetup': msg('/endpoint/' + E, {'action': 'nodeSetup', 'node': node}),
+            },
+        }
+    ).encode()
 
 
 def decode_datum(lengths):
@@ -50,7 +94,7 @@ def decode_datum(lengths):
     assert len(lengths) % 3 == 0
     values = {}
     for i in range(0, len(lengths), 3):
-        a, b, c = (x - esptouch.EXTRA_LEN for x in lengths[i:i + 3])
+        a, b, c = (x - esptouch.EXTRA_LEN for x in lengths[i : i + 3])
         assert b >> 8 == 1 and a >> 8 == 0 and c >> 8 == 0
         index = b & 0xFF
         value = ((a & 0x0F) << 4) | (c & 0x0F)
@@ -86,16 +130,21 @@ class EsptouchTests(unittest.TestCase):
         self.assertEqual((lengths[16] - 40) & 0xFF, total)  # first BSSID byte inserted at position 5
 
     def test_limits_and_reply(self):
-        with self.assertRaises(ValueError): esptouch.datum_lengths(b'', b'\0' * 6, b'', '192.168.0.2')
-        with self.assertRaises(ValueError): esptouch._parse_bssid('nope')
+        with self.assertRaises(ValueError):
+            esptouch.datum_lengths(b'', b'\0' * 6, b'', '192.168.0.2')
+        with self.assertRaises(ValueError):
+            esptouch._parse_bssid('nope')
         pkt = bytes([len(b'ab') + len(b'cd') + 9]) + bytes.fromhex('0a0b0c0d0e0f') + bytes([192, 168, 0, 50])
-        self.assertEqual(esptouch.parse_reply(pkt, b'ab', b'cd'), esptouch.EsptouchResult('192.168.0.50', '0a:0b:0c:0d:0e:0f'))
+        self.assertEqual(
+            esptouch.parse_reply(pkt, b'ab', b'cd'), esptouch.EsptouchResult('192.168.0.50', '0a:0b:0c:0d:0e:0f')
+        )
         self.assertIsNone(esptouch.parse_reply(pkt, b'abc', b'cd'))
         self.assertIsNone(esptouch.parse_reply(pkt[:-1], b'ab', b'cd'))
 
 
 class FakeDevice(asyncio.DatagramProtocol):
     """Collects datum lengths, decodes them and answers like the firmware."""
+
     def __init__(self):
         self.lengths = []
 
@@ -109,7 +158,7 @@ class FakeDevice(asyncio.DatagramProtocol):
             # Find an aligned complete datum (starts with index 0 triple).
             for start in range(len(seq) - 2):
                 if seq[start + 1] - 40 == 0x100:
-                    vals = decode_datum(seq[start:start + 3 * ((seq[start] - 40) & 0xFF) + 300][:3 * 60])
+                    vals = decode_datum(seq[start : start + 3 * ((seq[start] - 40) & 0xFF) + 300][: 3 * 60])
                     break
             else:
                 return
@@ -119,22 +168,28 @@ class FakeDevice(asyncio.DatagramProtocol):
             total, pwd_len = vals[0], vals[1]
             ip = bytes(vals[i] for i in range(5, 9))
             ssid_len = total - 9 - pwd_len
-            self.transport.sendto(bytes([ssid_len + pwd_len + 9]) + bytes.fromhex('020000000099') + bytes([127, 0, 0, 1]),
-                                  (str(ipaddress.IPv4Address(ip)), self.reply_port))
+            self.transport.sendto(
+                bytes([ssid_len + pwd_len + 9]) + bytes.fromhex('020000000099') + bytes([127, 0, 0, 1]),
+                (str(ipaddress.IPv4Address(ip)), self.reply_port),
+            )
 
 
 class NetworkTests(unittest.IsolatedAsyncioTestCase):
     async def test_reply_records_every_distinct_answer(self):
         rep = esptouch._Reply(b'ab', b'cd')
-        def pkt(last): return bytes([13]) + bytes.fromhex('0a0b0c0d0e0f') + bytes([192, 168, 0, last])
+
+        def pkt(last):
+            return bytes([13]) + bytes.fromhex('0a0b0c0d0e0f') + bytes([192, 168, 0, last])
+
         rep.datagram_received(pkt(50), ('192.168.0.50', 1))
-        rep.datagram_received(pkt(66), ('192.168.0.66', 1))   # a second LAN host answers too
-        rep.datagram_received(pkt(70), ('192.168.0.71', 1))   # embedded IP != sender: ignored
+        rep.datagram_received(pkt(66), ('192.168.0.66', 1))  # a second LAN host answers too
+        rep.datagram_received(pkt(70), ('192.168.0.71', 1))  # embedded IP != sender: ignored
         self.assertEqual(rep.result.result().ip, '192.168.0.50')
         self.assertEqual({ip for ip, _ in rep.seen}, {'192.168.0.50', '192.168.0.66'})
 
     def test_pairing_bound_to_provisioned_ip(self):
         from time import monotonic
+
         m = object.__new__(LocalMQTT)
         m.identity, m.auth, m._on_paired = p.DeviceIdentity(E, 'b' * 24, 'c' * 24), None, None
         m._auto, m._pairing_until, m._pairing_peer = object(), monotonic() + 60, None
@@ -147,6 +202,7 @@ class NetworkTests(unittest.IsolatedAsyncioTestCase):
     def test_failed_repair_does_not_lock_out_paired_device(self):
         from time import monotonic
         from custom_components.cosa_local.protocol_core.transport import PeerAuth
+
         m = object.__new__(LocalMQTT)
         m.identity, m._on_paired = p.DeviceIdentity(E, 'b' * 24, 'c' * 24), None
         m._auto, m._pairing_until, m._pairing_peer, m._previous_auth = object(), None, None, None
@@ -165,6 +221,7 @@ class NetworkTests(unittest.IsolatedAsyncioTestCase):
 
     def test_close_pairing(self):
         from custom_components.cosa_local.protocol_core.transport import PeerAuth
+
         m = object.__new__(LocalMQTT)
         m.identity, m._on_paired = p.DeviceIdentity(E, 'b' * 24, 'c' * 24), None
         m._auto, m._pairing_until, m._pairing_peer, m._previous_auth, m.auth = object(), None, None, None, None
@@ -182,7 +239,7 @@ class NetworkTests(unittest.IsolatedAsyncioTestCase):
         m.close_pairing()
         self.assertIs(m.auth, old)
         self.assertFalse(m.pairing)
-        m.close_pairing()   # nothing open: no change
+        m.close_pairing()  # nothing open: no change
         self.assertIs(m.auth, old)
 
     async def test_esptouch_loopback(self):
@@ -192,8 +249,16 @@ class NetworkTests(unittest.IsolatedAsyncioTestCase):
         listen = socket_port()
         device.reply_port = listen
         try:
-            res = await esptouch.provision('Wifi', 'pw123456', '01:02:03:04:05:06', '127.0.0.1', timeout=12,
-                                           broadcast='127.0.0.1', target_port=transport.get_extra_info('sockname')[1], listen_port=listen)
+            res = await esptouch.provision(
+                'Wifi',
+                'pw123456',
+                '01:02:03:04:05:06',
+                '127.0.0.1',
+                timeout=12,
+                broadcast='127.0.0.1',
+                target_port=transport.get_extra_info('sockname')[1],
+                listen_port=listen,
+            )
         finally:
             transport.close()
         self.assertEqual(res, esptouch.EsptouchResult('127.0.0.1', '02:00:00:00:00:99'))
@@ -201,6 +266,7 @@ class NetworkTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_esptouch_two_answers_raise_conflict(self):
         from unittest import mock
+
         loop = asyncio.get_running_loop()
         device = FakeDevice()
         transport, _ = await loop.create_datagram_endpoint(lambda: device, local_addr=('127.0.0.1', 0))
@@ -217,13 +283,21 @@ class NetworkTests(unittest.IsolatedAsyncioTestCase):
             await answered.wait()
             for _ in range(5):
                 other.sendto(spoof, ('127.0.0.1', listen))
-                await asyncio.sleep(.05)
+                await asyncio.sleep(0.05)
+
         task = asyncio.create_task(spoofer())
         try:
             with mock.patch.object(esptouch, 'CONFLICT_WINDOW', 1.0), self.assertRaises(esptouch.MultipleAnswersError):
-                await esptouch.provision('Wifi', 'pw123456', '01:02:03:04:05:06', '127.0.0.1', timeout=12,
-                                         broadcast='127.0.0.1', target_port=transport.get_extra_info('sockname')[1],
-                                         listen_port=listen)
+                await esptouch.provision(
+                    'Wifi',
+                    'pw123456',
+                    '01:02:03:04:05:06',
+                    '127.0.0.1',
+                    timeout=12,
+                    broadcast='127.0.0.1',
+                    target_port=transport.get_extra_info('sockname')[1],
+                    listen_port=listen,
+                )
         finally:
             task.cancel()
             transport.close()
@@ -232,18 +306,24 @@ class NetworkTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_configure_request_and_retry(self):
         seen = []
+
         async def handler(reader, writer):
             raw = await reader.readuntil(b'\r\n\r\n')
             seen.append(raw)
             if len(seen) == 1:
-                writer.close(); return
+                writer.close()
+                return
             body = b'{"ok":true}'
-            writer.write(b'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n' % len(body) + body)
-            await writer.drain(); writer.close()
+            writer.write(
+                b'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n' % len(body) + body
+            )
+            await writer.drain()
+            writer.close()
+
         server = await asyncio.start_server(handler, '127.0.0.1', 0)
         port = server.sockets[0].getsockname()[1]
         try:
-            self.assertTrue(await native_config.configure('127.0.0.1', E, '192.168.0.10', port=port, delay=.01))
+            self.assertTrue(await native_config.configure('127.0.0.1', E, '192.168.0.10', port=port, delay=0.01))
         finally:
             server.close()
         line = seen[-1].split(b'\r\n')[0].decode().split()[1]
@@ -251,15 +331,23 @@ class NetworkTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(url.path, '/configure')
         self.assertEqual(parse_qs(url.query), {'endpoint': [E], 'apiUrl': ['https://192.168.0.10']})
         self.assertFalse(native_config.parse_response(b'HTTP/1.1 200 OK\r\n\r\n{"ok":false}'))
-        self.assertTrue(native_config.parse_response(b'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nb\r\n{"ok":true}\r\n0\r\n\r\n'))
-        with self.assertRaises(ValueError): native_config.api_url('8.8.8.8')
-        with self.assertRaises(ValueError): native_config.request_bytes('192.168.0.5', 'xyz', 'https://192.168.0.1')
+        self.assertTrue(
+            native_config.parse_response(
+                b'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nb\r\n{"ok":true}\r\n0\r\n\r\n'
+            )
+        )
+        with self.assertRaises(ValueError):
+            native_config.api_url('8.8.8.8')
+        with self.assertRaises(ValueError):
+            native_config.request_bytes('192.168.0.5', 'xyz', 'https://192.168.0.1')
 
 
 def socket_port():
     import socket
+
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-        s.bind(('127.0.0.1', 0)); return s.getsockname()[1]
+        s.bind(('127.0.0.1', 0))
+        return s.getsockname()[1]
 
 
 def dns_query(name, qtype=1, qid=0x1234):
@@ -288,31 +376,40 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         status = await svc.start()
         self.assertTrue(status['dns_running'] and status['clock_running'])
         try:
-            clock_port = [s for s in svc._servers if hasattr(s, 'sockets') and s.sockets][-1].sockets[0].getsockname()[1]
+            clock_port = (
+                [s for s in svc._servers if hasattr(s, 'sockets') and s.sockets][-1].sockets[0].getsockname()[1]
+            )
             r, wr = await asyncio.open_connection('127.0.0.1', clock_port)
-            wr.write(b'GET / HTTP/1.1\r\nHost: time.nuvia.com.tr\r\n\r\n'); await wr.drain()
+            wr.write(b'GET / HTTP/1.1\r\nHost: time.nuvia.com.tr\r\n\r\n')
+            await wr.drain()
             raw = await r.read()
             self.assertTrue(raw.startswith(b'HTTP/1.1 200 OK'))
             self.assertTrue(raw.endswith(b'2026-12-06T20:41:49.533Z'))
             r, wr = await asyncio.open_connection('127.0.0.1', clock_port)
             # Like the real server: any path and Host, HTTP/1.0 without Host, HEAD.
-            wr.write(b'GET /time?x=1 HTTP/1.0\r\n\r\n'); await wr.drain()
+            wr.write(b'GET /time?x=1 HTTP/1.0\r\n\r\n')
+            await wr.drain()
             self.assertTrue((await r.read()).endswith(b'2026-12-06T20:41:49.533Z'))
             # No Host and no allow-list: the foreign path is not logged.
             self.assertEqual(svc.last_clock_request, 'GET …')
             r, wr = await asyncio.open_connection('127.0.0.1', clock_port)
-            wr.write(b'HEAD / HTTP/1.1\r\nHost: example.com\r\n\r\n'); await wr.drain()
+            wr.write(b'HEAD / HTTP/1.1\r\nHost: example.com\r\n\r\n')
+            await wr.drain()
             raw = await r.read()
             self.assertTrue(raw.startswith(b'HTTP/1.1 200 OK') and raw.endswith(b'\r\n\r\n'))
             r, wr = await asyncio.open_connection('127.0.0.1', clock_port)
-            wr.write(b'POST / HTTP/1.1\r\nHost: time.nuvia.com.tr\r\n\r\n'); await wr.drain()
+            wr.write(b'POST / HTTP/1.1\r\nHost: time.nuvia.com.tr\r\n\r\n')
+            await wr.drain()
             self.assertTrue((await r.read()).startswith(b'HTTP/1.1 404'))
             udp = svc._servers[0]
             dns_port = udp.get_extra_info('sockname')[1]
             loop = asyncio.get_running_loop()
             got = loop.create_future()
+
             class C(asyncio.DatagramProtocol):
-                def datagram_received(self, data, addr): got.set_result(data)
+                def datagram_received(self, data, addr):
+                    got.set_result(data)
+
             t, _ = await loop.create_datagram_endpoint(C, remote_addr=('127.0.0.1', dns_port))
             t.sendto(dns_query('kiwi-iot.cosa.com.tr'))
             data = await asyncio.wait_for(got, 2)
@@ -334,13 +431,29 @@ class TemplateTests(unittest.TestCase):
         state = DeviceState(ID)
         auto = AutoStartup(t, state)
         self.assertEqual(json.loads(auto.config())['endpoint']['option'], 'home')
-        self.assertTrue(state.update('telemetries', {'endpoint': E, 'mode': 'schedule', 'option': 'sleep', 'targetTemperature': 19.0,
-                                                     'rollbackAt': '', 'combiSettings': {'pidWindowLow': 0.3, 'pidWindowHigh': None}, 'hasTime': 'nuvia'}))
+        self.assertTrue(
+            state.update(
+                'telemetries',
+                {
+                    'endpoint': E,
+                    'mode': 'schedule',
+                    'option': 'sleep',
+                    'targetTemperature': 19.0,
+                    'rollbackAt': '',
+                    'combiSettings': {'pidWindowLow': 0.3, 'pidWindowHigh': None},
+                    'hasTime': 'nuvia',
+                },
+            )
+        )
         self.assertTrue(state.update('deviceSetTemp', {'targetTemperatures': {**PROFILES, 'home': 21.5}}))
         self.assertFalse(state.update('telemetries', {'endpoint': E, 'node': N, 'temperature': 20}))
         cfg = json.loads(auto.config())['endpoint']
-        self.assertEqual((cfg['mode'], cfg['option'], cfg['homeTemperature'], cfg['rollbackAt']), ('schedule', 'sleep', 21.5, None))
-        self.assertEqual(cfg['combiSettings'], {'heating': True, 'cooling': False, 'pidWindowHigh': 0.2, 'pidWindowLow': 0.3})
+        self.assertEqual(
+            (cfg['mode'], cfg['option'], cfg['homeTemperature'], cfg['rollbackAt']), ('schedule', 'sleep', 21.5, None)
+        )
+        self.assertEqual(
+            cfg['combiSettings'], {'heating': True, 'cooling': False, 'pidWindowHigh': 0.2, 'pidWindowLow': 0.3}
+        )
         self.assertEqual(cfg['timeZone'], 'Europe/Istanbul')
         self.assertEqual(state.extra['hasTime'], 'nuvia')
         restored = DeviceState(ID, json.loads(json.dumps(state.to_json())))
@@ -353,6 +466,7 @@ class TemplateTests(unittest.TestCase):
         # reception anchor must move only when the value changes, otherwise the
         # measured offset drifts ~1 s per second within a session.
         from custom_components.cosa_local.protocol_core import bootstrap as b
+
         clock = [1000.0]
         orig = b._time.time
         b._time.time = lambda: clock[0]
@@ -377,9 +491,16 @@ class TemplateTests(unittest.TestCase):
         self.assertIsNone(auto.node_reply(None))
 
     def test_rejections(self):
-        for raw in (b'', b'{}', b'not json', bootstrap(operationMode='cooling'), bootstrap(password='x'),
-                    bootstrap().replace(('/subscription/' + R).encode(), ('/subscription/' + E).encode())):
-            with self.assertRaises(TemplateError): import_bootstrap(raw)
+        for raw in (
+            b'',
+            b'{}',
+            b'not json',
+            bootstrap(operationMode='cooling'),
+            bootstrap(password='x'),
+            bootstrap().replace(('/subscription/' + R).encode(), ('/subscription/' + E).encode()),
+        ):
+            with self.assertRaises(TemplateError):
+                import_bootstrap(raw)
 
 
 class AutoTransportTests(unittest.IsolatedAsyncioTestCase):
@@ -389,20 +510,38 @@ class AutoTransportTests(unittest.IsolatedAsyncioTestCase):
             from custom_components.cosa_local import device_store
         except ImportError as exc:
             self.skipTest('cryptography not installed: ' + str(exc))
-        self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
         os.chmod(self.tmp.name, 0o700)
         self.ds = device_store.DeviceStore(self.tmp.name)
         self.profile = self.ds.create(import_bootstrap(bootstrap()), '127.0.0.1')
         self.pending = FilePendingStore(self.tmp.name)
-        await self.pending.provision_new(); await self.pending.save_pending(False)
+        await self.pending.provision_new()
+        await self.pending.save_pending(False)
         self.state = DeviceState(ID)
         self.auto = AutoStartup(self.profile['template'], self.state)
         self.paired, self.saves = [], 0
-        def on_state(): self.saves += 1
+
+        def on_state():
+            self.saves += 1
+
         from time import monotonic
-        self.t = LocalMQTT(ID, None, self.ds.tls_context(), self.pending, auto=self.auto, pairing_until=monotonic() + 60,
-                           on_paired=self.paired.append, on_state=on_state, auto_reconcile=True,
-                           packet_timeout=3, connect_timeout=2, command_timeout=.5, startup_timeout=2)
+
+        self.t = LocalMQTT(
+            ID,
+            None,
+            self.ds.tls_context(),
+            self.pending,
+            auto=self.auto,
+            pairing_until=monotonic() + 60,
+            on_paired=self.paired.append,
+            on_state=on_state,
+            auto_reconcile=True,
+            packet_timeout=3,
+            connect_timeout=2,
+            command_timeout=0.5,
+            startup_timeout=2,
+        )
         self.port = await self.t.start('127.0.0.1', 0)
         self.writers = []
 
@@ -413,13 +552,23 @@ class AutoTransportTests(unittest.IsolatedAsyncioTestCase):
 
     async def connect(self, user=E, password=b'device-secret', client='cosa-client', source='127.0.0.1'):
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-        ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE  # like the device firmware
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE  # like the device firmware
         ctx.maximum_version = ssl.TLSVersion.TLSv1_2
-        r, wr = await asyncio.wait_for(asyncio.open_connection('127.0.0.1', self.port, ssl=ctx, local_addr=(source, 0)), 2)
+        r, wr = await asyncio.wait_for(
+            asyncio.open_connection('127.0.0.1', self.port, ssl=ctx, local_addr=(source, 0)), 2
+        )
         self.writers.append(wr)
         self.assertEqual(wr.get_extra_info('ssl_object').cipher()[0], 'ECDHE-RSA-AES128-GCM-SHA256')
-        body = w.text_field('MQTT') + bytes((4, 0xC2, 0, 60)) + w.text_field(client) + w.text_field(user) + w.field_bytes(password)
-        wr.write(w.packet(0x10, body)); await wr.drain()
+        body = (
+            w.text_field('MQTT')
+            + bytes((4, 0xC2, 0, 60))
+            + w.text_field(client)
+            + w.text_field(user)
+            + w.field_bytes(password)
+        )
+        wr.write(w.packet(0x10, body))
+        await wr.drain()
         return r, wr, await asyncio.wait_for(w.read_packet(r), 2)
 
     async def recv(self, r):
@@ -436,25 +585,66 @@ class AutoTransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotEqual(self.paired[0].credentials_sha256, PeerAuth.digest_credentials(E, b'device-secret'))
         self.assertTrue(self.paired[0].accepts(w.Connect('cosa-client', E, b'device-secret', 60), None))
         subs = (ID.control_topic, '/remote/' + E, '/device/' + R, '/subscription/' + R)
-        wr.write(w.packet(0x82, b'\x00\x01' + b''.join(w.text_field(t) + b'\x00' for t in subs))); await wr.drain()
+        wr.write(w.packet(0x82, b'\x00\x01' + b''.join(w.text_field(t) + b'\x00' for t in subs)))
+        await wr.drain()
         self.assertEqual((await asyncio.wait_for(w.read_packet(r), 2))[0], 0x90)
         topic, raw = await self.recv(r)
         self.assertEqual((topic, json.loads(raw)['action']), (ID.control_topic, 'config'))
         self.assertEqual(json.loads((await self.recv(r))[1])['action'], 'configRelaySchedule')
         topic, raw = await self.recv(r)
         self.assertEqual((topic, json.loads(raw)['action']), ('/subscription/' + R, 'subscription'))
-        pub = lambda topic, obj: wr.write(w.publish_packet(topic, json.dumps(obj).encode()))
-        pub('/node/' + E, {'action': 'nodeSetup', 'node': NODE_REQ}); await wr.drain()
+
+        def pub(topic, obj):
+            return wr.write(w.publish_packet(topic, json.dumps(obj).encode()))
+
+        pub('/node/' + E, {'action': 'nodeSetup', 'node': NODE_REQ})
+        await wr.drain()
         topic, raw = await self.recv(r)
         self.assertEqual(json.loads(raw)['node']['id'], N)
-        pub(ID.telemetry_topic, {'action': 'telemetries', 'telemetries': {'endpoint': E, 'currentMaster': R, 'mode': 'manual', 'option': 'home',
-            'operationMode': 'heating', 'targetTemperature': 22.0, 'rollback': {}, 'rollbackAt': '', 'openWindowState': False,
-            'openWindowEnable': True, 'openWindowDuration': 15, 'combiState': 'off', 'pairState': 'connected', 'failState': 'false',
-            'combiSettings': {'heating': True, 'pidWindowLow': 0.2, 'pidWindowHigh': 0.2}, 'hasTime': 'nuvia'}})
+        pub(
+            ID.telemetry_topic,
+            {
+                'action': 'telemetries',
+                'telemetries': {
+                    'endpoint': E,
+                    'currentMaster': R,
+                    'mode': 'manual',
+                    'option': 'home',
+                    'operationMode': 'heating',
+                    'targetTemperature': 22.0,
+                    'rollback': {},
+                    'rollbackAt': '',
+                    'openWindowState': False,
+                    'openWindowEnable': True,
+                    'openWindowDuration': 15,
+                    'combiState': 'off',
+                    'pairState': 'connected',
+                    'failState': 'false',
+                    'combiSettings': {'heating': True, 'pidWindowLow': 0.2, 'pidWindowHigh': 0.2},
+                    'hasTime': 'nuvia',
+                },
+            },
+        )
         pub(ID.telemetry_topic, {'action': 'deviceSetTemp', 'targetTemperatures': PROFILES})
-        pub(ID.telemetry_topic, {'action': 'telemetries', 'telemetries': {'schedule': PROGRAM, 'schedulePresetType': 4, 'endpoint': E}})
-        pub(ID.telemetry_topic, {'action': 'telemetries', 'telemetries': {'temperature': 21.4, 'humidity': 50.0, 'powerSource': 'battery', 'node': N, 'endpoint': E}})
-        wr.write(w.packet(0xC0)); await wr.drain()
+        pub(
+            ID.telemetry_topic,
+            {'action': 'telemetries', 'telemetries': {'schedule': PROGRAM, 'schedulePresetType': 4, 'endpoint': E}},
+        )
+        pub(
+            ID.telemetry_topic,
+            {
+                'action': 'telemetries',
+                'telemetries': {
+                    'temperature': 21.4,
+                    'humidity': 50.0,
+                    'powerSource': 'battery',
+                    'node': N,
+                    'endpoint': E,
+                },
+            },
+        )
+        wr.write(w.packet(0xC0))
+        await wr.drain()
         self.assertEqual(await asyncio.wait_for(w.read_packet(r), 2), (0xD0, b''))
         self.assertGreater(self.saves, 0)
         snap = self.t.controller.snapshot()
@@ -472,14 +662,38 @@ class AutoTransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.t.controller.pending)
         # Fresh receiver state (the write did not apply), then a ping round trip
         # so the server has processed it before the retry.
-        pub(ID.telemetry_topic, {'action': 'telemetries', 'telemetries': {'endpoint': E, 'mode': 'manual', 'option': 'home',
-            'operationMode': 'heating', 'targetTemperature': 22.0}})
-        wr.write(w.packet(0xC0)); await wr.drain()
+        pub(
+            ID.telemetry_topic,
+            {
+                'action': 'telemetries',
+                'telemetries': {
+                    'endpoint': E,
+                    'mode': 'manual',
+                    'option': 'home',
+                    'operationMode': 'heating',
+                    'targetTemperature': 22.0,
+                },
+            },
+        )
+        wr.write(w.packet(0xC0))
+        await wr.drain()
         self.assertEqual(await asyncio.wait_for(w.read_packet(r), 2), (0xD0, b''))
         task = asyncio.create_task(self.t.controller.execute('manual', profile='sleep'))
         topic, raw = await self.recv(r)
         self.assertEqual(json.loads(raw)['updates']['option'], 'sleep')
-        pub(ID.telemetry_topic, {'action': 'telemetries', 'telemetries': {'endpoint': E, 'mode': 'manual', 'option': 'sleep', 'operationMode': 'heating', 'targetTemperature': 19.0}})
+        pub(
+            ID.telemetry_topic,
+            {
+                'action': 'telemetries',
+                'telemetries': {
+                    'endpoint': E,
+                    'mode': 'manual',
+                    'option': 'sleep',
+                    'operationMode': 'heating',
+                    'targetTemperature': 19.0,
+                },
+            },
+        )
         pub(ID.telemetry_topic, {'action': 'deviceSetTemp', 'targetTemperatures': PROFILES})
         await wr.drain()
         self.assertEqual((await task).result, 'confirmed')
@@ -488,9 +702,19 @@ class AutoTransportTests(unittest.IsolatedAsyncioTestCase):
     async def test_unpaired_without_window_refuses_until_opened(self):
         # No device IP at setup: the entry loads unpaired, pairing closed until the admin opens it.
         await self.t.close()
-        self.t = LocalMQTT(ID, None, self.ds.tls_context(), self.pending, auto=self.auto, pairing_until=None,
-                           on_paired=self.paired.append, packet_timeout=3, connect_timeout=2,
-                           command_timeout=.5, startup_timeout=2)
+        self.t = LocalMQTT(
+            ID,
+            None,
+            self.ds.tls_context(),
+            self.pending,
+            auto=self.auto,
+            pairing_until=None,
+            on_paired=self.paired.append,
+            packet_timeout=3,
+            connect_timeout=2,
+            command_timeout=0.5,
+            startup_timeout=2,
+        )
         self.port = await self.t.start('127.0.0.1', 0)
         self.assertFalse(self.t.pairing)
         self.assertEqual((await self.connect())[2], (0x20, b'\x00\x05'))
@@ -503,6 +727,7 @@ class AutoTransportTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_status_read_does_not_restore_expired_repair(self):
         from time import monotonic
+
         old = PeerAuth('dev', credentials_sha256=PeerAuth.digest_credentials(E, b'secret'))
         self.t.auth = old
         self.t.open_pairing(60)
@@ -511,7 +736,7 @@ class AutoTransportTests(unittest.IsolatedAsyncioTestCase):
         status = self.t.connection_status()
         self.assertEqual((status['pairing_open'], status['paired']), (False, True))
         self.assertIsNone(self.t.auth)  # the read changed nothing
-        self.t.expire_pairing()         # the periodic tick restores it
+        self.t.expire_pairing()  # the periodic tick restores it
         self.assertIs(self.t.auth, old)
         self.assertEqual(self.t.connection_status()['paired'], True)
 
@@ -521,19 +746,24 @@ class AutoTransportTests(unittest.IsolatedAsyncioTestCase):
         r, wr, ack = await self.connect()
         self.assertEqual(ack, (0x20, b'\x00\x00'))
         subs = (ID.control_topic, '/remote/' + E, '/device/' + R, '/subscription/' + R)
-        wr.write(w.packet(0x82, b'\x00\x01' + b''.join(w.text_field(t) + b'\x00' for t in subs))); await wr.drain()
+        wr.write(w.packet(0x82, b'\x00\x01' + b''.join(w.text_field(t) + b'\x00' for t in subs)))
+        await wr.drain()
         for _ in range(4):
             await asyncio.wait_for(w.read_packet(r), 2)
         await asyncio.sleep(2.6)  # longer than startup_timeout=2, below packet_timeout=3
-        wr.write(w.packet(0xC0)); await wr.drain()
+        wr.write(w.packet(0xC0))
+        await wr.drain()
         self.assertEqual(await asyncio.wait_for(w.read_packet(r), 2), (0xD0, b''))
         self.assertTrue(self.t.connection_status['connected'] if isinstance(self.t.connection_status, dict) else True)
 
     async def test_research_settings_cannot_change_startup_or_send_packets(self):
         # Even an injected legacy research attribute is inert in the runtime candidate.
-        self.auto.experiment = {'config_endpoint': {'time': 123, 'hasTime': 'server'},
-                                'messages': [{'topic': 'control', 'payload': {'action': 'time'}}],
-                                'cloud_shadow': True, 'reconnect_after': 0.1}
+        self.auto.experiment = {
+            'config_endpoint': {'time': 123, 'hasTime': 'server'},
+            'messages': [{'topic': 'control', 'payload': {'action': 'time'}}],
+            'cloud_shadow': True,
+            'reconnect_after': 0.1,
+        }
         self.auto.experiment_active = True
         r, wr, ack = await self.connect()
         self.assertEqual(ack, (0x20, b'\x00\x00'))
@@ -544,42 +774,50 @@ class AutoTransportTests(unittest.IsolatedAsyncioTestCase):
         cfg = json.loads((await self.recv(r))[1])
         self.assertNotIn('hasTime', cfg['endpoint'])
         self.assertNotIn('time', cfg['endpoint'])
-        await self.recv(r); await self.recv(r)
+        await self.recv(r)
+        await self.recv(r)
         await asyncio.sleep(0.2)
-        wr.write(w.packet(0xC0)); await wr.drain()
+        wr.write(w.packet(0xC0))
+        await wr.drain()
         self.assertEqual(await asyncio.wait_for(w.read_packet(r), 2), (0xD0, b''))
 
     async def test_weather_request_answered_like_cloud(self):
         self.t.outdoor_temperature = lambda: 2.64
         r, wr, ack = await self.connect()
         subs = (ID.control_topic, '/remote/' + E, '/device/' + R, '/subscription/' + R)
-        wr.write(w.packet(0x82, b'\x00\x01' + b''.join(w.text_field(t) + b'\x00' for t in subs))); await wr.drain()
+        wr.write(w.packet(0x82, b'\x00\x01' + b''.join(w.text_field(t) + b'\x00' for t in subs)))
+        await wr.drain()
         for _ in range(4):
             await asyncio.wait_for(w.read_packet(r), 2)
-        wr.write(w.publish_packet('/event/' + E, b'{"action":"WeatherInfoRequest"}')); await wr.drain()
+        wr.write(w.publish_packet('/event/' + E, b'{"action":"WeatherInfoRequest"}'))
+        await wr.drain()
         topic, raw = await self.recv(r)
         self.assertEqual(topic, ID.control_topic)
         self.assertEqual(json.loads(raw), {'action': 'WeatherInfoResponse', 'updates': {'temperature': 2.6}})
         # No outdoor value: no reply, session stays up.
         self.t.outdoor_temperature = lambda: None
         wr.write(w.publish_packet('/event/' + E, b'{"action":"WeatherInfoRequest"}'))
-        wr.write(w.packet(0xC0)); await wr.drain()
+        wr.write(w.packet(0xC0))
+        await wr.drain()
         self.assertEqual(await asyncio.wait_for(w.read_packet(r), 2), (0xD0, b''))
 
     async def test_paired_peer_requires_same_secret(self):
         r, wr, ack = await self.connect()
         self.assertEqual(ack[1], b'\x00\x00')
-        wr.write(w.packet(0xE0)); await wr.drain()
+        wr.write(w.packet(0xE0))
+        await wr.drain()
         for _ in range(100):
-            if self.t._task is None or self.t._task.done(): break
-            await asyncio.sleep(.01)
+            if self.t._task is None or self.t._task.done():
+                break
+            await asyncio.sleep(0.01)
         r, wr, ack = await self.connect(password=b'other')
         self.assertEqual(ack[1], b'\x00\x05')
         status = self.t.connection_status()
         self.assertTrue(status['paired'] and status['automatic_startup'] and not status['pairing_open'])
 
     async def ping_ok(self, r, wr):
-        wr.write(w.packet(0xC0)); await wr.drain()
+        wr.write(w.packet(0xC0))
+        await wr.drain()
         self.assertEqual(await asyncio.wait_for(w.read_packet(r), 2), (0xD0, b''))
 
     async def test_paired_device_relogin_replaces_silently_dropped_session(self):
@@ -601,7 +839,8 @@ class AutoTransportTests(unittest.IsolatedAsyncioTestCase):
         await self.ping_ok(r2, wr2)
         # The new session gets the full startup sequence.
         subs = (ID.control_topic, '/remote/' + E, '/device/' + R, '/subscription/' + R)
-        wr2.write(w.packet(0x82, b'\x00\x01' + b''.join(w.text_field(t) + b'\x00' for t in subs))); await wr2.drain()
+        wr2.write(w.packet(0x82, b'\x00\x01' + b''.join(w.text_field(t) + b'\x00' for t in subs)))
+        await wr2.drain()
         self.assertEqual((await asyncio.wait_for(w.read_packet(r2), 2))[0], 0x90)
         self.assertEqual(json.loads((await self.recv(r2))[1])['action'], 'config')
 
@@ -613,8 +852,9 @@ class AutoTransportTests(unittest.IsolatedAsyncioTestCase):
         for wr in self.writers[count:]:
             wr.close()
         for _ in range(300):
-            if len(self.t._connections) == 1: break
-            await asyncio.sleep(.01)
+            if len(self.t._connections) == 1:
+                break
+            await asyncio.sleep(0.01)
         self.assertEqual(len(self.t._connections), 1)
 
     async def test_wrong_credentials_cannot_displace_live_session(self):
@@ -630,16 +870,19 @@ class AutoTransportTests(unittest.IsolatedAsyncioTestCase):
         r, wr, ack = await self.connect()
         sid = self.t.controller.session
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-        ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
         # TLS completes, then a CONNECT without credentials.
         r2, wr2 = await asyncio.wait_for(asyncio.open_connection('127.0.0.1', self.port, ssl=ctx), 2)
         self.writers.append(wr2)
-        wr2.write(w.packet(0x10, w.text_field('MQTT') + bytes((4, 2, 0, 60)) + w.text_field('cosa-client'))); await wr2.drain()
+        wr2.write(w.packet(0x10, w.text_field('MQTT') + bytes((4, 2, 0, 60)) + w.text_field('cosa-client')))
+        await wr2.drain()
         self.assertEqual(await asyncio.wait_for(r2.read(1), 2), b'')
         wr2.close()
         for _ in range(300):
-            if len(self.t._connections) == 1: break
-            await asyncio.sleep(.01)
+            if len(self.t._connections) == 1:
+                break
+            await asyncio.sleep(0.01)
         # TLS completes, then nothing: the connect timeout ends it, not the session.
         r3, wr3 = await asyncio.wait_for(asyncio.open_connection('127.0.0.1', self.port, ssl=ctx), 2)
         self.writers.append(wr3)
@@ -691,12 +934,15 @@ if __name__ == '__main__':
 class StationModeTest(unittest.TestCase):
     def test_leave_station_for_manual_only(self):
         from custom_components.cosa_local.protocol_core import protocol as p
+
         prog = p.WeeklyProgram.decode(PROGRAM)
         s = p.Snapshot('station', 'sleep', 'heating', PROFILES['sleep'], PROFILES, prog, True, 15, False, None)
         cmd = p.mode_command(s, 'manual', 'home')
         self.assertIsNotNone(cmd)
         with self.assertRaises(ValueError):
-            p.temperature_command(s, 'sleep', 19.5, __import__('datetime').datetime.now(__import__('datetime').timezone.utc))
+            p.temperature_command(
+                s, 'sleep', 19.5, __import__('datetime').datetime.now(__import__('datetime').timezone.utc)
+            )
         vent = p.Snapshot('station', 'sleep', 'heating', PROFILES['sleep'], PROFILES, prog, True, 15, True, None)
         with self.assertRaises(ValueError):
             p.mode_command(vent, 'manual', 'home')
@@ -714,22 +960,29 @@ class ServiceBudgetTests(unittest.IsolatedAsyncioTestCase):
 
 class DnsTcpGuardTests(unittest.IsolatedAsyncioTestCase):
     class _Writer:
-        def __init__(self, ip): self.ip, self.closed = ip, False
-        def get_extra_info(self, key): return (self.ip, 5353) if key == 'peername' else None
-        def close(self): self.closed = True
+        def __init__(self, ip):
+            self.ip, self.closed = ip, False
+
+        def get_extra_info(self, key):
+            return (self.ip, 5353) if key == 'peername' else None
+
+        def close(self):
+            self.closed = True
 
     class _Reader:
-        def __init__(self): self.reads = 0
+        def __init__(self):
+            self.reads = 0
+
         async def readexactly(self, n):
             self.reads += 1
             await asyncio.sleep(10)
 
     async def test_refused_before_reading(self):
         svc = ls.LocalServices('192.168.0.10', dns=True, clock=False, clients=['192.168.0.50'])
-        reader, writer = self._Reader(), self._Writer('192.168.0.66')   # not the device
+        reader, writer = self._Reader(), self._Writer('192.168.0.66')  # not the device
         await svc._dns_tcp(reader, writer)
         self.assertEqual((reader.reads, writer.closed, svc._tcp_open), (0, True, 0))
-        svc._tcp_open = ls.MAX_DNS_TCP                                    # all slots busy
+        svc._tcp_open = ls.MAX_DNS_TCP  # all slots busy
         reader, writer = self._Reader(), self._Writer('192.168.0.50')
         await svc._dns_tcp(reader, writer)
         self.assertEqual((reader.reads, writer.closed, svc._tcp_open), (0, True, ls.MAX_DNS_TCP))
@@ -737,9 +990,9 @@ class DnsTcpGuardTests(unittest.IsolatedAsyncioTestCase):
     async def test_one_lan_host_cannot_starve_the_device(self):
         svc = ls.LocalServices('192.168.0.10', dns=False, clock=True, clients=[])
         flood = [svc._allow_source('192.168.0.66') for _ in range(20)]
-        self.assertEqual(sum(flood), int(ls.SOURCE_BURST))           # burst, then refused
-        self.assertTrue(svc._allow_source('192.168.0.50'))           # the device still gets in
-        svc._clock_open = ls.MAX_CLOCK                                # all clock slots busy
+        self.assertEqual(sum(flood), int(ls.SOURCE_BURST))  # burst, then refused
+        self.assertTrue(svc._allow_source('192.168.0.50'))  # the device still gets in
+        svc._clock_open = ls.MAX_CLOCK  # all clock slots busy
         reader, writer = self._Reader(), self._Writer('192.168.0.50')
         await svc._clock(reader, writer)
         self.assertEqual((writer.closed, svc._clock_open), (True, ls.MAX_CLOCK))
@@ -748,20 +1001,37 @@ class DnsTcpGuardTests(unittest.IsolatedAsyncioTestCase):
 class OversizedTemplateTests(unittest.TestCase):
     def test_config_larger_than_one_packet_is_refused(self):
         from custom_components.cosa_local.protocol_core import bootstrap as b
+
         with self.assertRaises(b.TemplateError):
             b.import_bootstrap(bootstrap(note='x' * 15000))
-        b.import_bootstrap(bootstrap())   # the normal one still imports
+        b.import_bootstrap(bootstrap())  # the normal one still imports
 
 
 class StoredStateValidationTests(unittest.TestCase):
     def test_bad_or_oversized_values_are_not_replayed(self):
         ident = p.DeviceIdentity(E, R, N)
-        st = DeviceState(ident, {'endpoint': {'mode': 'manual', 'targetTemperature': 'hot',
-                                              'openWindowDuration': 10 ** 9, 'rollback': {'x': 'y' * 5000},
-                                              'openWindowEnable': True}})
+        st = DeviceState(
+            ident,
+            {
+                'endpoint': {
+                    'mode': 'manual',
+                    'targetTemperature': 'hot',
+                    'openWindowDuration': 10**9,
+                    'rollback': {'x': 'y' * 5000},
+                    'openWindowEnable': True,
+                }
+            },
+        )
         self.assertEqual(st.endpoint, {'mode': 'manual', 'openWindowEnable': True})
-        st.update('telemetries', {'endpoint': E, 'mode': 'x' * 100, 'targetTemperature': 21.5,
-                                  'combiSettings': {'heating': {'z': 'q' * 5000}, 'pidWindowLow': 0.5}})
+        st.update(
+            'telemetries',
+            {
+                'endpoint': E,
+                'mode': 'x' * 100,
+                'targetTemperature': 21.5,
+                'combiSettings': {'heating': {'z': 'q' * 5000}, 'pidWindowLow': 0.5},
+            },
+        )
         self.assertEqual(st.endpoint['mode'], 'manual')
         self.assertEqual(st.endpoint['targetTemperature'], 21.5)
         self.assertEqual(st.endpoint['combiSettings'], {'pidWindowLow': 0.5})
@@ -771,7 +1041,7 @@ class SecurityHardeningTests(unittest.IsolatedAsyncioTestCase):
     async def test_configured_device_skips_shared_dns_budget(self):
         svc = ls.LocalServices('192.168.0.10', dns=True, clock=False, clients=['192.168.0.50'], rate_per_second=5)
         svc._stamp = dict.fromkeys(svc._stamp, asyncio.get_running_loop().time())
-        svc._tokens['dns'] = 0                       # shared budget used up by a spoofed flood
+        svc._tokens['dns'] = 0  # shared budget used up by a spoofed flood
         self.assertIsNotNone(svc.handle(dns_query('kiwi-iot.cosa.com.tr'), '192.168.0.50'))
 
     def test_login_records_trusted_peer(self):
@@ -791,7 +1061,7 @@ class SecurityHardeningTests(unittest.IsolatedAsyncioTestCase):
         m._auto, m._pairing_until, m._pairing_peer, m._previous_auth, m._trusted_peer = object(), None, None, None, None
         m.auth = PeerAuth('dev', credentials_sha256=PeerAuth.digest_credentials(E, b'secret'))
         self.assertFalse(m._login_ok(w.Connect('dev', E, b'wrong', 60), None, '192.168.0.50'))
-        self.assertEqual(saved, [])                      # no upgrade on a refused login
+        self.assertEqual(saved, [])  # no upgrade on a refused login
         self.assertTrue(m._login_ok(w.Connect('dev', E, b'secret', 60), None, '192.168.0.50'))
         self.assertEqual(len(saved), 1)
         new = saved[0]
@@ -800,7 +1070,7 @@ class SecurityHardeningTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotEqual(new.credentials_sha256, PeerAuth.digest_credentials(E, b'secret'))
         self.assertTrue(m._login_ok(w.Connect('dev', E, b'secret', 60), None, '192.168.0.50'))
         self.assertFalse(m._login_ok(w.Connect('dev', E, b'wrong', 60), None, '192.168.0.50'))
-        self.assertEqual(len(saved), 1)                  # upgraded only once
+        self.assertEqual(len(saved), 1)  # upgraded only once
 
     def test_salted_enrollment_uses_fresh_key(self):
         c = w.Connect('dev', E, b'secret', 60)
@@ -808,15 +1078,21 @@ class SecurityHardeningTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotEqual(a.credentials_salt, b.credentials_salt)
         self.assertNotEqual(a.credentials_sha256, b.credentials_sha256)
         self.assertTrue(a.accepts(c, None) and b.accepts(c, None))
-        with self.assertRaises(ValueError): PeerAuth('dev', credentials_sha256=a.credentials_sha256, credentials_salt=b'short')
+        with self.assertRaises(ValueError):
+            PeerAuth('dev', credentials_sha256=a.credentials_sha256, credentials_salt=b'short')
 
     def test_runtime_binds_pairing_to_configured_ip(self):
         from custom_components.cosa_local.ha_runtime import EntryRuntime
+
         bound = []
 
         class Backend:
-            def open_pairing(self, seconds): self.seconds = seconds
-            def bind_pairing(self, ip): bound.append(ip)
+            def open_pairing(self, seconds):
+                self.seconds = seconds
+
+            def bind_pairing(self, ip):
+                bound.append(ip)
+
         r = object.__new__(EntryRuntime)
         r.closed, r.auto, r.backend, r.refresh = False, object(), Backend(), lambda: None
         r.pairing_ip = '192.168.0.50'
@@ -827,22 +1103,35 @@ class SecurityHardeningTests(unittest.IsolatedAsyncioTestCase):
     async def test_esptouch_answer_from_other_ip_is_refused(self):
         from unittest import mock
         from custom_components.cosa_local import ha_runtime as hr
+
         bound, configured = [], []
 
         class Backend:
-            def open_pairing(self, seconds): pass
-            def bind_pairing(self, ip): bound.append(ip)
+            def open_pairing(self, seconds):
+                pass
+
+            def bind_pairing(self, ip):
+                bound.append(ip)
+
         r = object.__new__(hr.EntryRuntime)
         r.closed, r.backend, r.refresh = False, Backend(), lambda: None
         r.auto = type('A', (), {'identity': p.DeviceIdentity(E, R, N)})()
         r.pairing_ip = '192.168.0.50'
-        async def fake_provision(*a, **k): return esptouch.EsptouchResult('192.168.0.66', '0a:0b:0c:0d:0e:0f')
-        async def fake_configure(*a, **k): configured.append(a); return True
-        with mock.patch.object(hr.esptouch, 'provision', fake_provision), \
-                mock.patch.object(hr.native_config, 'configure', fake_configure):
+
+        async def fake_provision(*a, **k):
+            return esptouch.EsptouchResult('192.168.0.66', '0a:0b:0c:0d:0e:0f')
+
+        async def fake_configure(*a, **k):
+            configured.append(a)
+            return True
+
+        with (
+            mock.patch.object(hr.esptouch, 'provision', fake_provision),
+            mock.patch.object(hr.native_config, 'configure', fake_configure),
+        ):
             result = await r.native_setup('wifi', 'pw', None, '192.168.0.10')
         self.assertEqual(result, {'result': 'esptouch_ip_mismatch'})
-        self.assertEqual(configured, [])           # the endpoint id never left HA
+        self.assertEqual(configured, [])  # the endpoint id never left HA
         self.assertEqual(bound, ['192.168.0.50'])  # binding stays on the configured device
 
     async def test_native_setup_without_device_ip_closes_unbound_window(self):
@@ -850,10 +1139,17 @@ class SecurityHardeningTests(unittest.IsolatedAsyncioTestCase):
         from custom_components.cosa_local import ha_runtime as hr
 
         class Backend:
-            def __init__(self): self.events = []
-            def open_pairing(self, seconds): self.events.append('open')
-            def bind_pairing(self, ip): self.events.append('bind ' + ip)
-            def close_pairing(self): self.events.append('close')
+            def __init__(self):
+                self.events = []
+
+            def open_pairing(self, seconds):
+                self.events.append('open')
+
+            def bind_pairing(self, ip):
+                self.events.append('bind ' + ip)
+
+            def close_pairing(self):
+                self.events.append('close')
 
         def runtime():
             r = object.__new__(hr.EntryRuntime)
@@ -862,15 +1158,25 @@ class SecurityHardeningTests(unittest.IsolatedAsyncioTestCase):
             r.pairing_ip = None
             return r
 
-        async def no_answer(*a, **k): return None
-        async def two_answers(*a, **k): raise esptouch.MultipleAnswersError('more than one device answered ESPTouch')
-        async def answer(*a, **k): return esptouch.EsptouchResult('192.168.0.66', '0a:0b:0c:0d:0e:0f')
-        async def configure(*a, **k): return False
+        async def no_answer(*a, **k):
+            return None
+
+        async def two_answers(*a, **k):
+            raise esptouch.MultipleAnswersError('more than one device answered ESPTouch')
+
+        async def answer(*a, **k):
+            return esptouch.EsptouchResult('192.168.0.66', '0a:0b:0c:0d:0e:0f')
+
+        async def configure(*a, **k):
+            return False
+
         with mock.patch.object(hr.native_config, 'configure', configure):
             r = runtime()
             with mock.patch.object(hr.esptouch, 'provision', no_answer):
-                self.assertEqual(await r.native_setup('wifi', 'pw', None, '192.168.0.10'), {'result': 'esptouch_timeout'})
-            self.assertEqual(r.backend.events, ['open', 'close'])   # nobody answered: no unbound window left
+                self.assertEqual(
+                    await r.native_setup('wifi', 'pw', None, '192.168.0.10'), {'result': 'esptouch_timeout'}
+                )
+            self.assertEqual(r.backend.events, ['open', 'close'])  # nobody answered: no unbound window left
             r = runtime()
             with mock.patch.object(hr.esptouch, 'provision', two_answers):
                 # Its own result, not the generic "setup failed".
