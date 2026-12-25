@@ -75,7 +75,7 @@ class CosaLocalPanel extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: 'open' });
-    this.#focus = new FocusKeeper(this.shadowRoot);
+    this.#focus = new FocusKeeper(this.shadowRoot, () => this.focusTab());
   }
 
   get t() { return textsFor(this.#hass?.language); }

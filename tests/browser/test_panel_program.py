@@ -456,3 +456,109 @@ def test_only_the_button_that_helps_is_offered_after_a_refused_save(page):
     expect(status(page)).to_have_count(0)
     save(page)
     page.wait_for_function("rows[1]==='5'.repeat(96)&&rows[2][8]==='4'")
+
+
+# ---- messages go when they are no longer true, and stand where the user looks
+
+
+def test_a_mistake_in_a_range_is_forgotten_once_it_is_corrected(page):
+    monday(page)
+    page.locator('summary', has_text='Aralık ekle').click()
+    page.locator('#range-day-0').click()
+    page.locator('#range-apply').click()
+    expect(status(page)).to_have_class('status error')
+    page.locator('#range-day-3').click()
+    expect(status(page)).to_have_count(0)
+    page.locator('#range-start').select_option('80')
+    page.locator('#range-apply').click()
+    expect(status(page)).to_have_class('status error')
+    page.locator('#range-end').select_option('90')
+    expect(status(page)).to_have_count(0)
+
+
+def test_missing_days_to_copy_to_are_forgotten_once_chosen(page):
+    monday(page)
+    page.locator('summary', has_text='başka günlere').click()
+    page.locator('#copy-apply').click()
+    expect(status(page)).to_have_class('status error')
+    page.locator('#copy-day-4').click()
+    expect(status(page)).to_have_count(0)
+
+
+@pytest.mark.parametrize('then', ['undo', 'select', 'block'])
+def test_nothing_changed_goes_with_the_next_action(page, then):
+    paint(page)
+    page.locator('[data-cell="200"]').dispatch_event('click')
+    page.locator('[data-paint="away"]').click()
+    expect(status(page)).to_have_class('status ok')
+    if then == 'undo':
+        page.locator('#draft-undo').click()
+    elif then == 'select':
+        page.locator('[data-cell="300"]').dispatch_event('click')
+    else:
+        page.locator('#block-0').click()
+    expect(status(page)).to_have_count(0, timeout=500)
+
+
+def below(page, first, second):
+    """How far ``second`` begins below the end of ``first``."""
+    upper, lower = page.locator(first).bounding_box(), page.locator(second).bounding_box()
+    return lower['y'] - upper['y'] - upper['height']
+
+
+def test_messages_about_a_template_stand_beside_it(open_panel):
+    page = open_panel(setup=OWN)
+    open_templates(page)
+    page.locator('#own-new').click()
+    page.locator('#own-save').click()
+    expect(status(page)).to_contain_text('1–40 karakterlik')
+    assert 0 <= below(page, '#own-name', '#panelStatus') < 24
+    page.locator('#own-name').fill('Yaz')
+    expect(status(page)).to_have_count(0)
+    page.locator('#own-save').click()
+    expect(status(page)).to_have_text('Şablon kaydedildi.')
+    assert abs(below(page, '#own-new', '#panelStatus')) < 60
+    page.locator('#template-office').click()
+    page.wait_for_timeout(100)
+    page.locator('#template-office').click()  # it is there already
+    expect(status(page)).to_have_class('status ok')
+    assert 0 <= below(page, '#template-office', '#panelStatus') < 90
+
+
+def test_a_template_deleted_elsewhere_leaves_the_list(open_panel):
+    page = open_panel(setup=OWN)
+    open_templates(page)
+    page.locator('#own-edit-own7').click()
+    page.evaluate('templates=[]')
+    page.locator('#own-save').click()
+    expect(status(page)).to_contain_text('Bu şablon artık yok')
+    expect(page.locator('#template-own7')).to_have_count(0)
+    expect(status(page)).to_contain_text('Bu şablon artık yok')
+
+
+# ---- the keyboard keeps a place when a button is gone
+
+
+@pytest.mark.parametrize('button', ['#draft-save', '#draft-undo'])
+def test_the_focus_goes_to_the_tab_when_the_save_bar_leaves(page, button):
+    paint(page)
+    page.locator(button).focus()
+    page.keyboard.press('Enter')
+    if button == '#draft-save':
+        page.keyboard.press('Enter')  # yes
+        expect(status(page)).to_have_text('Program kaydedildi.')
+    expect(page.locator('.saveBar')).to_have_count(0)
+    assert page.evaluate('ui().shadowRoot.activeElement?.id') == 'tab-program'
+
+
+# ---- a refused command
+
+
+def test_the_click_after_a_refused_command_works(page):
+    """The state is read again at once, not with the next poll."""
+    page.evaluate("option='away';rev='c'.repeat(64)")
+    page.locator('#profile-sleep').click()
+    expect(status(page)).to_contain_text('Durum bu sırada değişti')
+    page.locator('#profile-sleep').click()
+    expect(page.locator('#profile-sleep')).to_have_attribute('aria-checked', 'true')
+    assert commands(page) == ['manual', 'manual']

@@ -115,6 +115,7 @@ export class ProgramDraft {
 
   select(slots) {
     this.chosen = new Set(slots);
+    this.#panel.feedback.dropSuccess();
     this.#panel.render();
   }
 
@@ -189,6 +190,7 @@ export class ProgramDraft {
   toggleBlock({ start, end, profile }) {
     const isOpen = this.blockEdit?.now.start === start;
     this.blockEdit = isOpen ? null : { row: this.rows[this.day], start, end, now: { start, end, profile } };
+    this.#panel.feedback.dropSuccess();
     this.#panel.render();
   }
 
@@ -252,6 +254,7 @@ export class ProgramDraft {
     this.chosen = new Set();
     this.blockEdit = null;
     this.store();
+    this.#panel.feedback.dropSuccess();
     this.#panel.render();
   }
 

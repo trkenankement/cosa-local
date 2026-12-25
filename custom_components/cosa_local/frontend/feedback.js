@@ -184,7 +184,7 @@ export class Feedback {
         atControl && this.explainsPending() ? [resync.explanation(), resync.button('resync-here')] : this.#retryButton(),
         help),
       h('button.round.statusClose', {
-        id: 'status-close', 'aria-label': close, title: close, onclick: event => this.#close(event),
+        id: 'status-close', 'aria-label': close, title: close, onclick: () => this.#close(),
       }, glyph('close')));
   }
 
@@ -197,11 +197,9 @@ export class Feedback {
     }, this.#panel.t.common.tryAgain);
   }
 
-  #close(event) {
+  #close() {
     this.drop();
     this.#panel.render();
-    const byKeyboard = event.detail === 0;
-    if (byKeyboard) this.#panel.focusTab(); // the button is gone; keep a place on the page
   }
 }
 
