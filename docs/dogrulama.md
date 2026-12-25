@@ -22,6 +22,28 @@ Hangi özelliğin hangi cihazda, ne zaman ve nasıl doğrulandığı. Simülasyo
 | OpenTherm ile bağlı Cosa'da su sıcaklığı alanları | **Doğrulanmadı** | Cihaz yok |
 | Başka donanım veya yazılım sürümleri | **Doğrulanmadı** | Cihaz yok |
 
+## v1.3.3
+
+25 Aralık 2026'da Cosa v5 (termostat yazılımı 3.4.0) ve Home Assistant 2026.12.3 ile ısıtma talebi açıkken yeniden başlatmayı sınadık. Günlük sayaçların yalnızca bu testteki artışlarını karşılaştırdık.
+
+1. Haftalık programda ısıtma kapalıyken ayarları ve sayaçları kaydettik. Mevcut bir profili seçerek ısı talebi oluşturduk. Termostat, ısıtma sensörü ve iklim varlığı talebi doğruladı.
+2. İlk açık kaydından Home Assistant duruş olayına kadar **23,353 saniye** geçti. Duruştan sonra geçmişteki açık durumu **35,364 saniye** daha sürdü. Ardından sensör **16,249 saniye** kullanılamadı.
+3. Termostat kendiliğinden bağlandığında ısıtma talebi açıktı. İlk geçerli açık kaydından talebin kapanmasına kadar **12,126 saniye** geçti.
+4. Rölenin kapandığını doğruladık ve haftalık programa döndük. Programın 672 dilimi, program sürümü, dört profil, etkin hedef ve PID ayarları başlangıç kaydıyla eşleşti. Bir başlangıç kaydedildi. Kesintiyle bölünen talep tam çevrim sayılmadı.
+
+| Ölçüm | Testteki süre |
+| --- | ---: |
+| Duruş öncesi ve yeniden bağlantı sonrası gözlenebilir talep | 35,48 sn |
+| Cosa Local saatlik ve günlük sayaç artışı | 35 sn |
+| Home Assistant History Stats yardımcısının artışı | 70,40 sn |
+| Geçmişteki açık durum aralıklarının doğrudan toplamı | 70,84 sn |
+
+Cosa Local ile gözlenebilir süre arasındaki 0,48 saniye fark, saniyelik örnekleme ve tam saniyeye yuvarlamayla uyumlu. Önceki sürümdeki kısmi dakika kaybı bu testte tekrarlanmadı.
+
+Home Assistant yardımcısı Cosa Local'dan **35,40 saniye** fazla saydı. Bu fark, duruştan sonra geçmişte açık görünmeye devam eden 35,36 saniyeye yakın. Yardımcı ile doğrudan geçmiş toplamı arasında ayrıca 0,44 saniye fark gözlendi. Nedeni bu testte ayrıştırılmadı.
+
+Duruş ile ilk geçerli röle kaydı arasındaki 51,61 saniyede bağımsız ölçüm yoktu. İki uçta talep açık olsa da arada kesintisiz sürdüğü doğrulanamaz. Bu test termostatın ısı talebini inceler. Brülörün alev süresini veya gaz tüketimini ölçmez.
+
 ## v1.3.0
 
 25 Aralık 2026'da aynı Cosa v5 ve Home Assistant 2026.12.3 üzerinde Marketplace ile 1.2.0'dan 1.3.0'a geçtik. Yeniden başlatmadan sonra termostat kendiliğinden bağlandı. 29 varlığın kimlikleri, 672 program dilimi, dört profil sıcaklığı ve termostatın açma-kapama aralığı korundu. İstatistik kaydı devam etti.
