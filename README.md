@@ -80,7 +80,7 @@ Cihazı Home Assistant'a yönlendirmek tek başına yetmez. Modemden cihazın in
 | Yöntem | Ne gerekir | Sınırı |
 | --- | --- | --- |
 | Termostatın saati | Hiçbir şey | Ünite ve termostat aynı anda saatini kaybederse geri gelmez |
-| Saati Home Assistant'tan vermek | DNS yönlendirmesi ve boş 80 portu (Home Assistant OS arayüzü varsayılan olarak 8123'tedir) | Güncel sürümde gerçek cihazla henüz doğrulanmadı |
+| Saati Home Assistant'tan vermek | DNS yönlendirmesi ve boş 80 portu (yeni Home Assistant OS kurulumları 2026.8'den beri web arayüzü için de 80'i kullanır; mevcut portu Ayarlar → Sistem → Ağ altında kontrol edin) | Güncel sürümde gerçek cihazla henüz doğrulanmadı |
 | Programı Home Assistant'ın yürütmesi | Tek bir seçenek | Home Assistant kapalıyken program ilerlemez |
 
 Çoğu kullanıcı için **termostatın saati** yeterlidir. Saat sorunu yaşarsanız **Yapılandır → Haftalık program ve manuel mod** sayfasında **Haftalık programı Home Assistant yürütsün** seçeneğini açın. Ayrıntılar [tamamen yerel kullanım](docs/tamamen-yerel.md) sayfasında.
