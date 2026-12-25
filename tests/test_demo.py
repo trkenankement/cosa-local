@@ -80,7 +80,7 @@ class LiveSimulationTests(unittest.IsolatedAsyncioTestCase):
         self.assertGreater(week['coverage'], 0.99)
         self.assertTrue(0.1 < week['ratio'] < 0.6, week['ratio'])
         self.assertGreater(week['starts'], 20)
-        self.assertGreater(stats.summary('previous', 0.5, 'UTC', now=MONDAY.timestamp())['coverage'], 0.99)
+        self.assertGreater(stats.summary(30, 0.5, 'UTC', now=MONDAY.timestamp())['coverage'], 0.99)
         self.assertEqual(len(cold), 168)
         self.assertTrue(18 < house.room < 23)
 

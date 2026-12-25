@@ -104,8 +104,8 @@ async def test_whole_panel_can_be_tried_without_a_device(hass, hass_ws_client, s
     assert float(advice.state) == view['flow']['recommended']
     assert advice.attributes['calculated'] == view['flow']['flow']
     assert (view['flow']['boiler_now'], view['flow']['next_write_at']) == (None, None)
-    month = await ask(2, 'statistics', days='month', tolerance=0.5)
-    assert month['simulation'] and month['heat'] > 0 and month['comparison']['heat'] > 0
+    month = await ask(2, 'statistics', days=30, tolerance=0.5)
+    assert month['simulation'] and month['heat'] > 0
     assert month['efficiency']['available'] and month['hours_stored'] > 1400
 
     await hass.services.async_call(
@@ -117,8 +117,10 @@ async def test_whole_panel_can_be_tried_without_a_device(hass, hass_ws_client, s
     flow = (await ask(3, 'program/get'))['flow']
     assert (flow['boiler_set'], flow['boiler_mode']) == (65, 'fixed')
     assert (await ask(4, 'statistics', days=30, tolerance=0.5))['efficiency']['flow']['saving'] > 0
-    assert (await ask(5, 'statistics/clear', confirm=True))['cleared']
-    assert (await ask(6, 'statistics', days=7, tolerance=0.5))['hours_stored'] == 0
+    # Whichever hour it is, the day before is complete; today's part of it may still be too short.
+    assert (await ask(5, 'statistics', days=1, tolerance=0.5))['comparison']['heat'] > 0
+    assert (await ask(6, 'statistics/clear', confirm=True))['cleared']
+    assert (await ask(7, 'statistics', days=7, tolerance=0.5))['hours_stored'] == 0
 
 
 async def test_climate_errors_use_translated_messages(hass, simulation, monkeypatch):
@@ -337,15 +339,17 @@ async def test_history_ranges_and_explicit_clear(hass, hass_ws_client, simulatio
             await client.send_json({'id': idx, 'entry_id': key, 'type': f'cosa_local/{kind}', **data})
             return await client.receive_json()
 
-        month = await request(1, days='month', tolerance=0.5)
-        assert month['success'] and month['result']['comparison']['heat'] is None
-        assert month['result']['comparison']['same_part'] is None
+        year = await request(1, days='year', tolerance=0.5)
+        assert year['success'] and year['result']['comparison']['heat'] is None
+        assert year['result']['comparison']['same_part'] is None
         invalid = await request(2, days='custom', tolerance=0.5, start='2026-01-02', end='2026-01-01')
         assert not invalid['success']
         refused = await request(3, 'statistics/clear', confirm=False)
         assert not refused['success'] and runtime.statistics.hours
         cleared = await request(4, 'statistics/clear', confirm=True)
         assert cleared['success'] and not runtime.statistics.hours
+        for number, removed in enumerate(('month', 'previous'), 5):  # the panel does not offer them
+            assert (await request(number, days=removed, tolerance=0.5))['error']['code'] == 'invalid_format'
     finally:
         entries[key] = original
 

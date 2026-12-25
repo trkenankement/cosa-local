@@ -644,9 +644,7 @@ def test_unconfirmed_conflict_offers_the_button(page):
     expect(status(page).get_by_role('button', name='Termostattan doğrula', exact=True)).to_be_enabled()
 
 
-@pytest.mark.parametrize('new_backend', [True, False])
-def test_draft_is_locked_only_by_a_changed_program(open_panel, new_backend):
-    page = open_panel(setup='' if new_backend else 'window.oldBackend=true;')
+def test_draft_is_locked_only_by_a_changed_program(page):
     paint(page)
     page.evaluate("mode='schedule';option='away';profiles.home=21;rev='c'.repeat(64)")
     poll(page)
@@ -657,7 +655,7 @@ def test_draft_is_locked_only_by_a_changed_program(open_panel, new_backend):
     page.evaluate("online=true;rev='d'.repeat(64)")
     poll(page)
     expect(page.locator('#draft-save')).to_be_enabled()
-    revision = page.evaluate('oldBackend?rev:programRevision()')
+    revision = page.evaluate('programRevision()')
     save(page)
     expect(status(page)).to_have_text('Program kaydedildi.')
     assert page.evaluate("sent('program/draft')[0].revision") == revision

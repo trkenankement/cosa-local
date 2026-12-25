@@ -81,8 +81,7 @@ export class Feedback {
     const code = half === null || reported === 'stale' ? reported : 'half_applied';
     const text = result[code](result.subject[command.operation], format.celsius(half));
     // Some targets take two commands: with the first one applied, or the state unknown, something may have been sent.
-    const nothingSent = NOTHING_SENT.includes(answer) && !['unconfirmed', 'half_applied'].includes(code)
-      && view?.program_revision !== undefined && !(command.half && !view.available);
+    const nothingSent = Boolean(view?.available) && NOTHING_SENT.includes(answer) && !['unconfirmed', 'half_applied'].includes(code);
     const draftKept = command.operation === 'program' && this.#panel.draft.isDirty();
     this.say('error', draftKept ? `${text} ${result.draftKept}` : text, {
       ...command,

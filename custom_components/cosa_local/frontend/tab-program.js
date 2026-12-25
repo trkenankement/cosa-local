@@ -65,9 +65,9 @@ function compareButtons({ view, draft, t: { program } }, editable) {
     button('conflict-device', program.keepDevice, () => draft.merge(true)));
 }
 
-/** Why the program is read-only: the specific cause when the server names one. */
+/** Why the program is read-only. */
 function lockText({ view, t }) {
-  return t.program.lock[view.lock_reason] ?? t.program.lock[view.reason] ?? t.shell.failure.unavailable;
+  return t.program.lock[view.lock_reason] ?? t.shell.failure.unavailable;
 }
 
 function weekCard(panel, editable) {

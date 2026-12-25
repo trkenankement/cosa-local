@@ -291,7 +291,7 @@ export class ProgramDraft {
     const rows = [...this.rows];
     const wanted = rows.join('');
     await panel.commands.run(
-      { type: 'cosa_local/program/draft', revision: panel.view.program_revision ?? panel.view.revision, rows },
+      { type: 'cosa_local/program/draft', revision: panel.view.program_revision, rows },
       {
         operation: 'program', slot: 'program', retry: () => this.save(), okText: program.saved, sameText: program.same, quiet: true,
         wanted: view => view.rows.join('') === wanted,

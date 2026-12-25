@@ -8,11 +8,7 @@ from .protocol_core.runtime import Unavailable
 
 
 def _lock_reason(controller, snap):
-    """Why the program is read-only, for a specific panel message.
-
-    Finer than the legacy 'reason' ('pending' / 'manual_required'), which is
-    kept unchanged for API compatibility.
-    """
+    """Why the program is read-only; the panel has a text for each."""
     if not controller.writable:
         return 'pending'
     if snap.open_window_state:
@@ -21,27 +17,21 @@ def _lock_reason(controller, snap):
         return 'ventilation'
     if snap.mode not in p.TESTED_MODES:
         return 'mode'
+    if set(snap.program.encode().replace(',', '')) - set(p.CODE_PROFILES):
+        return 'unknown_code'
     return None
 
 
 def program_view(runtime):
     snap = runtime.snapshot()
     if snap is None:
-        return {'available': False, 'simulation': runtime.simulation, 'editable': False, 'reason': 'unavailable'}
+        return {'available': False, 'simulation': runtime.simulation, 'editable': False}
     controller = runtime.controller
-    reason = None
     lock = _lock_reason(controller, snap)
-    if lock == 'pending':
-        reason = 'pending'
-    elif lock is not None:
-        reason = 'manual_required'
-    elif set(snap.program.encode().replace(',', '')) - set(p.CODE_PROFILES):
-        reason = 'unknown_code'
     return {
         'available': True,
         'simulation': runtime.simulation,
-        'editable': reason is None,
-        'reason': reason,
+        'editable': lock is None,
         'lock_reason': lock,
         'revision': controller.control_revision(),
         'program_revision': controller.program_revision(),

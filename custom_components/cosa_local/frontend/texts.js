@@ -406,7 +406,6 @@ const TABLE = {
         'Program yalnız Manuel ve Haftalık program modlarında düzenlenebilir.',
         'The program can only be edited in Manual and Weekly program modes.',
       ],
-      manual_required: ['Program şu anda düzenlenemez.', 'The program cannot be edited right now.'],
       unknown_code: [
         'Bilinmeyen program kodu var. Orijinal program korunuyor; yazma kapalı.',
         'Unknown schedule code. Original schedule retained; editing disabled.',

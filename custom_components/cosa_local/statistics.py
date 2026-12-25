@@ -18,7 +18,7 @@ UNLIMITED = 36500  # days; the choice without a limit, harmless for an older ver
 MAX_GAP = 90
 MIN_CYCLES = 3
 MIN_CYCLE_SHARE = 0.8
-PREVIOUS = {1: 'yesterday', 'month': 'previous', 'year': 'last_year'}  # running period -> the complete one before it
+PREVIOUS = {1: 'yesterday', 'year': 'last_year'}  # running period -> the complete one before it
 WARM_FROM = 1.0  # C below the target from which a warm-up is timed
 WARM_AT = 0.2  # C below the target that counts as warm
 WARM_LONGEST = 12 * 3600
@@ -284,11 +284,6 @@ class LocalStatistics:
         last = today
         if days == 'custom':
             first, last = date.fromisoformat(start), date.fromisoformat(end)
-        elif days == 'month':
-            first = today.replace(day=1)
-        elif days == 'previous':
-            last = today.replace(day=1) - timedelta(days=1)
-            first = last.replace(day=1)
         elif days == 'yesterday':
             first = last = today - timedelta(days=1)
         elif days == 'year':
@@ -410,16 +405,16 @@ class LocalStatistics:
         }
 
     def same_part(self, days, zone, now=None):
-        """The previous day, month or year up to the same local date and time as now.
+        """The previous day or year up to the same local date and time as now.
 
-        None when the period is not a running one, when the previous month has no
-        such day, or when too little of that part was recorded. Records are
-        hourly; of the hour in which the part ends, the share before it counts.
+        None when the period is not a running one or when too little of that part
+        was recorded. Records are hourly; of the hour in which the part ends, the
+        share before it counts.
         """
         if days not in PREVIOUS:
             return None
         first, end = self._part_before(days, zone, now)
-        if end is None or end - first < ENOUGH:
+        if end - first < ENOUGH:
             return None
         valid = heat = room = target = 0.0
         for hour, row in self.hours.items():
@@ -433,20 +428,17 @@ class LocalStatistics:
         return {'heat': round(heat), 'coverage': coverage, 'room': room / valid, 'target': target / valid}
 
     def _part_before(self, days, zone, now=None):
-        """(start of the previous period, the moment in it that matches now or None)"""
+        """(start of the previous day or year, the moment in it that matches now)"""
         now = datetime.now(timezone.utc).timestamp() if now is None else now
         tz = _zone(zone)
-        start, _ = self.bounds(days, zone, now)
-        first, complete = self.bounds(PREVIOUS[days], zone, now)
+        first, _ = self.bounds(PREVIOUS[days], zone, now)
         local = datetime.fromtimestamp(now, tz)
         if days == 'year':
             leap_day = (local.month, local.day) == (2, 29)
             day = date(local.year - 1, local.month, 28 if leap_day else local.day)
         else:
-            passed = local.date() - datetime.fromtimestamp(start, tz).date()
-            day = datetime.fromtimestamp(first, tz).date() + passed
-        end = datetime.combine(day, local.time(), tzinfo=tz).timestamp()
-        return first, None if end > complete else end
+            day = local.date() - timedelta(days=1)
+        return first, datetime.combine(day, local.time(), tzinfo=tz).timestamp()
 
     def years(self, zone, now=None):
         """This year and the last one month by month, for days alike: [{'month', 'now', 'before'}].

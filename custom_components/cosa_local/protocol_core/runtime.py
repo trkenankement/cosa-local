@@ -781,8 +781,7 @@ class Controller:
     async def apply_program_draft(self, revision: str, rows: list[str]) -> dict[str, Any]:
         """Send a complete draft in one command, confirmed by the device's own program.
 
-        ``revision`` is the program revision the draft was made from; the full
-        control revision is accepted too, it includes the program. No mode
+        ``revision`` is the program revision the draft was made from. No mode
         switch and no retry.
         """
         if type(rows) is not list or len(rows) != 7:
@@ -797,7 +796,7 @@ class Controller:
             snap = self.snapshot()
             if not self.loaded or self.pending or snap is None:
                 raise Unavailable('program unavailable or a write is unconfirmed')
-            if revision not in (self.program_revision(), self.control_revision()):
+            if revision != self.program_revision():
                 raise StaleState('program changed; reload before editing')
             snap.require_normal()
             return await self._save_program_locked(snap.program, draft)
