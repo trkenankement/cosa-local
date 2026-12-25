@@ -105,6 +105,13 @@ def decode_datum(lengths):
 
 
 class EsptouchTests(unittest.TestCase):
+    def test_values_that_cannot_be_sent(self):
+        ok = {'ssid': b'Home', 'password': b'secret', 'bssid': b'\x00' * 6, 'sender_ip': '192.168.1.2'}
+        esptouch.datum_lengths(**ok)
+        for change in ({'ssid': b''}, {'ssid': b'x' * 33}, {'password': b'x' * 65}, {'bssid': b'\x00' * 5}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                esptouch.datum_lengths(**{**ok, **change})
+
     def test_crc8_maxim_check_value(self):
         self.assertEqual(esptouch.crc8(b'123456789'), 0xA1)
 
@@ -501,6 +508,36 @@ class TemplateTests(unittest.TestCase):
         ):
             with self.assertRaises(TemplateError):
                 import_bootstrap(raw)
+
+    def test_startup_file_with_a_missing_part_is_refused(self):
+        def change(*path, value=None):
+            data = json.loads(bootstrap())
+            part = data['messages']
+            for name in path[:-1]:
+                part = part[name]
+            if value is None:
+                del part[path[-1]]
+            else:
+                part[path[-1]] = value
+            return json.dumps(data).encode()
+
+        node = ('nodeSetup', 'payload', 'node')
+        for raw in (
+            change('config'),
+            change('config', 'topic'),
+            change('config', 'payload', 'action', value='configSchedule'),
+            change('config', 'payload', 'endpoint'),
+            change('config', 'payload', 'device', value=[]),
+            change(*node),
+            change(*node, 'id', value='short'),
+            change(*node, 'serialNo'),
+            change(*node, 'macAddress', value=''),
+            change(*node, 'macAddress', value='02-00-00-00-00-01'),
+        ):
+            with self.subTest(raw=raw[:60]), self.assertRaises(TemplateError):
+                import_bootstrap(raw)
+        with self.assertRaises(ValueError):  # settings of another device
+            AutoStartup(import_bootstrap(bootstrap()), DeviceState(p.DeviceIdentity('d' * 24, R, N)))
 
 
 class AutoTransportTests(unittest.IsolatedAsyncioTestCase):

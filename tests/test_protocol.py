@@ -98,6 +98,35 @@ class TestProtocol(unittest.TestCase):
         with self.assertRaises(ValueError):
             unknown.edit_slot(0, 0, 'home')
 
+    def test_a_state_that_cannot_be_is_refused(self):
+        for changes in (
+            {'mode': 'frost'},
+            {'option': 'party'},
+            {'operation_mode': 'cooling'},
+            {'profiles': {'home': 22}},
+            {'profiles': {**BASE.profiles, 'sleep': 33}},
+            {'mode': 'station', 'target': 4},
+            {'open_window_enabled': 1},
+            {'child_lock': 'on'},
+            {'open_window_duration': 16},
+        ):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                dataclasses.replace(BASE, **changes)
+
+    def test_values_of_another_kind_are_refused(self):
+        from datetime import datetime
+
+        for make in (
+            lambda: p.timestamp(datetime(2026, 1, 1)),
+            lambda: p.parse_timestamp('2026-01-01T12:00:00'),
+            lambda: p.WeeklyProgram.decode(['2' * 96] * 7),
+            lambda: PROGRAM.edit_slot(0, 0, 'party'),
+            lambda: p.ventilation_start(dataclasses.replace(BASE, mode='station'), datetime(2026, 1, 1)),
+        ):
+            with self.assertRaises(ValueError):
+                make()
+        self.assertFalse(p.combi_matches(None, {}))
+
     def test_schedule_exact_payload(self):
         trial = PROGRAM.edit_slot(6, 0, 'custom')
         c = p.program_command(BASE, trial)

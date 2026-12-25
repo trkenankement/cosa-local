@@ -20,6 +20,7 @@ from tests.test_local_auto import NODE_REQ as REQ, bootstrap
 ID = p.DeviceIdentity('a' * 24, 'b' * 24, 'c' * 24)
 SUBS = (ID.control_topic, '/remote/' + ID.endpoint, '/device/' + ID.receiver, '/subscription/' + ID.receiver)
 NODE_TOPIC = '/node/' + ID.endpoint
+EVENT_TOPIC = '/event/' + ID.endpoint
 PROFILES = {'home': 22, 'sleep': 19, 'away': 17, 'custom': 23}
 PROGRAM = ','.join(['2' * 96] * 7)
 
@@ -82,40 +83,39 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             '-addext',
             'subjectKeyIdentifier=hash',
         )
-        for name in ('server',):
-            run(
-                'req',
-                '-newkey',
-                'rsa:2048',
-                '-nodes',
-                '-subj',
-                '/CN=' + ('localhost' if name == 'server' else name),
-                '-keyout',
-                name + '.key',
-                '-out',
-                name + '.csr',
-            )
-            (cls.path / (name + '.ext')).write_text(
-                'basicConstraints=CA:FALSE\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid\nkeyUsage=digitalSignature,keyEncipherment\nextendedKeyUsage='
-                + ('serverAuth\nsubjectAltName=DNS:localhost\n' if name == 'server' else 'clientAuth\n')
-            )
-            run(
-                'x509',
-                '-req',
-                '-in',
-                name + '.csr',
-                '-CA',
-                'ca.pem',
-                '-CAkey',
-                'ca.key',
-                '-CAcreateserial',
-                '-days',
-                '2',
-                '-out',
-                name + '.pem',
-                '-extfile',
-                name + '.ext',
-            )
+        run(
+            'req',
+            '-newkey',
+            'rsa:2048',
+            '-nodes',
+            '-subj',
+            '/CN=localhost',
+            '-keyout',
+            'server.key',
+            '-out',
+            'server.csr',
+        )
+        (cls.path / 'server.ext').write_text(
+            'basicConstraints=CA:FALSE\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid\n'
+            'keyUsage=digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectAltName=DNS:localhost\n'
+        )
+        run(
+            'x509',
+            '-req',
+            '-in',
+            'server.csr',
+            '-CA',
+            'ca.pem',
+            '-CAkey',
+            'ca.key',
+            '-CAcreateserial',
+            '-days',
+            '2',
+            '-out',
+            'server.pem',
+            '-extfile',
+            'server.ext',
+        )
 
     async def asyncSetUp(self):
         self.storage = tempfile.TemporaryDirectory()
@@ -731,3 +731,62 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             await self.t.start('127.0.0.1', 0)  # already listening
         with self.assertRaises(ValueError):
             self.t.open_pairing(0)
+
+    async def test_debug_log_tells_what_came_in_without_naming_the_home(self):
+        await self.start()
+        with self.assertLogs('custom_components.cosa_local', 'DEBUG') as logged:
+            r, wr = await self.ready()
+            await self.telemetry(wr, temperature=20.7, humidity=51, hasTime='nuvia')
+            details = {'bootReason': 'poweron', 'ssid': 'HomeNetwork'}
+            await self.event(wr, {'action': 'event', 'event': {'event': 'boot', 'details': details}}, EVENT_TOPIC)
+            await self.event(wr, {'action': 'event', 'event': {'event': 'HomeNetwork!', 'details': 5}}, EVENT_TOPIC)
+            await self.event(wr, {'action': 'hello'}, 'somewhere/HomeNetwork')
+            await self.event(wr, {'action': 'hello'}, ID.telemetry_topic)
+            await self.telemetry(wr, node=ID.node, batteryVoltage=3.1)
+            await self.send(wr, w.packet(0xC0))
+            self.assertEqual(await self.receive(r), (0xD0, b''))  # none of it ends the session
+        text = '\n'.join(logged.output)
+        self.assertIn("event boot {'bootReason': 'poweron'}", text)
+        self.assertIn('ignored publication on', text)
+        for private in ('HomeNetwork', ID.endpoint, ID.receiver, ID.node, REQ['macAddress'], REQ['serialNo']):
+            self.assertNotIn(private, text)
+
+    async def test_weather_question_is_answered_only_with_a_real_temperature(self):
+        await self.start()
+        r, wr = await self.ready()
+
+        def fail():
+            raise RuntimeError('synthetic')
+
+        for source in (None, fail, lambda: None, lambda: 'mild', lambda: 90, lambda: True):
+            self.t.outdoor_temperature = source
+            await self.event(wr, {'action': 'WeatherInfoRequest'}, EVENT_TOPIC)
+        self.t.outdoor_temperature = lambda: 7.46
+        await self.event(wr, {'action': 'WeatherInfoRequest'}, EVENT_TOPIC)
+        _, raw = w.parse_publish(*(await self.receive(r)))  # the first and only answer
+        self.assertEqual(w.decode_json(raw), {'action': 'WeatherInfoResponse', 'updates': {'temperature': 7.5}})
+
+    async def test_unknown_packet_ends_the_session(self):
+        await self.start()
+        r, wr = await self.ready()
+        await self.send(wr, w.packet(0xA2, b'\x00\x01'))
+        self.assertEqual(await asyncio.wait_for(r.read(1), 2), b'')
+
+    async def test_nothing_to_drop_without_a_session(self):
+        await self.start()
+        await self.t.drop_session()
+        self.assertFalse(await self.t._take_over())
+        r, wr = await self.ready()
+        session = self.t._session
+        await self.t.drop_session()
+        self.assertEqual(await asyncio.wait_for(r.read(1), 2), b'')
+        with self.assertRaises(ConnectionError):
+            await self.t._send(session, b'late')
+
+    async def test_port_in_use_is_reported_and_closed(self):
+        await self.start()
+        second = LocalMQTT(ID, self.auth, self.ctx(), self.store, auto=startup())
+        with self.assertRaises(OSError):
+            await second.start('127.0.0.1', self.port)
+        self.assertIsNone(second._listener)
+        await second.close()

@@ -595,6 +595,79 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.c.pending)
         self.assertFalse(self.store.value)
 
+    async def test_review_race_on_a_full_disk_stays_unconfirmed(self):
+        self.c.pending = self.store.value = True
+
+        def change(value):
+            if value is False:
+                self.receiver(openWindowDuration=30)
+                self.store.fail = True
+
+        self.store.hook = change
+        with self.assertLogs('custom_components.cosa_local', 'ERROR'), self.assertRaises(Unavailable):
+            await self.c.reconcile()
+        self.assertTrue(self.c.pending)
+
+    async def test_review_that_is_cancelled_is_finished(self):
+        self.c.pending = self.store.value = True
+        started, release = asyncio.Event(), asyncio.Event()
+        save = self.store.save_pending
+
+        async def slow(value):
+            started.set()
+            await release.wait()
+            await save(value)
+
+        self.store.save_pending = slow
+        review = asyncio.create_task(self.c.reconcile())
+        await started.wait()
+        review.cancel()
+        await asyncio.sleep(0)
+        self.assertFalse(review.done())
+        release.set()
+        with self.assertRaises(asyncio.CancelledError):
+            await review
+        self.assertFalse(self.c.pending or self.store.value)
+
+    async def test_review_needs_live_state(self):
+        self.c.disconnected(self.session)
+        with self.assertRaises(Unavailable):
+            await self.c.reconcile()
+        self.assertIsNone(self.c.control_revision())
+
+    async def test_marker_that_cannot_be_cleared_is_kept(self):
+        c = Controller(ID, self.transport, self.store, timeout=0.04, auto_reconcile=True)
+        self.store.value = True
+        await c.initialize()
+        self.c, self.session = c, c.connected()
+        self.seed()
+        self.store.fail = True
+        with self.assertLogs('custom_components.cosa_local', 'ERROR'):
+            await c.settle()
+        self.assertTrue(c.pending and not c._lock.locked())
+        self.store.fail = False
+        await c.settle()
+        self.assertFalse(c.pending or self.store.value)
+
+    async def test_wrong_use_is_refused(self):
+        with self.assertRaises(ValueError):
+            Controller(ID, self.transport, self.store, timeout=0)
+        with self.assertRaises(RuntimeError):
+            await self.c.initialize()
+        with self.assertRaises(ValueError):
+            await Controller(ID, self.transport, MemoryStore('yes')).initialize()
+        for revision in (None, 'short'):
+            with self.assertRaises(ValueError):
+                await self.c.apply_program_draft(revision, ['3' * 96] * 7)
+        with self.assertRaises(ValueError):
+            await self.c.apply_program_draft('0' * 64, ['9' * 96] * 7)
+
+    async def test_program_of_another_kind_hides_the_state(self):
+        for schedule, kind in ((PROGRAM, 7), (PROGRAM, None), ('2' * 10, 4)):
+            self.seed()
+            self.receiver(schedule=schedule, schedulePresetType=kind)
+            self.assertIsNone(self.c.snapshot())
+
     async def test_review_noop_does_not_write_disk(self):
         await self.c.reconcile()
         self.assertEqual(self.store.history, [])
