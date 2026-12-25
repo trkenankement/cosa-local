@@ -102,6 +102,8 @@ Cihazı Home Assistant'a yönlendirmek tek başına yetmez. Modemden cihazın in
 
 Hedefi 17 °C'den 23 °C'ye yükselttiğimizde termostat ısıtma talebi gönderdi. Haftalık programa dönünce hedef yeniden 17 °C oldu ve talep sona erdi. Home Assistant geçmişinde talep **15,8 saniye** sürdü. [Testin ayrıntıları](docs/dogrulama.md#v120)
 
+Haftalık programda iki farklı günü tek komutla değiştirdik. Termostat iki değişikliği birlikte onayladı. Eski programı geri yüklediğimizde 672 zaman diliminin tamamı yedekle eşleşti.
+
 ## Bilinen sınırlar
 
 - Gerçek cihaz denemeleri tek bir cihazla yapıldı: Cosa v5, `KKU1_230V`, yazılım 3.4.0. Diğer donanım ve yazılımlar doğrulanmadı.

@@ -8,7 +8,7 @@ Hangi özelliğin hangi cihazda, ne zaman ve nasıl doğrulandığı. Simülasyo
 | --- | --- | --- |
 | Bağlantı ve eşleşme (MQTT / TLS 8883) | Doğrulandı | Cihaz bağlı ve eşli; 11 Aralık 2026'dan beri çalışıyor |
 | Mod ve profil değişimi, hedef sıcaklık | Doğrulandı | Aynı kurulum, `climate` varlığı |
-| Haftalık program yazımı | Doğrulandı | Programlar cihaza doğru yazıldı (20 Aralık 2026). 1.2.0 ile gelen tek komutla kayıt gerçek cihazda **denenmedi** |
+| Haftalık program yazımı | Doğrulandı | İlk yazım 20 Aralık 2026'da doğrulandı. 25 Aralık'ta 1.2.0 ile [tek komutla kayıt ve geri yükleme](#tek-komutla-kayıt) denendi. |
 | Pencere algılama ve havalandırma süresi ayarı | Doğrulandı (ayar) | Ayar değerleri cihazdan geri okunuyor |
 | Termostat aç/kapa aralığı (PID) yazımı | Doğrulandı | 0,2 → 0,3 → 0,2 yazıldı, ısıtma ayarı değişmedi |
 | Cihaz saati ve sıçramalar | Gözlendi, açıklanmadı | [Protokol](protokol.md#saat-sıçramaları-2026-12-0708-gözlemi-hastime-boot): saat bazen yaklaşık 174-198 s basamak atlıyor |
@@ -36,7 +36,18 @@ Marketplace üzerinden 1.1.0'dan 1.2.0'a güncelledik. Home Assistant yeniden ba
 
 Home Assistant geçmişinde ısıtma talebi **15,8 saniye** sürdü. Günlük sayaç da aynı süreyi kaydetti. Bu süre termostatın ısıtma talebini gösterir. Kombinin alev alıp almadığını bağımsız bir sensörle ölçmedik.
 
-Test sonunda yedi günün tüm zaman dilimleri ve dört profil sıcaklığı test öncesi kayıtla birebir eşleşti. Bağlantı kopmadı, bekleyen komut veya inceleme gerektiren yazma kalmadı. Mevcut programı geri okuduk. 1.2.0'ın tek komutla haftalık program yazma özelliğini bu cihazda denemedik.
+Test sonunda yedi günün tüm zaman dilimleri ve dört profil sıcaklığı test öncesi kayıtla birebir eşleşti. Bağlantı kopmadı, bekleyen komut veya inceleme gerektiren yazma kalmadı.
+
+### Tek komutla kayıt
+
+Aynı gün panelin kullandığı `cosa_local/program/draft` çağrısıyla haftalık programı gerçek termostata yazdık. Önce yedi günü yedekledik. Cumartesi ve pazar için birer 15 dakikalık dilimi Uyku'dan Dışarıda'ya çevirdik. Her kayıtta 672 dilimin tamamını tek komutla gönderdik.
+
+| İşlem | Onaylanan değişiklik | Cihaz onay süresi | Geri okuma |
+| --- | --- | --- | --- |
+| İki günü birlikte değiştirme | 2/2 | 344 ms | 672 dilim taslakla eşleşti |
+| Yedekteki haftayı geri yükleme | 2/2 | 42 ms | 672 dilim yedekle eşleşti |
+
+Son okumada programın sürüm kimliği ve dört profil sıcaklığı da başlangıç değerleriyle eşleşti. İki kayıtta da çakışma veya bekleyen yazma yoktu. Etkin dilimi değiştirmedik. Hedef 17 °C'de kaldı ve ısıtma talebi oluşmadı.
 
 ## Yeni bir doğrulama eklemek
 

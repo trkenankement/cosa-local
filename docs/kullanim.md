@@ -11,7 +11,7 @@
 - Kayıt sırasında gelen bir otomasyon hata vermez, kayıttan sonra uygulanır.
 - Sık kullandığınız programları **Hazır programlar** bölümünde kendi adınızla şablon olarak saklayabilirsiniz (en çok 20 tane). Bir şablonu uygulamak yalnız taslağı değiştirir; termostata yazmak için yine **Kaydet**'i seçin. Şablonları Home Assistant saklar; cihazın kaydını silerseniz onlar da silinir.
 
-Tek komutla kayıt sentetik bir termostatla denendi, gerçek termostatta henüz denenmedi ([doğrulama kaydı](dogrulama.md)).
+Tek komutla kayıt ve eski programı geri yükleme, Cosa Local 1.2.0 ile gerçek bir Cosa v5 üzerinde [doğrulandı](dogrulama.md#tek-komutla-kayıt).
 
 ## Hedef sıcaklık
 
