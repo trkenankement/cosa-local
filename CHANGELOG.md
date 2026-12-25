@@ -32,6 +32,7 @@ Yeni panel, yeni kurulum ve baştan sona düzeltilmiş kod. Sentetik termostatla
 - Havalandırma termostat kartında görünür. Isıtma sensörü "Açık / Kapalı" yazar. Varlıkların kendi simgeleri var.
 - Birden çok Cosa ayrı adlarla görünür. Cihaz adı artık kaydın adıdır; kaydı yeniden adlandırdıysanız cihazda o ad görünür.
 - Home Assistant bir günden uzun kapalı kaldıktan sonra istatistik kaydı devam eder.
+- **Önerilen petek suyu sıcaklığı** sensörü panelin önerdiği değeri gösterir. Kombi elle ayarlanıyorsa bu, günlerce yeten yuvarlak değerdir; o an için hesaplanan sıcaklık artık sensörün `calculated` özniteliğindedir. Bu sensörü otomasyonda kullanıyorsanız kontrol edin.
 - **Simülasyon** ısınan, soğuyan ve programı izleyen bir ev gösterir; geçmişi örnek veridir.
 
 ### Kod

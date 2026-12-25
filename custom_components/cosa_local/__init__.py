@@ -140,6 +140,7 @@ def _start_timers(hass, runtime, control, clock_tick):
     from homeassistant.helpers.event import async_track_time_interval
     from homeassistant.util import dt as dt_util
     from . import statistics_ha
+    from .flow_ha import TICK
 
     advisor = runtime.flow_advisor
 
@@ -159,7 +160,7 @@ def _start_timers(hass, runtime, control, clock_tick):
     if control is not None:
         runtime.remove_control_tick = async_track_time_interval(hass, control_tick, timedelta(seconds=20))
     if advisor is not None:
-        runtime.remove_flow_tick = async_track_time_interval(hass, flow_tick, timedelta(seconds=60))
+        runtime.remove_flow_tick = async_track_time_interval(hass, flow_tick, timedelta(seconds=TICK))
 
 
 def _close_at_shutdown(hass, entry, runtime):

@@ -110,6 +110,7 @@ class FlowSensor(CosaEntity, SensorEntity):
     # Explanatory values change every minute; keep them out of the recorder.
     _unrecorded_attributes = frozenset(
         {
+            'calculated',
             'condensing',
             'curve',
             'limit',
@@ -140,11 +141,15 @@ class FlowSensor(CosaEntity, SensorEntity):
 
     @property
     def native_value(self):
-        return None if self._report is None else self._report['flow']
+        return None if self._report is None else self._report['recommended']
 
     @property
     def extra_state_attributes(self):
-        return None if self._report is None else {k: v for k, v in self._report.items() if k != 'flow'}
+        if self._report is None:
+            return None
+        attributes = {k: v for k, v in self._report.items() if k not in ('flow', 'recommended')}
+        # The value of this moment; the state is what the panel recommends to set.
+        return {**attributes, 'calculated': self._report['flow']}
 
     @property
     def available(self):

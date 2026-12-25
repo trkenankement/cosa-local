@@ -100,6 +100,10 @@ async def test_whole_panel_can_be_tried_without_a_device(hass, hass_ws_client, s
     view = await ask(1, 'program/get')
     assert view['control']['temperature'] and len({code for row in view['rows'] for code in row}) == 3
     assert view['flow']['manual'] and view['boiler_entity'] and view['mode_entity']
+    advice = hass.states.get(entity_id(hass, 'sensor', simulation, 'flow_temperature'))
+    assert float(advice.state) == view['flow']['recommended']
+    assert advice.attributes['calculated'] == view['flow']['flow']
+    assert (view['flow']['boiler_now'], view['flow']['next_write_at']) == (None, None)
     month = await ask(2, 'statistics', days='month', tolerance=0.5)
     assert month['simulation'] and month['heat'] > 0 and month['comparison']['heat'] > 0
     assert month['efficiency']['available'] and month['hours_stored'] > 1400

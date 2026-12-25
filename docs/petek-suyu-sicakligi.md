@@ -12,7 +12,7 @@ Cosa Local üç terimi toplayıp sınırlar arasında tutar:
 gidiş suyu = ısıtma eğrisi + oda düzeltmesi + öğrenilen kaydırma
 ```
 
-Sonuç **Önerilen petek suyu sıcaklığı** sensöründe ve panelin Cihaz sekmesinde görünür. Sensörün öznitelikleri her terimi ayrı ayrı gösterir. Kullanım (musluk) suyu bu hesaba dahil değildir.
+Sonuç **Önerilen petek suyu sıcaklığı** sensöründe ve panelin Cihaz sekmesinde görünür; ikisi aynı değerdir. Kombiyi elle ayarlıyorsanız bu, haftanın en soğuk saatine yeten yuvarlak değerdir. Kombiye Home Assistant yazıyorsa o an gereken değerdir. O an için hesaplanan değer sensörün `calculated` özniteliğinde her zaman vardır; öteki öznitelikler her terimi ayrı ayrı gösterir. Kullanım (musluk) suyu bu hesaba dahil değildir.
 
 ## Isıtma eğrileri
 
