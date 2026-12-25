@@ -166,7 +166,7 @@ class StatePersistenceTests(unittest.IsolatedAsyncioTestCase):
 
         runtime = self.runtime(lambda _: None, load=load)
         with self.assertLogs('custom_components.cosa_local', 'ERROR') as logged:
-            runtime.paired(SimpleNamespace(client_id='x', credentials_sha256=b'x' * 32, credentials_salt=None))
+            runtime.paired(SimpleNamespace(client_id='x', credential_digest=b'x' * 32, credentials_salt=b's' * 32))
             await runtime._pair_task
         self.assertIn('could not save device pairing (OSError)', logged.output[0])
         self.assertNotIn('secret path', logged.output[0])

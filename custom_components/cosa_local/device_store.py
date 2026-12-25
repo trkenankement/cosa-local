@@ -79,9 +79,12 @@ def validate_profile(obj: Any) -> dict[str, Any]:
     if peer is not None and (
         not isinstance(peer, dict)
         or not isinstance(peer.get('client_id'), str)
-        or not re.fullmatch(r'[0-9a-f]{64}', str(peer.get('credential_digest_sha256')))
-        or ('credential_salt' in peer and not re.fullmatch(r'[0-9a-f]{64}', str(peer['credential_salt'])))
+        or not 1 <= len(peer['client_id']) <= 128
+        or not re.fullmatch(r'[0-9a-f]{64}', str(peer.get('credential_pbkdf2_sha256')))
+        or not re.fullmatch(r'[0-9a-f]{64}', str(peer.get('credential_salt')))
     ):
+        raise StoreError('invalid peer enrollment')
+    if 'pairing_required' in obj and (obj['pairing_required'] is not True or peer is not None):
         raise StoreError('invalid peer enrollment')
     services = obj.get('services')
     if (
@@ -150,9 +153,18 @@ class DeviceStore:
         if raw is None:
             raise StoreError('device profile missing')
         try:
-            return validate_profile(json.loads(raw))
+            profile = json.loads(raw)
         except (json.JSONDecodeError, UnicodeDecodeError):
             raise StoreError('device profile corrupt') from None
+        peer = profile.get('peer') if isinstance(profile, dict) else None
+        if isinstance(peer, dict) and 'credential_digest_sha256' in peer and 'credential_pbkdf2_sha256' not in peer:
+            # Drop the old verifier without opening an unattended pairing window.
+            profile['peer'] = None
+            profile['pairing_required'] = True
+            self.save(profile)
+            _LOGGER.warning('Cosa Local: pair the device again to finish the security update')
+            return profile
+        return validate_profile(profile)
 
     def save(self, profile: dict) -> None:
         write_private(self.directory, 'device.json', _json(validate_profile(profile)))
@@ -216,9 +228,8 @@ class DeviceStore:
         peer = profile.get('peer')
         if not peer:
             return None
-        salt = peer.get('credential_salt')
         return PeerAuth(
             peer['client_id'],
-            credentials_sha256=bytes.fromhex(peer['credential_digest_sha256']),
-            credentials_salt=bytes.fromhex(salt) if salt else None,
+            credential_digest=bytes.fromhex(peer['credential_pbkdf2_sha256']),
+            credentials_salt=bytes.fromhex(peer['credential_salt']),
         )

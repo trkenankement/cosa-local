@@ -480,6 +480,35 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
     saved = await hass.async_add_executor_job(store.load_state)
     assert saved['endpoint']['homeTemperature'] == PROFILES['home']
     assert saved['endpoint']['customTemperature'] == 22.4
+
+    def seed_previous_version_profile():
+        profile['peer'] = {
+            'client_id': 'cosa-client',
+            'credential_digest_sha256': 'aa' * 32,
+            'credential_salt': 'bb' * 32,
+        }
+        profile['services']['clients'] = ['127.0.0.1']
+        ds.write_private(directory, 'device.json', json.dumps(profile).encode())
+
+    await hass.async_add_executor_job(seed_previous_version_profile)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    runtime = entry.runtime_data
+    assert runtime.pairing_ip == '127.0.0.1'
+    assert not runtime.diagnostics()['pairing_open']
+    _reader, rejected, ack = await device_login(port)
+    assert ack == (0x20, b'\x00\x05')
+    rejected.close()
+    runtime.open_pairing()
+    _reader, paired, ack = await device_login(port)
+    assert ack == (0x20, b'\x00\x00')
+    await runtime._pair_task
+    saved_profile = await hass.async_add_executor_job(store.load)
+    assert 'pairing_required' not in saved_profile
+    assert 'credential_digest_sha256' not in saved_profile['peer']
+    assert ds.DeviceStore.peer_auth(saved_profile).accepts(w.Connect('cosa-client', E, b'device-secret', 60))
+    paired.close()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert await hass.async_add_executor_job(store.load_state) == saved
     await hass.async_add_executor_job(request_cleanup)
 
 

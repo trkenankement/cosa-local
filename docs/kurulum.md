@@ -79,7 +79,8 @@ Bütün ayarlar **Ayarlar → Cihazlar ve hizmetler → Cosa Local → Yapıland
 
 1. [Sürüm notlarına](../CHANGELOG.md) bakın ve yapılandırmanızı yedekleyin. 2.0.0, 1.0 öncesinde elle onaylanmış eski kayıtları açmaz. Bu durum için Onarımlar bildirimi görürseniz eski sürümde erişebildiğiniz kayıtları önce yedekleyin ve gerekiyorsa CSV olarak indirin. Sonra yeniden kurulum adımlarını izleyin.
 2. Sürümü **Ayarlar → Güncellemeler** veya **Marketplace → Cosa Local** üzerinden yükleyin. Yeni sürüm listede henüz görünmüyorsa Marketplace paket sayfasında gösterilen sürümü kontrol edin. Home Assistant isterse Core'u yeniden başlatın.
-3. Paneli yenileyin. Alt kısımdaki çalışan sürümü, **Bağlı** durumunu, oda sıcaklığını, haftalık programı ve geçmiş grafiği kontrol edin. Olağan bir yükseltmede mevcut entegrasyon kaydını silmeyin; ayarlar ve Cosa Local istatistikleri o kayda bağlıdır.
+3. 2.0.0 veya daha eski bir sürümden geçiyorsanız **Ayarlar → Cihazlar ve hizmetler → Cosa Local → Yapılandır → Cosa'nın bağlanmasına izin ver** yoluyla bir kez yeniden eşleştirin. Cosa zaten bu Home Assistant adresine bağlanıyorsa Wi-Fi bilgilerini tekrar göndermeniz gerekmez. Bağlanmazsa kontrol ünitesinin bağlantıyı yeniden denemesini bekleyin. Entegrasyon kaydını koruyun, böylece program ve geçmiş istatistikler de yerinde kalır.
+4. Paneli yenileyin. Alt kısımdaki çalışan sürümü, **Bağlı** durumunu, oda sıcaklığını, haftalık programı ve geçmiş grafiği kontrol edin.
 
 ## Yedekleme, geri yükleme ve adres değişikliği
 

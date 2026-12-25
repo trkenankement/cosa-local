@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import unittest
 from unittest import mock
 
-from custom_components.cosa_local.protocol_core import protocol as p
+from custom_components.cosa_local.protocol_core import mqtt_wire as w, protocol as p
 from custom_components.cosa_local.protocol_core.pending_file import FilePendingStore
 from custom_components.cosa_local.protocol_core.transport import LocalMQTT, PeerAuth
 
@@ -24,7 +24,7 @@ class ListenerFailureTests(unittest.IsolatedAsyncioTestCase):
         await store.save_pending(False)
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.minimum_version = ssl.TLSVersion.TLSv1_2
-        auth = PeerAuth('fixture-client', credentials_sha256=PeerAuth.digest_credentials('user', b'secret'))
+        auth = PeerAuth.enroll(w.Connect('fixture-client', 'user', b'secret', 60))
         self.failures = []
         auto = SimpleNamespace(identity=ID, state=SimpleNamespace(unconfirmed=()))
         self.t = LocalMQTT(ID, auth, context, store, auto=auto, on_fatal=lambda: self.failures.append(True))
