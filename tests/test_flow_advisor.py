@@ -264,6 +264,18 @@ class FlowAdvisorTests(unittest.TestCase):
         self.tick(adv, 1060.0)
         self.assertEqual(runtime.flow_report['manual'], comfort)
 
+    def test_a_short_raise_does_not_move_the_weekly_value(self):
+        adv, _, runtime = advisor({}, trim=0.0)
+        self.tick(adv, 3600.0)
+        need, target = runtime.flow_report['need'], runtime.snapshot().target
+        runtime.snapshot().target = target + 4
+        for minute in range(1, 30):
+            self.tick(adv, 3600.0 + 60 * minute)
+        self.assertEqual(runtime.flow_report['need'], need)
+        for minute in range(30, 33):
+            self.tick(adv, 3600.0 + 60 * minute)
+        self.assertGreater(runtime.flow_report['need'], need)
+
     def test_weather_gap_keeps_last_report_stale(self):
         adv, _, runtime = advisor({}, trim=0.0)
         self.tick(adv, 1000.0)

@@ -184,10 +184,12 @@ function tooEarly({ t: { statistics }, stats }, answer) {
 function comfortCard(panel, answer) {
   const { t: { statistics }, format, stats } = panel;
   const share = format.share(answer.comfort);
+  const tolerance = format.celsius(stats.shownTolerance);
   return h('section.surface.comfort', { 'aria-busy': stats.isReading ? 'true' : undefined },
     h('h2', null, statistics.comfort),
     isEnough(answer.eligible)
-      ? [h('div.statVal.big', null, share), h('p.muted', null, statistics.comfortText(share, format.celsius(stats.shownTolerance)))]
+      ? [h('div.statVal.big', null, share), h('p.muted', null, statistics.comfortText(share, tolerance)),
+        answer.above >= 0.01 && h('p.small', { id: 'comfort-above' }, statistics.warmer(format.share(answer.above), tolerance))]
       : tooEarly(panel, answer),
     row('home', statistics.meanRoom, `${format.celsius(answer.room)} / ${format.celsius(answer.target)}`),
     h('p.small', { id: 'tolerance-label' }, statistics.tolerance),

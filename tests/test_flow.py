@@ -188,3 +188,11 @@ class HandSetTests(unittest.TestCase):
         self.assertEqual(flow.calculate(cfg, 22, 5, float('nan'))['room_correction'], 0.0)
         with self.assertRaises(ValueError):
             flow.calculate(cfg, 22, float('nan'))
+
+
+class ClockSetBackTests(unittest.TestCase):
+    def test_a_clock_set_back_waits_one_warm_up_at_most(self):
+        bound = flow.BoundTrim()
+        bound.observe(8 * 86400.0, 21, 20, True, 50, 50)
+        learned = next(m for m in range(2000) if bound.observe(m * 60.0, 21, 20, True, 50, 50))
+        self.assertEqual(learned, 9 * 60)

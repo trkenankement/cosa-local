@@ -21,6 +21,7 @@ WRITE_INTERVAL = 600
 TICK = 60  # s between two ticks (__init__.py)
 WRITE_STEP = 1.0
 COLD_SPAN = 7 * 24 * 3600  # hand setting covers the coldest hour of a week
+TARGET_HOLD = 1800  # a target counts for the hand setting once it was kept this long
 ADVICE_K = 2.0  # raise only when the week needs this much more
 SET_STEP = 5  # hand values in round steps: 40, 45, 50, ...
 LOWER_MARGIN = 6.0  # lower only when the value is this much too high
@@ -138,6 +139,8 @@ class FlowAdvisor:
         # Hourly (hour start, coldest smoothed outdoor, highest target) of the
         # last week; stored, so a restart does not forget the cold nights.
         self.cold = deque(_hours(stored.get('cold')) if entry.options.get('history_outdoor', True) else [])
+        self._target = None  # (target, since, last seen)
+        self._kept_target = self.cold[-1][2] if self.cold else None
         # The live recommendation can use private samples. Neither its hourly
         # minima nor its exponential average may feed the persistent history.
         self.recorded_cold = self.cold.copy()
@@ -319,9 +322,20 @@ class FlowAdvisor:
         self.advice_since, self.advice_sign = None, 0
         self.evidence.clear()
 
+    def _settled_target(self, now, target) -> float:
+        """The target without short raises: a week's hand setting must not follow a minute at 25 C."""
+        held, since, seen = self._target or (None, now, now)
+        if held != target or not 0 <= now - seen <= 600:
+            since = now
+        self._target = (target, since, now)
+        if self._kept_target is None or target <= self._kept_target or now - since >= TARGET_HOLD:
+            self._kept_target = target
+        return self._kept_target
+
     def _record_weather(self, now, sample, target) -> float:
         """Smoothed outdoor temperature; remembers the coldest hours of the week."""
         outdoor = self.outdoor.update(now, sample)
+        target = self._settled_target(now, target)
         self._observe_hour(self.cold, now, outdoor, target)
         if self.entry.options.get('history_outdoor', True):
             recorded = self.recorded_outdoor.update(now, sample)

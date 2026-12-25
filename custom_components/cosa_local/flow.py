@@ -360,6 +360,8 @@ class BoundTrim:
         elif self.last is not None and not 0 < now - self.last <= self.MAX_GAP:
             self.reset()
         self.last = now
+        # The clock was set back: never wait longer than one warm-up.
+        self.ready_at = min(self.ready_at, now + self.WARMUP)
         if now < self.ready_at:
             return False
         if not self.samples:

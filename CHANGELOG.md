@@ -2,6 +2,14 @@
 
 0.13.6, 0.13.13 ve 1.2.1 ayrı sürümler olarak yayımlanmadı.
 
+## 1.3.4
+
+- **Konfor**: Ev ısıtma olmadan hedefin üstünde kalınca konfor artık düşmez. Konfor, odanın yeterince sıcak olduğu süredir: hedefte, üstünde ya da seçtiğiniz fark kadar altında. Hedeften sıcak geçen süre ayrıca yazar. Eski kayıtlar da yeni hesapla gösterilir.
+- **Verim ve tasarruf**: Neredeyse hiç ısıtma gerekmeyen dönemde tahmin gösterilmez. Kendiliğinden sıcak kalan oda, programın kazancını artık eksiye düşürmez.
+- **Petek suyu önerisi**: Hedefi yarım saatten kısa süre yükseltmek, haftalık öneriyi artık yükseltmez. Daha önce kaydedilmiş kısa yükseltmelerin etkisi en geç bir haftada geçer.
+- **Çevrim süresi**: Gece yarısını biraz geçen ısıtma, o günün ya da ayın ortalama çevrim süresini artık gizlemez.
+- Home Assistant'ın saati geri alınırsa petek suyu öğrenmesi en fazla üç saat bekler.
+
 ## 1.3.3
 
 - Home Assistant kapanırken veya bağlantı kesilirken son geçerli ölçüme kadar geçen süre artık kaybolmaz. Önceki sürüm sabit durumlarda kesinti başına yaklaşık bir dakikaya kadar eksik sayabiliyordu. Geçmiş kayıtlar değiştirilmez ve bağlantısız süreye tahmini ısıtma eklenmez.

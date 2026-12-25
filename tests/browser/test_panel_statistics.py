@@ -159,11 +159,25 @@ def test_the_tolerance_is_a_choice_and_keeps_the_page(open_panel):
     )
     page.locator('#tolerance-1').click()
     expect(page.locator('.comfort')).to_contain_text(
-        '±0,5 °C'
+        'en çok 0,5 °C altında'
     )  # still the numbers of the previous choice, and named so
     expect(page.locator('.chart')).to_have_count(1)
-    expect(page.locator('.comfort')).to_contain_text('Sürenin %99 kadarında oda hedefe ±1,0 °C yakındı.')
+    expect(page.locator('.comfort')).to_contain_text(
+        'Sürenin %99 kadarında oda yeterince sıcaktı: hedefte, üstünde ya da en çok 1,0 °C altında.'
+    )
     assert page.evaluate("sent('statistics').at(-1).tolerance") == 1
+
+
+def test_a_warm_day_without_heating(open_panel):
+    page = statistics(
+        open_panel,
+        FULL + "Object.assign(stats,{heat:0,comfort:1,above:0.9,efficiency:{available:false,reason:'no_heating'}});",
+    )
+    expect(page.locator('.comfort .statVal')).to_have_text('%100')
+    expect(page.locator('#comfort-above')).to_have_text(
+        'Sürenin %90 kadarında oda hedeften 0,5 °C ve daha fazla sıcaktı.'
+    )
+    expect(page.locator('#stats-efficiency')).to_contain_text('neredeyse hiç ısıtma gerekmedi')
 
 
 # ---- the period
