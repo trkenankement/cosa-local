@@ -44,6 +44,8 @@ Home Assistant yardımcısı Cosa Local'dan **35,40 saniye** fazla saydı. Bu fa
 
 Duruş ile ilk geçerli röle kaydı arasındaki 51,61 saniyede bağımsız ölçüm yoktu. İki uçta talep açık olsa da arada kesintisiz sürdüğü doğrulanamaz. Bu test termostatın ısı talebini inceler. Brülörün alev süresini veya gaz tüketimini ölçmez.
 
+**Öneriye etkisi.** Sabit petek suyu ayarı değişmedi. Ancak testteki kısa süreli yüksek oda hedefi, [son haftanın en yüksek hedefini kullanan öneri hesabına](petek-suyu-sicakligi.md) girdi. Testten sonra paneldeki öneri bir basamak (5 °C) yükseldi. Bu gözlem tek başına kombi ayarını artırmak için gerekçe değildir. Geçmiş kayıtlar korundu.
+
 ## v1.3.0
 
 25 Aralık 2026'da aynı Cosa v5 ve Home Assistant 2026.12.3 üzerinde Marketplace ile 1.2.0'dan 1.3.0'a geçtik. Yeniden başlatmadan sonra termostat kendiliğinden bağlandı. 29 varlığın kimlikleri, 672 program dilimi, dört profil sıcaklığı ve termostatın açma-kapama aralığı korundu. İstatistik kaydı devam etti.
