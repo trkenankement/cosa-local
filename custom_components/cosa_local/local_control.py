@@ -11,7 +11,7 @@ command path. Nothing new is ever sent to the device: every correction is the sa
   device clock is then irrelevant to scheduling. A change is issued only at a
   scheduled transition (the slot's profile changed), when the option is switched on
   or when the device has left manual, so a manual hold between transitions is left
-  alone. ``ha_schedule`` implies ``manual_guard``.
+  alone. "Weekly program" chosen by the user ends the hold: ``running_profile``. ``ha_schedule`` implies ``manual_guard``.
 
 Never acts during open-window, ventilation or rollback states.
 """
@@ -62,8 +62,15 @@ class LocalControl:
     def active(self) -> bool:
         return self.manual_guard or self.ha_schedule
 
+    def running_profile(self) -> str | None:
+        """Profile of the running slot while HA runs the weekly program."""
+        snap = self.runtime.snapshot()
+        if not self.ha_schedule or snap is None:
+            return None
+        return snap.program.profile_at(*self.slot(self.runtime.local_now()))
+
     @staticmethod
-    def _slot(local_dt) -> tuple[int, int]:
+    def slot(local_dt) -> tuple[int, int]:
         return local_dt.weekday(), (local_dt.hour * 60 + local_dt.minute) // 15
 
     async def attach(self, store):
@@ -116,7 +123,7 @@ class LocalControl:
             _LOGGER.warning('Manual profile could not be saved (%s)', type(err).__name__)
 
     def _crossed_transition(self, program, local_dt, prof):
-        day, slot = self._slot(local_dt)
+        day, slot = self.slot(local_dt)
         current = local_dt.toordinal() * 96 + slot
         if self._slot_seen is None or current <= self._slot_seen:
             return False
@@ -144,7 +151,7 @@ class LocalControl:
         if not self.ha_schedule and snap.mode == 'manual' and snap.option in p.PROFILES:
             self._intent = snap.option
         if self.ha_schedule:
-            day, slot = self._slot(local_dt)
+            day, slot = self.slot(local_dt)
             try:
                 prof = snap.program.profile_at(day, slot)
                 crossed = self._crossed_transition(snap.program, local_dt, prof)
@@ -219,10 +226,14 @@ class LocalControl:
                 )
             if getattr(result, 'result', None) == 'confirmed':
                 self.last_action = dict(
-                    at=local_dt.timestamp(), previous=snap.option, profile=want, scheduled=scheduled
+                    at=local_dt.timestamp(),
+                    previous=snap.option,
+                    previous_mode=snap.mode,
+                    profile=want,
+                    scheduled=scheduled,
                 )
             if scheduled:
-                self._slot_seen = local_dt.toordinal() * 96 + self._slot(local_dt)[1]
+                self._slot_seen = local_dt.toordinal() * 96 + self.slot(local_dt)[1]
                 self._applied = want  # a failed write leaves the transition pending
                 self._apply_slot = False
             _LOGGER.info(

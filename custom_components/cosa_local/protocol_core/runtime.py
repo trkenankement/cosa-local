@@ -76,21 +76,24 @@ class Result:
     timer_delta_seconds: float | None = None
 
 
-@dataclass(frozen=True, repr=False)
+@dataclass(repr=False)
 class _Request:
-    """The state a queued service call was made in."""
+    """A service call that waits for its turn, and the state it expects then:
+    the one it was made in plus what our own confirmed commands changed since."""
 
     session: str | None
     snapshot: p.Snapshot
     band: tuple[Any, Any]
-    saves: int
+    target_profile: str | None  # where a new target went when the call was made
+    program_save: _ProgramSave | None = None  # the last own change, if it was one
+    only_service_calls: bool = True  # nothing but other service calls went ahead
+    refused: bool = False
 
 
 @dataclass(frozen=True, repr=False)
 class _ProgramSave:
     """Our own program save; ``conflict``: another program was reported meanwhile."""
 
-    session: str | None
     before: p.WeeklyProgram
     after: p.WeeklyProgram
     conflict: bool = False
@@ -100,6 +103,25 @@ def _option_follows_program(option: str, new_option: str, save: _ProgramSave) ->
     """Some slot changed from ``option`` to ``new_option`` with this save."""
     old, new = p.PROFILE_CODES[option], p.PROFILE_CODES[new_option]
     return any(pair == (old, new) for pair in zip(save.before.encode(), save.after.encode()))
+
+
+_CONTROL = ('mode', 'option', 'target')
+_CHANGED_BY = {
+    'mode': _CONTROL,
+    'profiles': ('profiles', 'target'),
+    'program': ('program',),
+    'ventilation_on': (*_CONTROL, 'rollback', 'rollback_at'),
+    'ventilation_off': (*_CONTROL, 'rollback', 'rollback_at'),
+    'combi': (),  # the band is not part of the snapshot
+}
+_SETTINGS = {'openWindowEnable': 'open_window_enabled', 'openWindowDuration': 'open_window_duration'}
+
+
+def _changed_fields(command: p.Command) -> tuple[str, ...]:
+    """Snapshot fields a confirmed command changes; any other change is not ours."""
+    if command.kind == 'setting':
+        return tuple(_SETTINGS[name] for name in command.expectation())
+    return _CHANGED_BY[command.kind]
 
 
 class LiveState:
@@ -260,7 +282,7 @@ class LiveState:
         if rollback not in (None, {}) and (
             not isinstance(rollback, dict)
             or set(rollback) != {'mode', 'option'}
-            or rollback.get('mode') not in p.TESTED_MODES
+            or rollback.get('mode') not in p.ROLLBACK_MODES
             or rollback.get('option') not in p.PROFILES
         ):
             return None
@@ -386,8 +408,8 @@ class Controller:
         # settings; raises OSError when that is not possible.
         self.save_unconfirmed: Callable[[frozenset[str]], Awaitable[None]] | None = None
         self._running_save: _ProgramSave | None = None
-        self._last_save: _ProgramSave | None = None  # confirmed without a conflict
-        self._confirmed_saves = 0
+        self._waiting: list[_Request] = []  # service calls, in the order they were made
+        self._serving_request = False
 
     async def initialize(self) -> None:
         if self.loaded:
@@ -786,7 +808,7 @@ class Controller:
         requested = sum(a != b for a, b in zip(before.encode(), draft.encode()))
         if not requested:
             return {'result': 'already_set', 'confirmed': 0, 'requested': 0, 'pending': False, 'conflict': False}
-        self._running_save = _ProgramSave(self.session, before, draft)
+        self._running_save = _ProgramSave(before, draft)
         try:
             await self._execute_locked('program', schedule=draft.encode())
             confirmed = True
@@ -794,9 +816,8 @@ class Controller:
             confirmed = False
         finally:
             save, self._running_save = self._running_save, None
-        if confirmed and not save.conflict:
-            self._last_save = save
-            self._confirmed_saves += 1
+        if save.conflict:
+            self._refuse_waiting()
         return {
             'result': 'confirmed' if confirmed else 'interrupted',
             'confirmed': requested if confirmed else 0,
@@ -817,14 +838,25 @@ class Controller:
     async def execute_request(self, operation: str, **parameters: Any) -> Result:
         """A service call: carried out in the state it was made in.
 
-        It may wait for one of our own program saves; that is the only change
-        it accepts, anything else could give the call another meaning.
+        Calls made at the same time wait for each other and all run, in order
+        and once each. Between the call and its turn only our own confirmed
+        commands may have changed anything; any other change could give the
+        call another meaning.
         """
-        asked = self._current_request()
-        async with self._lock:
-            if not self._still_valid(asked) or (operation == 'manual_target' and not self._same_target(asked)):
-                raise StaleState('state changed while waiting')
-            return await self._execute_bound(self.control_revision(), operation, None, parameters)
+        asked = self._new_request()
+        if asked is not None:
+            self._waiting.append(asked)
+        try:
+            async with self._lock:
+                self._require_valid(asked, operation)
+                self._serving_request = True
+                try:
+                    return await self._execute_bound(self.control_revision(), operation, None, parameters)
+                finally:
+                    self._serving_request = False
+        finally:
+            if asked is not None:
+                self._waiting = [request for request in self._waiting if request is not asked]
 
     async def _execute_bound(self, revision, operation, permit, parameters) -> Result:
         if self.snapshot() is None:
@@ -843,44 +875,68 @@ class Controller:
         finally:
             self._permit = None
 
-    def _current_request(self) -> _Request | None:
+    def _new_request(self) -> _Request | None:
         snap = _lockless(self.snapshot())
-        return None if snap is None else _Request(self.session, snap, self._band(), self._confirmed_saves)
+        return None if snap is None else _Request(self.session, snap, self._band(), p.target_profile(snap))
 
-    def _still_valid(self, asked: _Request | None) -> bool:
-        now = self._current_request()
+    def _require_valid(self, asked: _Request | None, operation: str) -> None:
+        now = self.snapshot()
         if asked is None or now is None:
             raise Unavailable('fresh coherent live state required')
-        if (now.session, now.band) != (asked.session, asked.band):
-            return False
-        return now.snapshot == asked.snapshot or self._only_program_saved(asked, now)
-
-    def _same_target(self, asked: _Request | None) -> bool:
-        """A saved program can turn "Custom and manual" into a permanent change of
-        a profile, or point to another profile. That is not what was asked for."""
-        now = self.snapshot()
-        return now is not None and asked is not None and p.target_profile(now) == p.target_profile(asked.snapshot)
-
-    def _only_program_saved(self, asked: _Request, now: _Request) -> bool:
-        save = self._last_save
-        if (
-            save is None
-            or now.saves == asked.saves
-            or save.session != now.session
-            or asked.snapshot.program not in (save.before, save.after)
-            or now.snapshot.program != save.after
+        self._waiting.remove(asked)
+        if not self._as_expected(asked) or (
+            # A saved program can turn "Custom and manual" into a permanent change of
+            # a profile, or point to another profile; so can the program of Home
+            # Assistant. A scene that selects a preset first means the new profile.
+            operation == 'manual_target'
+            and not asked.only_service_calls
+            and p.target_profile(now) != asked.target_profile
         ):
+            raise StaleState('state changed while waiting')
+
+    def _as_expected(self, request: _Request) -> bool:
+        """Nobody but us has changed anything since the call was made."""
+        now, expected = _lockless(self.snapshot()), request.snapshot
+        if now is None or request.refused or (self.session, self._band()) != (request.session, request.band):
             return False
-        expected = replace(asked.snapshot, program=save.after)
-        if now.snapshot == expected:
+        if now == expected:
             return True
-        # In weekly mode the active profile moves with the running slot.
-        option = now.snapshot.option
+        # In weekly mode the active profile moves with the running slot, some
+        # time after the thermostat confirmed the program.
         return (
-            expected.mode == 'schedule'
-            and _option_follows_program(expected.option, option, save)
-            and now.snapshot == replace(expected, option=option, target=expected.profiles[option])
+            request.program_save is not None
+            and expected.mode == 'schedule'
+            and _option_follows_program(expected.option, now.option, request.program_save)
+            and now == replace(expected, option=now.option, target=expected.profiles[now.option])
         )
+
+    def _refuse_waiting(self) -> None:
+        for request in self._waiting:
+            request.refused = True
+
+    def _check_waiting(self) -> None:
+        """Before a command of ours: what others changed until now must not get
+        mixed up with what the command changes."""
+        now = _lockless(self.snapshot())
+        for request in self._waiting:
+            if self._as_expected(request):
+                request.snapshot = now
+            else:
+                request.refused = True
+
+    def _note_own_change(self, command: p.Command) -> None:
+        """Our command is confirmed: the waiting calls expect what it changed."""
+        now = _lockless(self.snapshot())
+        changed: dict[str, Any] = {name: getattr(now, name) for name in _changed_fields(command)}
+        for request in self._waiting:
+            try:
+                request.snapshot = replace(request.snapshot, **changed)
+            except ValueError:  # it fits only together with a change of somebody else
+                request.refused = True
+            request.program_save = self._running_save if command.kind == 'program' else None
+            request.only_service_calls = request.only_service_calls and self._serving_request
+            if command.kind == 'combi':
+                request.band = self._band()
 
     async def _target_locked(self, base: p.Snapshot, session: str, parameters: dict[str, Any]) -> Result:
         """A new target temperature; see protocol.target_profile."""
@@ -889,7 +945,11 @@ class Controller:
         profile = p.target_profile(base)
         if profile is not None:
             return await self._execute_locked('temperature', profile=profile, value=parameters['value'])
-        return await self._custom_target_locked(base, session, parameters['value'])
+        try:
+            return await self._custom_target_locked(base, session, parameters['value'])
+        except UncertainWrite:
+            self._refuse_waiting()
+            raise
 
     async def _custom_target_locked(self, base: p.Snapshot, session: str, value: Any) -> Result:
         """Set unused Custom, confirm it, then enter manual without changing the program."""
@@ -935,6 +995,7 @@ class Controller:
         command = self._build(base, operation, parameters)
         if matches(base, command, self.live.combi) and command.kind != 'ventilation_on':
             return Result('already_set')
+        self._check_waiting()
         # Mark in memory before awaiting durable persistence. Any failure or
         # cancellation is fail-closed, including a failure before publish.
         self.pending = self._writing = True
@@ -961,6 +1022,8 @@ class Controller:
         finally:
             if not self._wire_sent:
                 self._unreported = frozenset()
+            elif self.pending:
+                self._refuse_waiting()  # nobody knows what became of this command
             self._writing = False
             self._confirmation = None
             self._wire_sent = False
@@ -992,6 +1055,7 @@ class Controller:
                 await self._changed.wait()
                 self._changed.clear()
         self._unreported = frozenset()  # confirmed: only the journal is left to clear
+        self._note_own_change(command)
         self.last_latency_ms = round((self.clock() - sent) * 1000)
         self.last_confirmed_at = int(time())
         return Result('confirmed', self._confirmation.timer_delta_seconds if command.kind == 'ventilation_on' else None)

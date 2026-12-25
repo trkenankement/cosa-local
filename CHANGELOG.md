@@ -19,10 +19,10 @@ Yeni panel, yeni kurulum ve baştan sona düzeltilmiş kod. Sentetik termostatla
 ### Termostat
 
 - **Program tek adımda kaydedilir**: haftanın tamamı bir komutla gider; yarım kayıt kalmaz. O an çalışan saat dilimi de değiştirilebilir.
-- **Otomasyonlar kaydı bekler**: program kaydedilirken gelen Home Assistant komutu kayıttan sonra uygulanır.
+- **Aynı anda gelen Home Assistant komutları sırayla uygulanır**: + düğmesine art arda basmak ya da birkaç ayarı birden değiştiren bir sahne eksiksiz çalışır; program kaydı sürerken gelen komut da bekler. Arada termostat başka bir yerden değiştirilirse bekleyen komut gönderilmez.
 - **"Özel" programda kullanılsa da sıcaklık ayarlanır**: o an çalışan profilin sıcaklığı değişir.
 - **Onay gelmezse ekran açıklar**: "Termostattan doğrula" düğmesi gerçek durumu yeniden okur. Komut kendiliğinden tekrarlanmaz; onayı kaybolan bir değişiklik yeniden bağlanınca geri alınmaz.
-- **"Haftalık programı Home Assistant yürütsün" açılınca** o anki saat dilimi hemen uygulanır.
+- **"Haftalık programı Home Assistant yürütsün" açılınca** o anki saat dilimi hemen uygulanır; elle seçimden sonra "Haftalık program" sizi hemen programa döndürür.
 - Tek bir hatalı oda ya da nem ölçümü ısıtma düğmelerini kapatmaz.
 
 ### Kurulum ve Home Assistant
@@ -32,6 +32,7 @@ Yeni panel, yeni kurulum ve baştan sona düzeltilmiş kod. Sentetik termostatla
 - Havalandırma termostat kartında görünür. Isıtma sensörü "Açık / Kapalı" yazar. Varlıkların kendi simgeleri var.
 - Birden çok Cosa ayrı adlarla görünür. Cihaz adı artık kaydın adıdır; kaydı yeniden adlandırdıysanız cihazda o ad görünür.
 - Home Assistant bir günden uzun kapalı kaldıktan sonra istatistik kaydı devam eder.
+- **Önerilen petek suyu sıcaklığı** sensörü panelin önerdiği değeri gösterir. Kombi elle ayarlanıyorsa bu, günlerce yeten yuvarlak değerdir; o an için hesaplanan sıcaklık artık sensörün `calculated` özniteliğindedir. Bu sensörü otomasyonda kullanıyorsanız kontrol edin.
 - **Simülasyon** ısınan, soğuyan ve programı izleyen bir ev gösterir; geçmişi örnek veridir.
 
 ### Kod

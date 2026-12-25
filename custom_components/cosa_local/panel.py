@@ -18,7 +18,7 @@ from homeassistant.core import CoreState, callback
 from homeassistant.helpers import entity_registry as er
 
 from . import efficiency, flow_ha, statistics_ha
-from .const import DOMAIN
+from .const import DEMO, DOMAIN
 from .program_editor import apply_draft
 from .statistics import PREVIOUS
 from .templates import TemplateError
@@ -90,52 +90,57 @@ async def setup(hass):
         websocket_api.async_register_command(hass, command)
 
 
-async def add_entry(hass, entry):
+async def show_panel(hass):
+    """The panel is there as long as an entry exists, also while none is loaded:
+    without it the browser leaves the page and an unsaved program is lost."""
     data = hass.data[DOMAIN]
     async with data['panel_lock']:
-        if not data['panel_registered']:
-            await panel_custom.async_register_panel(
-                hass,
-                webcomponent_name='cosa-local-panel',
-                frontend_url_path=PANEL_PATH,
-                sidebar_title='Cosa Local',
-                sidebar_icon='mdi:thermostat',
-                module_url=f'{ASSETS_URL}/panel.js',
-                embed_iframe=False,
-                require_admin=True,
-            )
-            data['panel_registered'] = True
-        data['entries'][entry.entry_id] = entry.runtime_data
+        if data['panel_registered'] or not hass.config_entries.async_entries(DOMAIN):
+            return
+        await panel_custom.async_register_panel(
+            hass,
+            webcomponent_name='cosa-local-panel',
+            frontend_url_path=PANEL_PATH,
+            sidebar_title='Cosa Local',
+            sidebar_icon='mdi:thermostat',
+            module_url=f'{ASSETS_URL}/panel.js',
+            embed_iframe=False,
+            require_admin=True,
+        )
+        data['panel_registered'] = True
 
 
-async def remove_entry(hass, entry):
+async def hide_panel_after_last(hass):
     data = hass.data[DOMAIN]
     async with data['panel_lock']:
-        data['entries'].pop(entry.entry_id, None)
-        if not data['entries'] and data['panel_registered']:
+        if data['panel_registered'] and not hass.config_entries.async_entries(DOMAIN):
             frontend.async_remove_panel(hass, PANEL_PATH)
             data['panel_registered'] = False
+
+
+def _entry_state(entry, runtime):
+    """One entry for the panel, loaded or not, with the reason Home Assistant shows."""
+    return {
+        'entry_id': entry.entry_id,
+        'simulation': runtime.simulation if runtime is not None else entry.data.get('kind') == DEMO,
+        # The entry's name in HA (renamable there), so two devices can be told apart.
+        'title': entry.title if isinstance(entry.title, str) else None,
+        'state': entry.state.value,
+        'disabled': entry.disabled_by is not None,
+        'reason': entry.reason,  # English; the key is the one in "exceptions" of the translations
+        'reason_key': entry.error_reason_translation_key,
+        'reason_placeholders': entry.error_reason_translation_placeholders,
+    }
 
 
 @websocket_api.require_admin
 @websocket_api.websocket_command({vol.Required('type'): 'cosa_local/entries'})
 @callback
 def ws_entries(hass, connection, msg):
-    entries = hass.data.get(DOMAIN, {}).get('entries', {})
-
-    def title(entry_id):
-        # The entry's name in HA (renamable there), so two devices can be told apart.
-        entry = hass.config_entries.async_get_entry(entry_id)
-        return entry.title if entry is not None and isinstance(entry.title, str) else None
-
-    connection.send_result(
-        msg['id'],
-        [
-            {'entry_id': key, 'simulation': runtime.simulation, 'title': title(key)}
-            for key, runtime in entries.items()
-            if not runtime.closed
-        ],
-    )
+    entries = [
+        _entry_state(entry, _runtime(hass, entry.entry_id)) for entry in hass.config_entries.async_entries(DOMAIN)
+    ]
+    connection.send_result(msg['id'], sorted(entries, key=lambda entry: entry['state'] != 'loaded'))
 
 
 @websocket_api.require_admin
@@ -157,7 +162,7 @@ def ws_program(hass, connection, msg):
         view['health'] = {**runtime.controller.health_summary(), **runtime.diagnostic_details()}
     view['flow_status'] = _flow_status(hass, runtime)
     if runtime.flow_report is not None:
-        view['flow'] = runtime.flow_report
+        view['flow'] = {**runtime.flow_report, **runtime.flow_advisor.boiler_plan()}
         registry = er.async_get(hass)
 
         def enabled(domain, key):
@@ -278,6 +283,8 @@ async def ws_statistics(hass, connection, msg):
         result['recording'] = runtime.statistics_entry.options.get('history_enabled', True)
         result['hours_stored'] = len(stats.hours)
         result['simulation'] = runtime.simulation
+        # Repairs asks whether the changed clock is right; nothing is added to the history until then.
+        result['clock_question'] = runtime.statistics_clock_issue
         result['size_bytes'] = (
             0 if runtime.simulation else await hass.async_add_executor_job(_file_size, runtime.statistics_store.path)
         )

@@ -18,6 +18,7 @@ from .verified_storage import blocked, report, save_checked
 
 _LOGGER = logging.getLogger(__name__)
 WRITE_INTERVAL = 600
+TICK = 60  # s between two ticks (__init__.py)
 WRITE_STEP = 1.0
 COLD_SPAN = 7 * 24 * 3600  # hand setting covers the coldest hour of a week
 ADVICE_K = 2.0  # raise only when the week needs this much more
@@ -70,6 +71,12 @@ def _hours(stored):
         ):
             out.append(tuple(float(v) for v in item))
     return sorted(out)[-(7 * 24 + 2) :]
+
+
+def _disturbed(snap) -> bool:
+    """Same blockers as the panel, the program editor and local control: an unfinished
+    ventilation rollback is still ventilation even when the mode has already switched back."""
+    return bool(snap.open_window_state or snap.mode == 'ventilation' or snap.rollback or snap.rollback_at)
 
 
 def _hand_value(cfg, need, applied):
@@ -161,6 +168,7 @@ class FlowAdvisor:
         self.evidence = deque()  # (time, heating, target - room), undisturbed only
         self.evidence_target = self.evidence_water = None
         self.written_at = None
+        self.ticked_at = None
         last_sample = stored.get('advice_checked')
         self._last_advice_sample = last_sample if flow.stored_number(last_sample) else None
         self.limit = None
@@ -218,6 +226,8 @@ class FlowAdvisor:
         """Minute tick; ``write=False`` only refreshes the report (hand value
         or mode just changed), without touching a boiler entity."""
         async with self._lock:
+            if write:
+                self.ticked_at = monotonic()
             await self._tick(time() if now is None else now, write)
 
     async def _tick(self, now, write=True) -> None:
@@ -252,6 +262,9 @@ class FlowAdvisor:
             report['mode_uncertain'] = True
         if m.automatic and m.out is None:
             report['output_blocked'] = True
+        # The one value to show: by hand it must do for days, so it is not the one of this moment.
+        by_hand = report.get('manual')
+        report['recommended'] = report['flow'] if by_hand is None else by_hand
         runtime.flow_report = report
         self.last_report = (now, report)
         self.last_flow = report['flow']
@@ -335,9 +348,7 @@ class FlowAdvisor:
             room=runtime.sensor('temperature'),
             heating=heat == 'on' if heat in ('on', 'off') else None,
             modulation=_number(self.hass, options.get('flow_modulation_entity')),
-            # Same blockers as the panel, the program editor and local control: an unfinished
-            # ventilation rollback is still ventilation even when the mode has already switched back.
-            disturbed=bool(snap.open_window_state or snap.mode == 'ventilation' or snap.rollback or snap.rollback_at),
+            disturbed=_disturbed(snap),
             automatic=automatic,
             fixed=fixed,
             out=out,
@@ -540,6 +551,32 @@ class FlowAdvisor:
         if step:
             value = round(low + step * round((value - low) / step), 8)
         return flow.clamp(value, low, high)
+
+    def boiler_plan(self, now=None) -> dict:
+        """What the boiler entity holds and when it is written next, for the panel.
+
+        No time while nothing is to be written: the value is right, it is kept on
+        purpose, a window is open, or the weather is missing.
+        """
+        out = self._output()
+        plan = {'boiler_now': None if out is None else out[0], 'next_write_at': None}
+        report, snap = self.runtime.flow_report, self.runtime.snapshot()
+        if (
+            out is None
+            or snap is None
+            or report is None
+            or report.get('stale')
+            or self.mode_uncertain
+            or self.runtime.boiler_mode == 'fixed'
+            or _disturbed(snap)
+            or self.ticked_at is None
+            or abs(self._bounded(report['flow'], out) - out[0]) < WRITE_STEP
+        ):
+            return plan
+        allowed = self.ticked_at if self.written_at is None else self.written_at + WRITE_INTERVAL
+        ticks = max(1, math.ceil((allowed - self.ticked_at) / TICK))
+        wait = self.ticked_at + ticks * TICK - monotonic()
+        return {**plan, 'next_write_at': round((time() if now is None else now) + max(0, wait))}
 
     async def _write(self, value) -> None:
         """Optional: set a boiler ``number`` entity (OpenTherm, eBUS, ESPHome...)."""

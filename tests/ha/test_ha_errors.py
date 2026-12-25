@@ -4,6 +4,8 @@ Simulation entry only (no sockets). Runs in CI ("ha" job); skips without
 homeassistant.
 """
 
+from dataclasses import replace
+
 import pytest
 
 pytest.importorskip(
@@ -11,8 +13,9 @@ pytest.importorskip(
 )
 from homeassistant import config_entries  # noqa: E402
 from homeassistant.data_entry_flow import FlowResultType  # noqa: E402
-from homeassistant.exceptions import HomeAssistantError  # noqa: E402
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError  # noqa: E402
 from homeassistant.helpers import entity_registry as er  # noqa: E402
+from homeassistant.helpers.translation import async_get_translations  # noqa: E402
 from tests.fakes import FakeRuntime  # noqa: E402
 
 DOMAIN = 'cosa_local'
@@ -97,6 +100,10 @@ async def test_whole_panel_can_be_tried_without_a_device(hass, hass_ws_client, s
     view = await ask(1, 'program/get')
     assert view['control']['temperature'] and len({code for row in view['rows'] for code in row}) == 3
     assert view['flow']['manual'] and view['boiler_entity'] and view['mode_entity']
+    advice = hass.states.get(entity_id(hass, 'sensor', simulation, 'flow_temperature'))
+    assert float(advice.state) == view['flow']['recommended']
+    assert advice.attributes['calculated'] == view['flow']['flow']
+    assert (view['flow']['boiler_now'], view['flow']['next_write_at']) == (None, None)
     month = await ask(2, 'statistics', days='month', tolerance=0.5)
     assert month['simulation'] and month['heat'] > 0 and month['comparison']['heat'] > 0
     assert month['efficiency']['available'] and month['hours_stored'] > 1400
@@ -170,8 +177,6 @@ async def test_each_reason_has_its_own_message_and_log_line(hass, simulation, mo
 
 async def test_requests_that_cannot_be_meant_are_explained(hass, simulation, monkeypatch):
     """E12: these were fixed English sentences in every language."""
-    from homeassistant.exceptions import ServiceValidationError
-    from homeassistant.helpers.translation import async_get_translations
     from custom_components.cosa_local.climate import CosaClimate
     from custom_components.cosa_local.select import DurationSelect
 
@@ -308,7 +313,9 @@ async def test_panel_entries_carry_the_entry_title(hass, hass_ws_client, simulat
     await client.send_json({'id': 1, 'type': 'cosa_local/entries'})
     msg = await client.receive_json()
     assert msg['success']
-    assert msg['result'] == [{'entry_id': simulation.entry_id, 'simulation': True, 'title': 'Salon'}]
+    (entry,) = msg['result']
+    assert (entry['entry_id'], entry['simulation'], entry['title']) == (simulation.entry_id, True, 'Salon')
+    assert (entry['state'], entry['disabled'], entry['reason']) == ('loaded', False, None)
 
 
 async def test_history_ranges_and_explicit_clear(hass, hass_ws_client, simulation):
@@ -551,3 +558,116 @@ async def test_a_clock_change_does_not_stop_the_simulation(hass, simulation, mon
             statistics_ha.tick(runtime)
     assert 'observation skipped' not in caplog.text
     assert not [issue for _, issue in ir.async_get(hass).issues if issue.startswith('statistics_clock')]
+
+
+# ---- a refused call says why ------------------------------------------------
+
+VENTILATION = {'mode': 'ventilation', 'rollback': {'mode': 'manual', 'option': 'home'}}
+CALLS = [
+    ('climate', 'climate', 'set_preset_mode', {'preset_mode': 'sleep'}),
+    ('climate', 'climate', 'set_temperature', {'temperature': 20.5}),
+    ('number', 'profile_away', 'set_value', {'value': 15.5}),
+    ('select', 'duration', 'select_option', {'option': '60'}),
+    ('switch', 'window_detection', 'turn_off', {}),
+]
+
+
+@pytest.fixture
+def state(simulation, monkeypatch):
+    """Makes the thermostat report this state."""
+    controller = simulation.runtime_data.controller
+
+    def change(**fields):
+        snap = replace(controller.live.snapshot(), **fields)
+        monkeypatch.setattr(controller, 'snapshot', lambda: snap)
+        simulation.runtime_data.refresh()
+
+    return change
+
+
+async def refusals(hass, simulation, calls=CALLS):
+    for domain, key, service, data in calls:
+        entity = {'entity_id': entity_id(hass, domain, simulation, key)}
+        with pytest.raises(ServiceValidationError) as err:
+            await hass.services.async_call(domain, service, {**entity, **data}, blocking=True)
+        yield err.value.translation_key
+
+
+@pytest.mark.parametrize(
+    'fields, reason',
+    [
+        (VENTILATION, 'ventilation_running'),
+        ({'open_window_state': True}, 'window_open'),
+        ({**VENTILATION, 'open_window_state': True}, 'window_open'),  # opened by hand: it is the cause
+    ],
+)
+async def test_the_reason_is_ventilation_or_an_open_window(hass, simulation, state, fields, reason):
+    state(**fields)
+    assert [key async for key in refusals(hass, simulation)] == [reason] * len(CALLS)
+    texts = [await async_get_translations(hass, language, 'exceptions', [DOMAIN]) for language in ('en', 'tr')]
+    english, turkish = (text[f'component.{DOMAIN}.exceptions.{reason}.message'] for text in texts)
+    assert english != turkish
+
+
+async def test_a_thermostat_without_a_profile_needs_a_preset_first(hass, simulation, state):
+    state(mode='station')
+    assert [key async for key in refusals(hass, simulation, CALLS[1:])] == ['preset_needed'] * 4
+
+
+async def test_nothing_sent_is_a_refusal_and_not_a_fault(hass, simulation, monkeypatch):
+    """Home Assistant treats a ServiceValidationError as an answer to the caller."""
+    from custom_components.cosa_local.protocol_core.runtime import StaleState, UncertainWrite, Unavailable
+
+    for error, refusal in ((StaleState('x'), True), (Unavailable('x'), True), (UncertainWrite('x'), False)):
+
+        async def fails(*args, error=error, **kwargs):
+            raise error
+
+        monkeypatch.setattr(simulation.runtime_data, 'execute', fails)
+        with pytest.raises(Exception) as err:
+            await hass.services.async_call(
+                'climate',
+                'set_preset_mode',
+                {'entity_id': entity_id(hass, 'climate', simulation, 'climate'), 'preset_mode': 'sleep'},
+                blocking=True,
+            )
+        assert isinstance(err.value, ServiceValidationError) is refusal
+
+
+async def test_panel_knows_that_repairs_waits_for_an_answer(hass, hass_ws_client, simulation):
+    """Recording stood still and the panel did not say that a question was open."""
+    client = await hass_ws_client(hass)
+    for number, asked in enumerate((False, True), 1):
+        simulation.runtime_data.statistics_clock_issue = asked
+        request = {'id': number, 'type': 'cosa_local/statistics', 'entry_id': simulation.entry_id}
+        await client.send_json({**request, 'days': 7, 'tolerance': 0.5})
+        assert (await client.receive_json())['result']['clock_question'] is asked
+    simulation.runtime_data.statistics_clock_issue = False
+
+
+async def test_a_lost_answer_does_not_change_what_the_thermostat_can_do(hass, simulation, state, monkeypatch):
+    """Each unconfirmed setting or open window changed the features of the entity in the
+    registry; Home Assistant warned that it "is updating its capabilities too often"."""
+    registry = er.async_get(hass)
+    climate = entity_id(hass, 'climate', simulation, 'climate')
+    before = registry.async_get(climate)
+    runtime = simulation.runtime_data
+    monkeypatch.setattr(runtime.controller, 'pending', True)
+    assert not runtime.controller.writable
+    runtime.refresh()
+    state(open_window_state=True)
+    await hass.async_block_till_done()
+    after = registry.async_get(climate)
+    assert (after.supported_features, after.capabilities) == (before.supported_features, before.capabilities)
+
+
+async def test_diagnostic_words_are_plain(hass):
+    """The entity said "boot"; the raw value stays the state, for automations."""
+    for language, own_clock, name in (
+        ('tr', 'Kendi saati', 'Son ayar doğrulanmadı'),
+        ('en', 'Its own clock', 'Last setting not confirmed'),
+    ):
+        texts = await async_get_translations(hass, language, 'entity', [DOMAIN])
+        prefix = f'component.{DOMAIN}.entity'
+        assert texts[f'{prefix}.sensor.time_source.state.boot'] == own_clock
+        assert texts[f'{prefix}.binary_sensor.pending.name'] == name

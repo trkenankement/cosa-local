@@ -8,6 +8,7 @@ from homeassistant.helpers.entity import Entity
 from homeassistant.core import callback
 
 from .const import DOMAIN
+from .protocol_core import protocol as p
 from .protocol_core.runtime import StaleState, UncertainWrite, Unavailable, describe
 
 _LOGGER = logging.getLogger(__name__)
@@ -24,8 +25,19 @@ def _message_key(err):
     return 'not_confirmed'
 
 
+def _state_reason(snap):
+    """Why the thermostat takes no setting in this state, or None."""
+    if snap is None:
+        return None
+    if snap.open_window_state:
+        return 'window_open'
+    if snap.mode == 'ventilation' or snap.rollback or snap.rollback_at:
+        return 'ventilation_running'
+    return None if snap.mode in p.TESTED_MODES else 'preset_needed'
+
+
 def invalid(key):
-    """A request that cannot be meant: shown to the user, not logged as a fault."""
+    """A refused request: shown to the user, not logged as a fault."""
     return ServiceValidationError(translation_domain=DOMAIN, translation_key=key)
 
 
@@ -79,9 +91,13 @@ class CosaEntity(Entity):
     async def command(self, action, **parameters):
         if not self.runtime.controller.writable:
             # Same reason the panel shows: the last write is not confirmed yet.
-            raise HomeAssistantError(translation_domain=DOMAIN, translation_key='review_required')
+            raise invalid('review_required')
         try:
             return await self.runtime.execute(action, **parameters)
         except (OSError, ValueError, RuntimeError, TypeError) as err:
             _LOGGER.debug('Cosa Local %s not done (%s)', action, describe(err))
+            if isinstance(err, Unavailable):
+                raise invalid(_message_key(err)) from None
+            if isinstance(err, ValueError) and (reason := _state_reason(self.snap)):
+                raise invalid(reason) from None
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key=_message_key(err)) from None

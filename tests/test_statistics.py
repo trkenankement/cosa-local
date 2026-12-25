@@ -155,6 +155,51 @@ def at(text, zone, fold=0):
     return datetime.fromisoformat(text).replace(tzinfo=ZoneInfo(zone), fold=fold).timestamp()
 
 
+class RecordedDaysTests(unittest.TestCase):
+    """A day recorded for one hour looked like a complete day without heating."""
+
+    def summary(self, days, hours, now, zone='Europe/Istanbul', **dates):
+        stats = LocalStatistics(now=now)
+        tz = ZoneInfo(zone)
+        for text, seconds in hours.items():
+            row = [0.0] * SIZE
+            row[0] = seconds
+            stats.hours[int(datetime.fromisoformat(text).replace(tzinfo=tz).timestamp())] = row
+        return stats.summary(days, 0.5, zone, now=now, **dates)
+
+    def at(self, text, zone='Europe/Istanbul'):
+        return datetime.fromisoformat(text).replace(tzinfo=ZoneInfo(zone)).timestamp()
+
+    def test_partly_recorded_and_missing_days(self):
+        hours = {'2026-12-10T08:00': 3600, '2026-12-10T09:00': 1800, '2026-12-12T00:00': 3600, '2026-12-11T05:00': 0}
+        r = self.summary(7, hours, self.at('2026-12-12T06:30'))
+        shown = {item['label']: (item['recorded_hours'], item['expected_hours']) for item in r['series']}
+        self.assertEqual(shown, {'2026-12-10': (1.5, 24), '2026-12-11': (0, 24), '2026-12-12': (1, 6.5)})
+        self.assertEqual(r['without_records'], ['2026-12-11'])  # nothing is missing before the first record
+        self.assertEqual(r['first_record'], int(self.at('2026-12-10T08:00')))
+
+    def test_hours_and_months(self):
+        r = self.summary('yesterday', {'2026-12-11T00:00': 600, '2026-12-11T03:00': 3600}, self.at('2026-12-12T06:30'))
+        self.assertEqual([item['expected_hours'] for item in r['series']], [1, 1])
+        self.assertEqual(r['without_records'][:3], ['01:00', '02:00', '04:00'])
+        r = self.summary(365, {'2026-10-05T00:00': 3600, '2026-12-01T03:00': 3600}, self.at('2026-12-12T00:00'))
+        self.assertEqual([item['expected_hours'] for item in r['series']], [31 * 24, 11 * 24])
+        self.assertEqual(r['without_records'], ['2026-11'])
+
+    def test_the_day_the_clocks_change(self):
+        zone = 'Europe/Berlin'
+        r = self.summary(7, {'2026-10-25T10:00': 3600}, self.at('2026-10-27T00:00', zone), zone)
+        self.assertEqual((r['series'][0]['expected_hours'], r['without_records']), (25, ['2026-10-26']))
+
+    def test_nothing_recorded_at_all(self):
+        r = self.summary(7, {}, self.at('2026-12-12T06:30'))
+        self.assertEqual((r['series'], r['without_records'], r['first_record']), ([], [], None))
+
+    def test_a_range_before_the_first_record(self):
+        r = self.summary('yesterday', {'2026-12-12T03:00': 3600}, self.at('2026-12-12T06:30'))
+        self.assertEqual((r['series'], r['without_records']), ([], []))
+
+
 class SamePartTests(unittest.TestCase):
     """What the previous day or month had reached at the same local time."""
 

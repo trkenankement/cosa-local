@@ -95,6 +95,29 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.receive({'endpoint': ID.endpoint, 'node': ID.node, 'temperature': 23.8, 'humidity': 54.4})
         self.receive({'endpoint': ID.endpoint, 'childLock': False})
 
+    async def test_ventilation_that_began_in_station_mode_stays_visible(self):
+        """Every entity became unavailable until the window was closed."""
+        for mode in ('station', 'auto'):
+            for window in (True, False):
+                with self.subTest(mode, window=window):
+                    back = {'mode': mode, 'option': 'home'}
+                    self.control(
+                        mode='ventilation', rollback=back, rollbackAt='2026-12-05T22:24:00.000Z', openWindowState=window
+                    )
+                    snap = self.c.snapshot()
+                    self.assertEqual((snap.mode, dict(snap.rollback)), ('ventilation', back))
+                    # The thermostat goes back by itself; going back to these modes was never tested.
+                    self.assertFalse(p.can_stop_ventilation(snap))
+                    for operation, parameters in (('ventilation_off', {}), ('manual', {'profile': 'home'})):
+                        with self.assertRaises(ValueError):
+                            await self.c.execute(operation, **parameters)
+                    self.control(mode=mode, rollback={}, rollbackAt='', openWindowState=False)
+                    self.assertEqual(self.c.snapshot().mode, mode)
+        for back in ({'mode': 'ventilation', 'option': 'home'}, {'mode': 'x', 'option': 'home'}, {'mode': 'station'}):
+            self.control(mode='ventilation', rollback=back, rollbackAt='2026-12-05T22:24:00.000Z')
+            self.assertIsNone(self.c.snapshot())
+        self.assertEqual(self.transport.sent, [])
+
     async def test_snapshot_reuse_invalidation_and_freshness(self):
         before = self.c.snapshot()
         self.assertIsNotNone(before)
