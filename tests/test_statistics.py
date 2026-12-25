@@ -28,6 +28,31 @@ class StatisticsTests(unittest.TestCase):
         self.assertEqual(r['comfort'], 0.5)
         self.assertEqual(r['mae'], 0.5)
 
+    def test_incomplete_cycles_do_not_stand_for_the_period(self):
+        s = self.stats
+        for t, state in [(0, self.off), (10, self.on), (26, self.off), (40, self.on), (100, self.on), (101, None)]:
+            s.observe(self.t + t, state)
+        result = s.summary(1, 0.5, 'UTC', now=self.t + 120)
+        self.assertEqual(result['heat'], 76)
+        self.assertIsNone(result['cycle'])
+
+    def test_cycle_sample_and_duration_guards(self):
+        s = self.stats
+        for i in range(3):
+            s.observe(self.t + 120 * i, self.off)
+            s.observe(self.t + 120 * i + 60, self.on)
+        s.observe(self.t + 360, self.off)
+
+        def mean():
+            return s.summary(1, 0.5, 'UTC', now=self.t + 600)['cycle']
+
+        self.assertEqual(mean(), 60)
+        s.observe(self.t + 420, self.on)
+        s.observe(self.t + 480, self.on)
+        self.assertIsNone(mean())  # 180 of 240 seconds
+        s.hours[self.t][8] = 360  # cycle from before the period
+        self.assertIsNone(mean())
+
     def test_empty_history_unknown(self):
         r = self.stats.summary(1, 0.5, 'UTC', now=self.t + 3600)
         self.assertEqual(r['valid'], 0)
