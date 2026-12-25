@@ -7,7 +7,7 @@ A custom Home Assistant integration that connects the Cosa smart thermostat to H
 >
 > **Verified device:** Cosa v5, `KKU1_230V`, firmware 3.4.0, Home Assistant 2026.12. Other models and versions are not verified; see the [validation record](docs/dogrulama.md) (Turkish).
 
-The boiler control unit normally connects to `kiwi-iot.cosa.com.tr`. Cosa Local takes that server's place inside Home Assistant. You give the device your Home Assistant's local IP as its server address; everything after that stays on your home network.
+The boiler control unit normally connects to `kiwi-iot.cosa.com.tr`. Cosa Local redirects that connection to Home Assistant's local address. To prevent the Cosa unit from sending other requests to the manufacturer, [block its internet access at the router](docs/tamamen-yerel.md). Home Assistant's Marketplace, remote access, and weather connections depend on its own settings.
 
 ## What it does
 
@@ -24,7 +24,7 @@ The boiler control unit normally connects to `kiwi-iot.cosa.com.tr`. Cosa Local 
 ## Requirements
 
 - A Cosa v5 boiler control unit and thermostat in heating mode
-- Home Assistant 2026.12 or newer with a fixed IP
+- Home Assistant 2026.12.0 or newer with a fixed IP
 - 2.4 GHz Wi-Fi for the device
 - A router that lets you cut the device's internet access (for fully local use)
 - For the outdoor temperature: a weather integration (such as Met.no) or your own sensor. Only needed for the water temperature recommendation and the savings estimate
@@ -51,14 +51,16 @@ Without internet the question of the time remains. The device normally gets it f
 | Way | What it needs | Its limit |
 | --- | --- | --- |
 | The thermostat's clock | Nothing | Does not come back if the unit and the thermostat lose the time together |
-| Time from Home Assistant | DNS redirection and a free port 80 (new Home Assistant OS installations since 2026.8 also use port 80 for the web interface; check the configured port under Settings → System → Network) | Not yet verified on a real device with the current version |
+| Time from Home Assistant | DNS redirection and free TCP port 80. New Home Assistant OS installations since 2026.8 also use this port for the web interface | Not yet verified on a real device with the current version |
 | Home Assistant runs the program | One option | The program does not advance while Home Assistant is off |
 
 For most users **the thermostat's clock** is enough. If you have trouble with the time, turn on **Let Home Assistant run the weekly program** under **Configure → Weekly program and manual mode**. Details: [fully local use](docs/tamamen-yerel.md) (Turkish).
 
 ## Tested on a real thermostat
 
-With one Cosa v5, on 25 December 2026, with Cosa Local 1.2.0–1.3.3 on Home Assistant 2026.12.3:
+**2.0.0 upgrade:** On 26 December 2026, Home Assistant 2026.12.3 was upgraded from Cosa Local 1.3.3 to 2.0.0. After a restart, we checked the connection, room and target temperature readings, the weekly program view, and historical heating charts. This check made no device settings changes. [Validation record](docs/dogrulama.md#v200) (Turkish).
+
+Earlier tests on the same device model with Cosa Local 1.2.0–1.3.3 on 25 December 2026:
 
 - **Upgrade:** the thermostat reconnected by itself after the restart; the seven-day program and all four profile temperatures were kept.
 - **Heating:** raising the target from 17 °C to 23 °C made the thermostat ask for heat; returning to the weekly program ended it.
@@ -79,7 +81,7 @@ Measurements and their limits: [validation record](docs/dogrulama.md) (Turkish).
 
 Simulation and automatic tests do not replace a test with the real device. Details: [validation record](docs/dogrulama.md) (Turkish).
 
-If you have another device, report your experience as an [issue](https://github.com/trkenankement/cosa-local/issues) and attach the diagnostics file. Remove serial numbers, MAC addresses, ids and Wi-Fi details before sharing.
+If you have another device, you can report your experience in an [issue](https://github.com/trkenankement/cosa-local/issues). Review and remove private information before attaching diagnostics or logs. [Report security issues privately](SECURITY.md).
 
 ## Documentation
 

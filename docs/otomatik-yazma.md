@@ -33,4 +33,4 @@ Hepsi birlikte doğru olmalıdır:
 
 ## Neden bu kadar temkinli
 
-Kombinin ısıtma güvenliği kontrol ünitesinde ve kombidedir. Cosa Local yalnız bir `number` varlığına değer yazar, kombinin sınırlarını aşamaz. Yanlış bir yazma en kötü ihtimalle suyu gereğinden sıcak ya da soğuk bırakır; bu yüzden değişiklikler seyrek (en çok 600 saniyede bir) ve her zaman çıkışın alt ve üst sınırları içindedir. Tek bir yazmanın büyüklüğüne ayrıca bir sınır konmaz: dış sıcaklık ya da hedef değişince değer önerilen sıcaklığa kadar gider, sınırlar ve 600 saniyelik bekleme geçerlidir.
+Cosa Local seçtiğiniz `number` varlığına, yapılandırılan aralık ile varlığın bildirdiği aralığın kesişiminde bir değer gönderir. Bu denetim, yanlış varlığın seçilmesini ya da kombi entegrasyonunun yanlış değer bildirmesini önleyemez. Özelliği açmadan önce varlığın gerçekten kalorifer gidiş suyu ayarına ait olduğunu ve aralığın ekipmanınıza uygun olduğunu doğrulayın. Kombinin kendi emniyet düzenekleri bu özelliğin dışında çalışır. Tek bir yazmanın büyüklüğü için ayrı bir sınır bulunmaz; komutlar arasında en az 600 saniye geçer.

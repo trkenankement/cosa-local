@@ -7,7 +7,7 @@ body:
     attributes:
       value: |
         Bildiriminiz için teşekkürler. Tanılama dosyasını ve günlüğü nasıl alacağınız [Hata bildirmek](https://github.com/trkenankement/cosa-local/blob/main/docs/kurulum.md#hata-bildirmek) bölümünde.
-        Paylaşmadan önce seri numarası, MAC adresi, kimlik ve Wi-Fi bilgilerini silin.
+        Bu bildirim herkese açıktır. Paylaşmadan önce IP ve MAC adreslerini, seri numaralarını, kimlikleri, parolaları, erişim anahtarlarını, Wi-Fi ve ev bilgilerini silin. Tam yedek veya kurulum dosyası yüklemeyin. Güvenlikle ilgili bildirimler için [özel bildirim yolunu](https://github.com/trkenankement/cosa-local/blob/main/SECURITY.md) kullanın.
   - type: input
     id: device_model
     attributes:
@@ -64,9 +64,7 @@ body:
     id: diagnostics
     attributes:
       label: Tanılama dosyası
-      description: "Ayarlar → Cihazlar ve hizmetler → Cosa Local → ⋮ → Tanılamayı indir. İndirdiğiniz dosyayı bu kutuya sürükleyip bırakın."
-    validations:
-      required: true
+      description: "Gerekirse Ayarlar → Cihazlar ve hizmetler → Cosa Local → ⋮ → Tanılamayı indir. Önce dosyanın tamamını inceleyin ve kişisel verileri çıkarın."
   - type: textarea
     id: logs
     attributes:
@@ -78,5 +76,5 @@ body:
     attributes:
       label: Gizlilik
       options:
-        - label: Paylaştığım dosya ve metinlerden seri numarası, MAC adresi, kimlik, şifre ve Wi-Fi bilgilerini sildim.
+        - label: Paylaştığım dosya ve metinlerde adres, kimlik, parola, erişim anahtarı, Wi-Fi veya ev bilgileri bulunmuyor.
           required: true

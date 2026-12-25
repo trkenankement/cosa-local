@@ -4,7 +4,7 @@ Katkılar memnuniyetle karşılanır; özellikle **farklı cihaz ve yazılım s�
 
 ## Hata ve cihaz raporu
 
-[Issue](https://github.com/trkenankement/cosa-local/issues) şablonunu kullanın ve tanılama dosyasını ekleyin. Paylaşmadan önce seri numarası, MAC adresi, kimlikler ve Wi-Fi bilgisini silin.
+[Issue](https://github.com/trkenankement/cosa-local/issues) şablonunda cihaz modeli, sürümler ve gözlenen davranışla başlayın. Yalnız gerekli tanılama alanlarını ve günlük satırlarını ekleyin. Paylaşmadan önce adresleri, kimlikleri, parolaları ve ev bilgilerini çıkarın. Güvenlik açıklarını [özel kanaldan bildirin](SECURITY.md).
 
 ## Testler
 

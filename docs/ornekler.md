@@ -17,7 +17,7 @@ Cosa Local'in bütün işleri panelden, termostat penceresinden ve karttan yapı
 
 1. **Ayarlar → Otomasyonlar ve sahneler → Otomasyon oluştur** deyip boş bir otomasyon açın. İkinci örnek için aynı yerde **Senaryolar** sekmesini kullanın.
 2. Sağ üstteki menüden **YAML olarak düzenle**'yi seçin ve örneği yapıştırın.
-3. Varlık adlarını kendinizinkiyle karşılaştırın. Örnekler Türkçe bir Home Assistant ve tek bir Cosa içindir.
+3. Örnekteki varlık kimliklerini kendi kurulumunuzdakilerle değiştirin. Etkinleştirmeden önce koşulları ve hedef profili inceleyin. Aşağıdaki örnekler tek bir Cosa içindir.
 
 Profiller otomasyonlarda şu adlarla seçilir: `home` (Evde), `sleep` (Uyku), `away` (Dışarıda), `custom` (Özel), `schedule` (haftalık program).
 
@@ -69,7 +69,7 @@ sequence:
 mode: restart
 ```
 
-Bu iki saat içinde Home Assistant yeniden başlarsa bekleme yarıda kalır ve termostat Evde profilinde kalır; programa elle dönün.
+Bu iki saat içinde Home Assistant yeniden başlarsa senaryonun beklemesi yarıda kalabilir. Geri geldiğinde etkin profili kontrol edin ve gerekirse programa elle dönün. Haftalık programı Home Assistant yürütüyorsa, sıradaki program geçişi iki saat dolmadan Evde profilini değiştirebilir.
 
 ## Açık kalan pencere
 

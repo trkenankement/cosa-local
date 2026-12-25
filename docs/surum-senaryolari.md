@@ -24,7 +24,7 @@ Her sürümde önce beklenen davranışı belirleyin. Bir değişiklik birden fa
 | E2 | Program çakışması, istatistik silme, CSV, tarih aralığı, son müdahale | Çakışma onaysız yazılmaz. Silme sonrası eski veri gösterilmez. |
 | F1 | Kurulum, eşleştirme, oturum kaybı, yetkisiz panel isteği, kaldırma | Kimlik ve oturum denetimleri korunur. Kaldırılan aygıtın kayıtları yeniden oluşmaz. |
 | F3 | 1.0 öncesinde elle onaylanmış kayıtla açılış | Kayıt açılmaz, nedeni ve çözümü yazar. Bağlantı kabul edilmez; diğer kayıtlar çalışır. |
-| F2 | Sürüm, değişiklik günlüğü, çeviri, Marketplace, Hassfest, paket | Test edilen commit ile etiket eşleşir. Arşivdeki entegrasyon dosyaları doğrulanır. |
+| F2 | Sürüm, değişiklik günlüğü, çeviri, Marketplace, Hassfest | Manifest sürümü ve sürüm notları eşleşir. Marketplace ve Hassfest kontrolleri geçer. Sürüm etiketi doğrulanan ana dal commit'ini gösterir. |
 | G1 | Salt okunur depolama, dolu disk, hatalı seçim sonrası yeniden yükleme | Yazma geri okunamazsa uyarı oluşur. Kayıt hatası sürerken otomatik çıkış başlamaz. |
 | G2 | Dış sensör, ısıtma tipi veya çıkış değişimi | Eski öneri geçersizleşir. Çıkış, cihaz adımına ve ortak sınırlara uyar. |
 | G3 | Saat 8 veya 400 gün ileri, 5 dakikadan uzun bekleme | Tarih doğrulanana veya saat düzelene dek yeni örnekler bellekte tutulur. |

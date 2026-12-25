@@ -12,7 +12,7 @@ Cosa akıllı termostatı Home Assistant'a bağlayan, üreticinin bulutuna ihtiy
 [![Marketplace](https://img.shields.io/badge/Marketplace-%C3%96zel%20depo-41BDF5.svg)](https://www.home-assistant.io/integrations/marketplace/)
 [![Lisans: MIT](https://img.shields.io/badge/Lisans-MIT-green.svg)](LICENSE)
 
-Kombi kontrol ünitesi normalde `kiwi-iot.cosa.com.tr` adresine bağlanır. Cosa Local bu sunucunun yerini Home Assistant'ın içinde alır. Cihaza sunucu adresi olarak Home Assistant'ın yerel IP'sini verirsiniz, sonrası ev ağınızda kalır.
+Kombi kontrol ünitesi normalde `kiwi-iot.cosa.com.tr` adresine bağlanır. Cosa Local bu bağlantıyı Home Assistant'ın yerel adresine taşır. Cosa'nın üretici sunucularına başka istek göndermesini önlemek için [cihazın internet erişimini modemden kapatın](docs/tamamen-yerel.md). Home Assistant'ın Marketplace, uzak erişim veya hava durumu bağlantıları kendi ayarlarına tabidir.
 
 <p align="center">
   <img src="docs/img/panel-genel.png" width="380" alt="Cosa Local paneli, genel görünüm (simülasyon verisi)">
@@ -53,12 +53,12 @@ Home Assistant kombiyi doğrudan sürmez. Hedefi ve modu cihaza bildirir, ısıt
 ## Gerekenler
 
 - Isıtma modunda çalışan bir Cosa v5 kombi kontrol ünitesi ve termostatı
-- Sabit IP'li bir Home Assistant (2026.12 veya üstü)
+- Sabit IP'li Home Assistant 2026.12.0 veya üzeri
 - Cihaz için 2,4 GHz Wi-Fi
 - Cihazın internetini kapatabileceğiniz bir modem ya da router
 - Dış sıcaklık için bir hava durumu entegrasyonu (ör. Met.no) ya da kendi sensörünüz. Yalnız petek suyu önerisi ve tasarruf tahmini için gerekir
 
-Cosa hesabı ya da başlangıç dosyası gerekmez; cihazın kimliğini Home Assistant kendisi üretir.
+Yeni veya sıfırlanmış cihazı kurmak için Cosa hesabı ya da başlangıç dosyası gerekmez. Home Assistant cihaz kimliğini üretir.
 
 ## Kurulum
 
@@ -80,7 +80,7 @@ Cihazı Home Assistant'a yönlendirmek tek başına yetmez. Modemden cihazın in
 | Yöntem | Ne gerekir | Sınırı |
 | --- | --- | --- |
 | Termostatın saati | Hiçbir şey | Ünite ve termostat aynı anda saatini kaybederse geri gelmez |
-| Saati Home Assistant'tan vermek | DNS yönlendirmesi ve boş 80 portu (yeni Home Assistant OS kurulumları 2026.8'den beri web arayüzü için de 80'i kullanır; mevcut portu Ayarlar → Sistem → Ağ altında kontrol edin) | Güncel sürümde gerçek cihazla henüz doğrulanmadı |
+| Saati Home Assistant'tan vermek | DNS yönlendirmesi ve boş TCP 80. Yeni Home Assistant OS kurulumları 2026.8'den beri bu portu web arayüzü için de kullanır | Güncel sürümde gerçek cihazla henüz doğrulanmadı |
 | Programı Home Assistant'ın yürütmesi | Tek bir seçenek | Home Assistant kapalıyken program ilerlemez |
 
 Çoğu kullanıcı için **termostatın saati** yeterlidir. Saat sorunu yaşarsanız **Yapılandır → Haftalık program ve manuel mod** sayfasında **Haftalık programı Home Assistant yürütsün** seçeneğini açın. Ayrıntılar [tamamen yerel kullanım](docs/tamamen-yerel.md) sayfasında.
@@ -104,7 +104,9 @@ Cihazı Home Assistant'a yönlendirmek tek başına yetmez. Modemden cihazın in
 
 ## Gerçek cihazda denenenler
 
-Tek bir Cosa v5 ile, 25 Aralık 2026'da, Cosa Local 1.2.0–1.3.3 ve Home Assistant 2026.12.3 üzerinde:
+**2.0.0 güncellemesi:** 26 Aralık 2026'da Home Assistant 2026.12.3 üzerinde 1.3.3'ten yükseltildi. Yeniden başlatmadan sonra bağlantı, oda ve hedef sıcaklığı, haftalık programın görüntülenmesi ve geçmiş ısıtma grafiği kontrol edildi. Bu kontrolde termostata ayar yazılmadı. [Doğrulama kaydı](docs/dogrulama.md#v200)
+
+25 Aralık 2026'da aynı modelde Cosa Local 1.2.0–1.3.3 ile yapılan denemeler:
 
 - **Güncelleme:** Home Assistant yeniden başlayınca termostat kendiliğinden bağlandı; yedi günlük program ve dört profil sıcaklığı korundu.
 - **Isıtma:** Hedef 17 °C'den 23 °C'ye çıkınca termostat ısı istedi, haftalık programa dönünce istek bitti.
@@ -125,7 +127,7 @@ Tek bir Cosa v5 ile, 25 Aralık 2026'da, Cosa Local 1.2.0–1.3.3 ve Home Assist
 
 Simülasyon ve otomatik testler gerçek cihaz doğrulamasının yerini tutmaz. Ayrıntı: [doğrulama kaydı](docs/dogrulama.md).
 
-Farklı bir cihazınız varsa deneyiminizi [issue](https://github.com/trkenankement/cosa-local/issues) olarak yazın ve tanılama dosyasını ekleyin ([nasıl](docs/kurulum.md#hata-bildirmek)). Paylaşmadan önce seri numarası, MAC adresi, kimlik ve Wi-Fi bilgilerini silin.
+Farklı bir cihazınız varsa deneyiminizi [issue](https://github.com/trkenankement/cosa-local/issues) olarak yazabilirsiniz. Tanılama ve günlük paylaşmadan önce [kişisel verileri temizleyin](docs/kurulum.md#hata-bildirmek). Güvenlik sorunlarını [özel olarak bildirin](SECURITY.md).
 
 ## Geliştirme
 

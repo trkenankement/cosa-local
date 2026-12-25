@@ -48,7 +48,7 @@ Panel, termostatın ısı istediği süreyi gösterir. Bu, brülörün yandığ�
 | Kayıt aralığı | 15, 30, 60, 120 dakika | 15 dakika |
 | Saklama süresi | 7, 30, 90, 180 gün, sınırsız | Sınırsız |
 
-- Kayıt aralığı uzadıkça elektrik kesintisinde kaybolabilecek son ölçümler artar. Normal kapanışta hiçbir şey kaybolmaz.
+- Kayıt aralığı uzadıkça elektrik kesintisinde kaybolabilecek son ölçümler artar. Normal kapanışta bekleyen veriler diske yazılmaya çalışılır. Depolama hatasında veya yazma işlemi kesilirse son ölçümler kaydedilmeyebilir.
 - Kayıtları Home Assistant kendi içinde saklar. Biten günler bir kez yazılır; kayıt aralığında yalnız son bir iki gün yenilenir. Bir yıl yaklaşık 1,5 MB yer tutar.
 - **Bu yıl** dönemi, bu yılı geçen yılla ay ay karşılaştırır: günde ortalama ısıtma, dış sıcaklık ve oda. Süren ay, geçen yılın aynı gününe kadar olan kısmıyla karşılaştırılır.
 - **Tarih seç** ile bir seferde en fazla 3 yıl gösterilir. Daha eski kayıtlar silinmez, başka bir aralıkla açılır.
