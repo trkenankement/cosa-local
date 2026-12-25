@@ -16,7 +16,6 @@ RETENTION = 367 * 86400
 MAX_GAP = 90
 MIN_CYCLES = 3
 MIN_CYCLE_SHARE = 0.8
-SAMPLE_SECONDS = 60
 PREVIOUS = {1: 'yesterday', 'month': 'previous'}  # running period -> the complete one before it
 WARM_FROM = 1.0  # C below the target from which a warm-up is timed
 WARM_AT = 0.2  # C below the target that counts as warm
@@ -179,8 +178,9 @@ class LocalStatistics:
         if dt <= 0 or dt > MAX_GAP:
             self.last, self.cycle_start = (now, sample, outdoor), None
             return
-        if old == sample and old_outdoor == outdoor and dt < SAMPLE_SECONDS:
-            return
+        # Commit every observed interval in memory. Deferring unchanged
+        # samples loses up to a minute at shutdown or when the next sample
+        # is missing. Disk writes remain batched by statistics_ha.tick.
         self._add(start, now, old, old_outdoor)
         if old[2] != sample[2]:
             self._switched(now, sample[2])

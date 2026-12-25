@@ -53,6 +53,30 @@ class StatisticsTests(unittest.TestCase):
         s.hours[self.t][8] = 360  # cycle from before the period
         self.assertIsNone(mean())
 
+    def test_two_restarts_during_steady_demand_keep_only_observed_seconds(self):
+        s = self.stats
+        for start, stop in [(0, 106), (158, 265), (317, 377)]:
+            for second in range(start, stop + 1):
+                s.observe(self.t + second, self.on, 8.0)
+            s = LocalStatistics(s.data(), now=self.t + stop + 1)
+        report = s.summary(1, 0.5, 'UTC', self.t + 400)
+        self.assertEqual(report['heat'], 106 + 107 + 60)
+        self.assertEqual(report['valid'], report['heat'])
+        self.assertEqual(report['starts'], 0)
+        self.assertEqual(report['complete_cycles'], 0)
+        self.assertEqual(s.hourly(1, 'UTC', self.t + 400)[0][3], report['heat'])
+
+    def test_partial_minute_survives_a_disconnect_across_an_hour(self):
+        for t in (3590, 3599, 3601, 3614):
+            self.stats.observe(self.t + t, self.on)
+        self.stats.observe(self.t + 3615, None)
+        self.stats.observe(self.t + 3625, self.off)
+        self.stats.observe(self.t + 3630, self.off)
+        self.assertEqual(self.stats.hours[self.t][1], 10)
+        self.assertEqual(self.stats.hours[self.t + 3600][1], 14)
+        result = self.stats.summary(1, 0.5, 'UTC', self.t + 3640)
+        self.assertEqual((result['valid'], result['heat']), (29, 24))
+
     def test_empty_history_unknown(self):
         r = self.stats.summary(1, 0.5, 'UTC', now=self.t + 3600)
         self.assertEqual(r['valid'], 0)

@@ -2,6 +2,11 @@
 
 0.13.6, 0.13.13 ve 1.2.1 ayrı sürümler olarak yayımlanmadı.
 
+## 1.3.3
+
+- Home Assistant kapanırken veya bağlantı kesilirken son geçerli ölçüme kadar geçen süre artık kaybolmaz. Önceki sürüm sabit durumlarda kesinti başına yaklaşık bir dakikaya kadar eksik sayabiliyordu. Geçmiş kayıtlar değiştirilmez ve bağlantısız süreye tahmini ısıtma eklenmez.
+- Panel, 1 °C tasarruf hesabının oda sıcaklığına ve ısı ihtiyacına ait olduğunu örnekle açıklar.
+
 ## 1.3.2
 
 - Az sayıda veya eksik çevrimden dönem geneline kayıp tahmini yapılmaz. Tahmini aç/kapa kaybı yüzde puan olarak gösterilir.
