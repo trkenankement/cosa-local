@@ -2,6 +2,11 @@
 
 0.13.6 ve 0.13.13 sürümleri yayımlanmadı.
 
+## 1.2.1
+
+- **Havalandırma süresi** — Cihazın saati ilerideyse havalandırma erken bitebiliyordu. Cosa Local artık bu bağlantıda son altı saat içinde ölçülen, en fazla 60 saniyelik `boot` saat farkını bitiş komutuna yansıtır. Cihazın saatini veya haftalık programını değiştirmez.
+- **Panel** — Cihazın geri bildirdiği saat iki denemede de gerçek bitişten bir dakikadan fazla ilerideydi. Panel artık Home Assistant'tan başlatılan ve cihazın onayladığı havalandırmanın tahmini bitişini gösterir. Bağlantı yenilendiyse veya tahmin geçtiyse yalnızca durum gösterilir. Bitişi cihazın mod değişikliği doğrular.
+
 ## 1.2.0
 
 Yeni panel ve yeni kurulum akışı. Bu sürüm `1.2.0b1` deneme sürümündeki tüm değişiklikleri içerir.

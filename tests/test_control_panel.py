@@ -128,10 +128,12 @@ class PanelTests(unittest.IsolatedAsyncioTestCase):
         await self.action('ventilation_on')
         v = panel_view(self.runtime)['control']
         self.assertTrue(v['ventilation'])
+        self.assertEqual(v['ventilation_estimate'], self.sent[-1]['updates']['rollbackAt'])
         self.assertTrue(v['capabilities']['ventilation_off'])
         self.assertFalse(v['capabilities']['normal'])
         await self.action('ventilation_off')
         self.assertFalse(panel_view(self.runtime)['control']['ventilation'])
+        self.assertIsNone(panel_view(self.runtime)['control']['ventilation_estimate'])
         self.assertEqual(self.c.snapshot().open_window_duration, 15)
 
     async def test_schedule_ventilation_can_be_cancelled_without_changing_settings(self):
