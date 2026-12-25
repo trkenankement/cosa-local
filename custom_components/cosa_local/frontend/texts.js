@@ -663,6 +663,10 @@ const TABLE = {
     ],
     recommended: ['Öneriyle kombi verimi', 'Boiler efficiency on the recommendation'],
     cooler: ['Odayı 1 °C düşürmek', 'Room 1 °C cooler'],
+    coolerNote: [
+      'Aynı havada oda örneğin 22 yerine 21 °C olsaydı gereken ısıdaki düşüş. Fatura indirimi değildir.',
+      'Estimated reduction in heat needed if the room were 21 instead of 22 °C in the same weather. Bill savings may differ.',
+    ],
     lessHeat: [share => `${share} daha az ısı`, share => `${share} less heat`],
     schedule: ['Programın kazancı (sürekli konfora göre)', 'Schedule saving (vs. comfort all day)'],
     cycling: ['Tahmini aç/kapa kaybı', 'Estimated cycling loss'],

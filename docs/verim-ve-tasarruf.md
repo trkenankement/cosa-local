@@ -33,7 +33,15 @@ Yalnız ısıtma olan günler (`%2 < d < %98`) ve en az 20 saatlik kaydı olan g
 
 Sınır: PRISM'de parametreler tek tek yaklaşık %5-10 belirsizdir ve birbirleriyle ilişkilidir (Rabl vd. 1986). Röleli kombide ısı talebi süresi gazla tam orantılı değildir (kombi yanarken kendi içinde modüle eder), bu yüzden `d` gaz değil, ısı ihtiyacının bir göstergesidir.
 
+### Isıtma süresinin sınırları
+
+Cosa Local termostatın ısı talebini izler. Bu süre brülörün gerçek yanma süresinden farklı olabilir. 1.3.3 ile aynı değer art arda gelse bile her geçerli gözlem aralığı saatlik toplama bellekte hemen eklenir. Diske yazma sıklığı değişmez. Kapanışta son geçerli gözleme kadar olan bölüm saklanır. Yeniden başlatma, geçersiz örnek ve 90 saniyeyi aşan örnek aralıkları üzerinden süre taşınmaz. Ani güç kaybında diske henüz yazılmamış bölüm kaybolabilir.
+
+Home Assistant geçmiş sensörü, kayıtlı açık durumunu bir sonraki durum değişikliğine kadar sayabilir. Home Assistant açık ısı talebi sırasında kapatılırsa yeni durum ancak açılışta kayda girebilir. Bu arada kombinin gerçekten çalışıp çalışmadığı bilinmez. Önceki sürümlerde eksik kalan süreler geriye dönük doldurulmaz.
+
 ## 2. Odayı 1 °C düşürmek
+
+Örneğin oda 22 °C yerine 21 °C kalsaydı aynı havada ne kadar daha az ısı gerekirdi? Model her kayıtlı saatte ölçülen oda sıcaklığını 1 °C azaltarak ihtiyacı yeniden hesaplar. Kombi suyu ayarı değişmez. Sıcak su, ocak ve sabit ücretler bu hesapta yoktur. Termostat hedefini düşürmek de odanın her saatte tam 1 °C soğumasını garanti etmez.
 
 Aynı saatlerde odanın 1 K daha serin olduğu varsayılır:
 

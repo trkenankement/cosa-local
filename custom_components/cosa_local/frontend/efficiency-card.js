@@ -15,7 +15,7 @@ export function efficiencyCard(panel, estimate) {
   return card(
     estimate.preliminary && h('p.small', null, efficiency.preliminary(format.number(estimate.hours, unit.hours, 0))),
     saving(panel, estimate.flow ?? {}, percent),
-    isNumber(estimate.per_kelvin) && row('home', efficiency.cooler, efficiency.lessHeat(percent(estimate.per_kelvin))),
+    isNumber(estimate.per_kelvin) && row('home', efficiency.cooler, efficiency.lessHeat(percent(estimate.per_kelvin)), efficiency.coolerNote),
     isNumber(estimate.schedule) && row('calendar', efficiency.schedule, percent(estimate.schedule)),
     isNumber(estimate.cycling_loss) && row('info', efficiency.cycling, efficiency.cyclingValue(format.number(estimate.cycling_loss, '', 1))),
     method(panel, estimate));

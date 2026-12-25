@@ -12,6 +12,23 @@ from custom_components.cosa_local import async_remove_entry, statistics_ha, flow
 from tests.fakes import FakeRuntime  # noqa: E402
 
 
+async def test_shutdown_flushes_last_valid_tick_without_counting_downtime(hass, monkeypatch):
+    entry = SimpleNamespace(entry_id='partial', options={})
+    snap = SimpleNamespace(target=22, mode='manual', option='home', open_window_state=False)
+    runtime = FakeRuntime(simulation=False, closed=False, snapshot=lambda: snap, sensor=lambda _: 21)
+    runtime.controller = SimpleNamespace(live=SimpleNamespace(health={'combiState': 'on'}))
+    await statistics_ha.attach(hass, entry, runtime)
+    start = int(time.time())
+    monkeypatch.setattr(statistics_ha, 'time', lambda: start + second)
+    for second in range(48):
+        statistics_ha.tick(runtime)
+    second = 99
+    await statistics_ha.close(runtime)
+    saved = await Store(hass, 1, 'cosa_local_stats.partial', private=True).async_load()
+    assert saved['through'] == start + 47
+    assert sum(row[1] for row in saved['hours'].values()) == 47
+
+
 async def test_remove_does_not_resurrect_data(hass):
     entry = SimpleNamespace(entry_id='review', data={}, options={})
     runtime = FakeRuntime(simulation=False, closed=False)
