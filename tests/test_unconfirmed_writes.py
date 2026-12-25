@@ -577,8 +577,8 @@ class ResyncTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_guard_does_not_take_a_resync_for_a_power_cut(self):
         await self.start()
-        guard = LocalControl(self.runtime, SimpleNamespace(options={'manual_guard': True}), monotonic=lambda: self.now)
         self.now = 0
+        guard = LocalControl(self.runtime, SimpleNamespace(options={'manual_guard': True}), monotonic=lambda: self.now)
         noon = datetime(2026, 12, 7, 12, 0)
 
         async def tick():

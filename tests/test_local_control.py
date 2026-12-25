@@ -5,7 +5,7 @@ import unittest
 from datetime import datetime
 from types import SimpleNamespace
 
-from custom_components.cosa_local.local_control import LocalControl, MIN_INTERVAL
+from custom_components.cosa_local.local_control import CLOCK_SETTLES, MIN_INTERVAL, LocalControl
 from custom_components.cosa_local.protocol_core import protocol as p
 from tests.fakes import FakeRuntime
 
@@ -82,6 +82,118 @@ class RestartTests(unittest.TestCase):
         # applies when the device is on another profile.
         s[0] = snap('manual', 'home', prog=program(80))
         self.assertEqual(lc.desired(s[0], AT_SLEEP), 'sleep')
+
+
+class MissedTransitionTests(unittest.TestCase):
+    """The program changes to 'sleep' at 20:00 while Home Assistant is off."""
+
+    def setUp(self):
+        self.snap, self.clock, self.stored = [snap('manual', 'home', prog=program(80))], [0.0], {}
+        self.options = {'ha_schedule': True}
+
+    async def start(self):
+        lc, calls = fake(self.options, self.snap, self.clock)
+
+        async def load():
+            return self.stored.get('data')
+
+        async def save(data):
+            self.stored['data'] = data
+
+        await lc.attach(SimpleNamespace(async_load=load, async_save=save))
+        return lc, calls
+
+    def run_until(self, at, *, crash=False):
+        async def run():
+            lc, _calls = await self.start()
+            await lc.tick(at)
+            if not crash:
+                await lc.close()
+
+        asyncio.run(run())
+
+    def after_start(self, *times):
+        async def run():
+            lc, calls = await self.start()
+            for at in times:
+                await lc.tick(at)
+                self.clock[0] += MIN_INTERVAL + 1
+            return [kw['profile'] for _op, kw in calls]
+
+        return asyncio.run(run())
+
+    def test_made_up_for_after_a_restart(self):
+        self.run_until(datetime(2026, 12, 7, 19, 58))
+        self.assertEqual(self.after_start(datetime(2026, 12, 7, 20, 2)), ['sleep'])
+
+    def test_made_up_for_after_a_power_cut(self):
+        self.run_until(AT_HOME, crash=True)
+        self.assertEqual(self.after_start(AT_SLEEP), ['sleep'])
+
+    def test_hold_in_the_same_block_is_kept(self):
+        self.run_until(AT_HOME)
+        self.snap[0] = snap('manual', 'away', prog=program(80))
+        self.assertEqual(self.after_start(datetime(2026, 12, 7, 15, 0)), [])
+
+    def test_hold_after_the_transition_is_kept(self):
+        self.snap[0] = snap('manual', 'away', prog=program(80))
+        self.run_until(AT_SLEEP)
+        self.assertEqual(self.after_start(datetime(2026, 12, 7, 23, 30)), [])
+
+    def test_late_clock_at_the_start_does_not_end_a_hold(self):
+        self.snap[0] = snap('manual', 'away', prog=program(80))
+        self.run_until(AT_SLEEP)
+        late, right = datetime(2026, 12, 7, 18, 0), datetime(2026, 12, 7, 23, 30)
+        self.assertEqual(self.after_start(late, right), [])
+
+    def test_stored_slot_of_a_wrong_clock_does_not_stop_the_program(self):
+        self.run_until(datetime(2026, 12, 10, 9, 0))  # the clock was three days ahead
+
+        async def run():
+            lc, calls = await self.start()
+            self.snap[0] = snap('manual', 'away', prog=program(80))
+            await lc.tick(AT_HOME)
+            self.clock[0] += CLOCK_SETTLES
+            await lc.tick(AT_HOME)
+            self.assertEqual(calls, [])  # a hold until the next transition, as ever
+            self.clock[0] += MIN_INTERVAL + 1
+            await lc.tick(AT_SLEEP)
+            return calls
+
+        self.assertEqual(asyncio.run(run()), [('manual', {'profile': 'sleep'})])
+
+    def test_failed_transition_is_made_up_for(self):
+        self.run_until(AT_HOME)
+        self.snap[0] = None  # the thermostat is offline from 20:00 until after the restart
+        self.run_until(AT_SLEEP)
+        self.snap[0] = snap('manual', 'home', prog=program(80))
+        self.assertEqual(self.after_start(datetime(2026, 12, 7, 23, 30)), ['sleep'])
+
+    def test_not_written_in_every_slot(self):
+        writes = []
+
+        async def run():
+            lc, _calls = await self.start()
+
+            async def save(data):
+                writes.append(data)
+
+            lc.store.async_save = save
+            for hour in range(9, 20):
+                await lc.tick(datetime(2026, 12, 7, hour, 0))
+
+        asyncio.run(run())
+        self.assertEqual(len(writes), 1)
+
+    def test_forgotten_when_switched_off(self):
+        self.run_until(AT_HOME)
+        self.options = {}
+        self.run_until(AT_HOME)
+        self.assertEqual(self.stored['data'], {'profile': None})
+
+    def test_unreadable_slot_is_ignored(self):
+        self.stored['data'] = {'profile': None, 'slot': 'x'}
+        self.assertEqual(self.after_start(AT_SLEEP), [])
 
 
 class SwitchOnTests(unittest.TestCase):

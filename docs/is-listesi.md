@@ -147,6 +147,7 @@ Hepsi çalışan Home Assistant'ta görüldü.
 - [x] **A53** Wi-Fi kurulumu sürerken sayfa yenilenirse gönderim arkada sürüyor; yeni deneme yalnız "Kurulum başarısız." diyor.
 - [x] **A54** Saat farkı bildirimi ham saniye gösteriyor ("-3701") ve fark değişse de güncellenmiyor (`clock_health.py:49`).
 - [x] **A55** Aynı Cosa adresiyle ikinci bir kayıt uyarısız ekleniyor.
+- [x] **A58** "Haftalık programı Home Assistant yürütsün" açıkken yeniden başlatma program saatine denk gelirse geçiş atlanıyor, termostat sonraki geçişe kadar eski profilde kalıyor. Son geçişin zamanı artık saklanıyor.
 
 ---
 
