@@ -105,11 +105,14 @@ export class Cache {
 /** Remembers the control in use. The browser takes the focus from a control while it is disabled (a command is running). */
 export class FocusKeeper {
   #root;
+  #rest;
   #last = null;
   #drawing = false;
 
-  constructor(root) {
+  /** ``rest`` focuses the place for the keyboard when the control in use is gone. */
+  constructor(root, rest) {
     this.#root = root;
+    this.#rest = rest;
     root.addEventListener('focusin', event => { this.#last = event.target; });
     root.addEventListener('focusout', event => {
       const left = !event.target.disabled && !(event.relatedTarget && root.contains(event.relatedTarget));
@@ -126,6 +129,7 @@ export class FocusKeeper {
     const elsewhere = document.activeElement && document.activeElement !== document.body;
     if (!last || elsewhere) return;
     const control = last.isConnected ? last : last.id && this.#root.getElementById(last.id);
-    if (control && !control.disabled) control.focus({ preventScroll: true });
+    if (!control) this.#rest();
+    else if (!control.disabled) control.focus({ preventScroll: true });
   }
 }

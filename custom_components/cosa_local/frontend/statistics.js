@@ -1,4 +1,5 @@
 /* Reading the locally stored statistics: the chosen period, the last answer and the CSV file. */
+import { wholePeriod } from './chart.js';
 import { reportFailure } from './failures.js';
 
 const DAY = 86400000;
@@ -71,6 +72,12 @@ export class Statistics {
     void this.read();
   }
 
+  restoreDates(start, end) {
+    this.dates = { start, end };
+    this.range = { start, end };
+    this.period = 'custom';
+  }
+
   chooseDates() {
     const { start, end } = this.dates;
     const { feedback, t: { statistics } } = this.#panel;
@@ -93,6 +100,24 @@ export class Statistics {
     return days >= LONGEST_RANGE ? 'tooLong' : null;
   }
 
+  /** What the backend is asked for: today and yesterday chosen as a date are shown by the hour as well. */
+  get asked() {
+    const { start, end } = this.range;
+    if (this.period !== 'custom' || start !== end) return this.period;
+    if (start === this.#today()) return 1;
+    return start === this.#yesterday() ? 'yesterday' : 'custom';
+  }
+
+  isOneDay() {
+    return [1, 'yesterday'].includes(this.asked) || (this.period === 'custom' && this.range.start === this.range.end);
+  }
+
+  /** Whether the hour, day or month of a column still goes on. */
+  isNow(label) {
+    if (!this.isPeriodOpen()) return false;
+    return label.includes(':') ? label.slice(0, 2) === this.#panel.format.time(new Date()).slice(0, 2) : this.#today().startsWith(label);
+  }
+
   /** The chosen period still goes on, so more records will follow. */
   isPeriodOpen() {
     if (this.period === 'custom') return this.range.end >= this.#today();
@@ -104,6 +129,10 @@ export class Statistics {
     return new Intl.DateTimeFormat('sv-SE', { timeZone }).format(new Date()); // YYYY-MM-DD
   }
 
+  #yesterday() {
+    return new Date(Date.parse(this.#today()) - DAY).toISOString().slice(0, 10);
+  }
+
   retry() {
     this.#answer = null;
     this.#readAt = 0;
@@ -113,7 +142,7 @@ export class Statistics {
 
   #key() {
     const { start, end } = this.period === 'custom' ? this.range : {};
-    return { entry: this.#panel.entry, period: this.period, start, end, tolerance: this.tolerance };
+    return { entry: this.#panel.entry, period: this.asked, start, end, tolerance: this.tolerance };
   }
 
   async read() {
@@ -159,6 +188,7 @@ export class Statistics {
       if (panel.isCurrent(visit)) {
         this.#answer = null;
         this.#readAt = 0;
+        panel.feedback.say('ok', statistics.cleared, { slot: 'storage', tab: 'statistics' });
         await this.read();
       }
     } catch (error) {
@@ -174,13 +204,14 @@ export class Statistics {
   /** For a spreadsheet in the user's language: Turkish ones expect a semicolon and a decimal comma. */
   download(answer) {
     if (this.isReading || this.current !== answer) return;
-    const { format, t: { statistics: { csv } } } = this.#panel;
-    const parts = recordedPeriods(answer);
+    const { format, t: { statistics: { csv, notRecorded } } } = this.#panel;
+    const parts = wholePeriod(recordedPeriods(answer), answer.without_records)
+      .filter(({ label, valid }) => valid || !label.includes(':') || answer.without_records?.includes(label));
     const value = number => (Number.isFinite(number) ? format.plain(number) : '');
     const lines = [
       [csv.period, csv.heating, csv.recorded, csv.room, csv.target],
       ...parts.map(({ label, seconds, valid, room, target }) => [
-        label, value(Math.round(seconds)), value(Math.round(valid)), value(room), value(target),
+        label, valid ? value(Math.round(seconds)) : notRecorded, value(Math.round(valid)), value(room), value(target),
       ]),
     ];
     const text = lines.map(line => line.join(format.turkish ? ';' : ',')).join('\r\n');
@@ -193,8 +224,8 @@ export class Statistics {
   }
 
   #fileDates(parts) {
-    if (this.period === 1) return this.#today();
-    if (this.period === 'yesterday') return new Date(Date.parse(this.#today()) - DAY).toISOString().slice(0, 10);
+    if (this.asked === 1) return this.#today();
+    if (this.asked === 'yesterday') return this.#yesterday();
     return [...new Set([parts[0].label, parts.at(-1).label])].join('_');
   }
 }

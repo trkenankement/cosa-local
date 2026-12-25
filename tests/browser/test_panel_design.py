@@ -8,7 +8,7 @@ import pytest
 pytest.importorskip('playwright', reason='needs playwright and Chromium (CI "browser" job)')
 from playwright.sync_api import expect  # noqa: E402
 
-from panel_page import DESKTOP, FULL, PHONE, TABS, THEME, tab  # noqa: E402
+from panel_page import BY_HA, DESKTOP, FULL, PHONE, TABS, THEME, tab  # noqa: E402
 
 # Problems of what is shown now. Colours are mixed on a canvas, so transparent layers and color-mix() are included.
 PROBLEMS = r"""() => {
@@ -73,6 +73,7 @@ STATES = {
     'schedule': "mode='schedule';",
     'pending': 'pending=true;',
     'offline': 'online=false;',
+    'program by Home Assistant': BY_HA,
     'ventilation': "mode='ventilation';",
 }
 

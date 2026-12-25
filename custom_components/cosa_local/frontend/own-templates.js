@@ -17,6 +17,10 @@ export class OwnTemplates {
     this.#panel = panel;
   }
 
+  get isFormOpen() {
+    return this.form !== null && (this.form.id === null || this.list.some(item => item.id === this.form.id));
+  }
+
   forget() {
     this.list = [];
     this.isKnown = false;
@@ -35,6 +39,12 @@ export class OwnTemplates {
 
   openForm(template) {
     this.form = template ? { id: template.id, name: template.name } : { id: null, name: '' };
+    this.#panel.feedback.dropAt('templates');
+    this.#panel.render();
+  }
+
+  rename(name) {
+    this.form.name = name;
     this.#panel.feedback.dropAt('templates');
     this.#panel.render();
   }
@@ -115,6 +125,7 @@ export class OwnTemplates {
     this.isBusy = false;
     if (problem && this.isKnown) this.#fail(problem);
     panel.render();
+    if (problem === 'not_found') void this.#ask('list', {}); // changed elsewhere, also by another user
     return problem === null;
   }
 }

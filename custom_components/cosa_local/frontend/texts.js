@@ -45,6 +45,7 @@ const TABLE = {
     sending: ['Gönderiliyor…', 'Sending…'],
     details: ['Ayrıntılar', 'Details'],
     tryAgain: ['Yeniden dene', 'Try again'],
+    tryAgainWith: [value => `Yeniden dene: ${value}`, value => `Try again: ${value}`],
     retry: ['Yeniden dene', 'Retry'],
   },
 
@@ -102,6 +103,7 @@ const TABLE = {
     discardAndChange: ['Sil ve geç', 'Discard and switch'],
     pill: {
       connected: ['Bağlı', 'Connected'],
+      noHomeAssistant: ['Home Assistant yok', 'No Home Assistant'],
       simulation: ['Simülasyon', 'Simulation'],
       disconnected: ['Bağlı değil', 'Disconnected'],
       reading: ['Okunuyor…', 'Reading…'],
@@ -217,6 +219,28 @@ const TABLE = {
       'Sıcaklığı değiştirirseniz Özel profile geçilir.',
       'If you change the temperature, the thermostat switches to the Custom preset.',
     ],
+    // Home Assistant runs the program and lets a choice by hand stand until the program's next change.
+    customUntilNext: [
+      time => `Sıcaklığı değiştirirseniz Özel profil kullanılır; haftalık program sıradaki saatinde devam eder: ${time}.`,
+      time => `If you change the temperature, the Custom preset is used; the weekly program continues at its next change: ${time}.`,
+    ],
+    targetUntilNext: [
+      time => `Bu hedef, haftalık programın sıradaki saatine kadar geçerlidir: ${time}.`,
+      time => `This target is used until the next change of the weekly program: ${time}.`,
+    ],
+    chooseUntilNext: [
+      time => `ya da elle seçin; haftalık program sıradaki saatinde devam eder (${time}):`,
+      time => `or choose by hand; the weekly program continues at its next change (${time}):`,
+    ],
+    chosenUntilNext: [
+      time => `Elle seçildi. Haftalık program sıradaki saatinde devam eder: ${time}.`,
+      time => `Chosen by hand. The weekly program continues at its next change: ${time}.`,
+    ],
+    chosenForGood: [
+      'Elle seçildi. Devam ettirmek için “Haftalık program”ı seçin.',
+      'Chosen by hand. Choose “Weekly program” to continue with it.',
+    ],
+    runByHomeAssistant: ['Home Assistant yürütüyor', 'Run by Home Assistant'],
     changesProfile: [
       name => `${name} sıcaklığını kalıcı olarak değiştirir. Bu profili kullanan bütün saatler etkilenir.`,
       name => `Permanently changes the ${name} temperature, for every hour that uses this preset.`,
@@ -252,6 +276,14 @@ const TABLE = {
     startVentilation: [time => `${time} aç`, time => `Start ${time}`],
     stopVentilation: ['Kapat', 'Stop'],
     ventilationUntil: [time => `Açık, ${time} saatinde biter`, time => `On, ends at ${time}`],
+    ventilationThen: {
+      program: ['Sonra haftalık program devam eder.', 'Then the weekly program goes on.'],
+      before: ['Sonra önceki ayara dönülür.', 'Then the setting from before returns.'],
+    },
+    ventilationOtherMode: [
+      'Açmak için önce yukarıdan haftalık programı ya da bir profili seçin.',
+      'To start it, first choose the weekly program or a preset above.',
+    ],
     ventilationNeedsDetection: [
       'Önce Cihaz sekmesinde “Açık pencere algılama” ayarını açın.',
       'First switch on “Open window detection” in the Device tab.',
@@ -283,9 +315,28 @@ const TABLE = {
     openSettings: ['Ayarları aç', 'Open settings'],
   },
 
+  // In place of every tab while the integration does not run the device.
+  notLoaded: {
+    starting: ['Cihaz yükleniyor', 'The device is being loaded'],
+    startingNote: [
+      'Bu sayfa kendiliğinden açılır. Bir dakikadan uzun sürerse entegrasyon sayfasına bakın.',
+      'This page opens by itself. If it takes longer than a minute, see the page of the integration.',
+    ],
+    disabled: ['Bu cihaz devre dışı bırakılmış', 'This device is disabled'],
+    disabledNote: [
+      'Kullanmak için entegrasyon sayfasında bu kaydın ⋮ menüsünden “Etkinleştir”i seçin.',
+      'To use it, choose “Enable” in the ⋮ menu of this entry on the page of the integration.',
+    ],
+    retrying: ['Cihaz başlatılamadı, yeniden deneniyor', 'The device could not be started, trying again'],
+    failed: ['Cihaz başlatılamadı', 'The device could not be started'],
+    seeSettings: ['Nedeni entegrasyon sayfasında yazar.', 'The page of the integration tells why.'],
+    restart: ['Home Assistant’ı yeniden başlatın.', 'Restart Home Assistant.'],
+  },
+
   program: {
     heading: ['Haftalık program', 'Weekly program'],
     readFromDevice: ['Cihazdan okunan program', 'Program read from the device'],
+    runByHomeAssistant: ['programı Home Assistant yürütüyor', 'Home Assistant runs the program'],
     nextChange: ['Sonraki değişim: ', 'Next change: '],
     restored: ['Kaydedilmemiş taslağınız geri yüklendi.', 'Your unsaved draft was restored.'],
     phoneHint: [
@@ -511,21 +562,31 @@ const TABLE = {
     // The running day or month beside the same part of the one before.
     compare: {
       day: {
-        less: [(difference, before) => `Dünün bu saatine göre ${difference} az (dün ${before})`, (difference, before) => `${difference} less than yesterday by this time (${before})`],
-        more: [(difference, before) => `Dünün bu saatine göre ${difference} fazla (dün ${before})`, (difference, before) => `${difference} more than yesterday by this time (${before})`],
-        same: [before => `Dün bu saatte de aynıydı (${before})`, before => `The same as yesterday by this time (${before})`],
-        gaps: [before => `Dün bu saate kadar ${before}. Kayıtlar eksik olduğu için fark hesaplanmadı.`, before => `Yesterday by this time: ${before}. Records are missing, so no difference is shown.`],
+        less: [(difference, before) => `Dün bu saate kadar: ${before}. Bugün ${difference} daha az.`, (difference, before) => `Yesterday up to this time: ${before}. Today is ${difference} less.`],
+        more: [(difference, before) => `Dün bu saate kadar: ${before}. Bugün ${difference} daha fazla.`, (difference, before) => `Yesterday up to this time: ${before}. Today is ${difference} more.`],
+        same: [before => `Dün bu saate kadar: ${before}. Bugün hemen hemen aynı.`, before => `Yesterday up to this time: ${before}. Today is about the same.`],
+        gaps: [before => `Dün bu saate kadar: ${before}. Kayıtlar eksik olduğu için fark hesaplanmadı.`, before => `Yesterday up to this time: ${before}. Records are missing, so no difference is shown.`],
       },
       month: {
-        less: [(difference, before) => `Geçen ayın bu gününe göre ${difference} az (geçen ay ${before})`, (difference, before) => `${difference} less than last month by this day (${before})`],
-        more: [(difference, before) => `Geçen ayın bu gününe göre ${difference} fazla (geçen ay ${before})`, (difference, before) => `${difference} more than last month by this day (${before})`],
-        same: [before => `Geçen ay bu günde de aynıydı (${before})`, before => `The same as last month by this day (${before})`],
-        gaps: [before => `Geçen ay bu güne kadar ${before}. Kayıtlar eksik olduğu için fark hesaplanmadı.`, before => `Last month by this day: ${before}. Records are missing, so no difference is shown.`],
+        less: [(difference, before) => `Geçen ay aynı güne kadar: ${before}. Bu ay ${difference} daha az.`, (difference, before) => `Last month up to the same day: ${before}. This month is ${difference} less.`],
+        more: [(difference, before) => `Geçen ay aynı güne kadar: ${before}. Bu ay ${difference} daha fazla.`, (difference, before) => `Last month up to the same day: ${before}. This month is ${difference} more.`],
+        same: [before => `Geçen ay aynı güne kadar: ${before}. Bu ay hemen hemen aynı.`, before => `Last month up to the same day: ${before}. This month is about the same.`],
+        gaps: [before => `Geçen ay aynı güne kadar: ${before}. Kayıtlar eksik olduğu için fark hesaplanmadı.`, before => `Last month up to the same day: ${before}. Records are missing, so no difference is shown.`],
       },
     },
     byPeriod: ['Isıtma süresi grafiği', 'Chart of the heating time'],
     stillRunning: ['Son sütun henüz bitmedi.', 'The last column is not complete yet.'],
     notRecorded: ['kayıt yok', 'no records'],
+    recordedHours: [
+      (recorded, expected) => `${expected} saatin ${recorded} saati kayıtlı`,
+      (recorded, expected) => `${recorded} of ${expected} hours recorded`,
+    ],
+    clockQuestion: [
+      "Home Assistant'ın saati son kayıttan çok farklı. Tarihi siz onaylayana kadar yeni kayıtlar kalıcı olarak saklanmaz.",
+      'The time of Home Assistant is very different from the last record. Until you confirm the date, new records are not kept permanently.',
+    ],
+    openRepairs: ['Onarımları aç', 'Open Repairs'],
+    cleared: ['Kayıtlar silindi.', 'The records were deleted.'],
     roomAndTarget: [(room, target) => `oda ${room}, hedef ${target}`, (room, target) => `room ${room}, target ${target}`],
     showTable: ['Tablo olarak göster', 'Show as a table'],
     hideTable: ['Tabloyu gizle', 'Hide the table'],
@@ -789,6 +850,15 @@ const TABLE = {
     advice: ['Öneri', 'Recommended'],
     current: ['Kombide', 'On the boiler'],
     raise: [value => `Kombiyi ${value}’ye çıkarın.`, value => `Raise the boiler to ${value}.`],
+    enough: [
+      value => `Kombideki ${value} bu hafta için yeterli, değiştirmeniz gerekmez.`,
+      value => `The ${value} on the boiler is enough for this week, no need to change it.`,
+    ],
+    nextWrite: [time => `Kombiye yazılacak: ${time}`, time => `Next write to the boiler: ${time}`],
+    nothingToWrite: [
+      'Kombideki değer öneriye uygun, yazılacak bir şey yok.',
+      'The boiler has the recommended value, there is nothing to write.',
+    ],
     lower: [value => `Kombiyi ${value}’ye düşürebilirsiniz.`, value => `You can lower the boiler to ${value}.`],
     didFollow: [value => `Öneriyi kombiye girdim (${value})`, value => `I set the boiler to ${value}`],
     recordQuestion: [

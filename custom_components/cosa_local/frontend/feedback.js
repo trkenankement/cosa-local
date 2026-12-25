@@ -7,11 +7,13 @@ const SUCCESS_SHOWN = 3000;
 const LONG_WAIT = 5; // seconds until the message says what it is waiting for
 const NOTHING_SENT = ['stale', 'cosa_unavailable']; // only then trying again cannot send a command twice
 const OPEN_QUESTIONS = ['unconfirmed', 'lost']; // sent, but nobody knows yet whether it was applied
+const ABOUT_THE_STATE = ['not_applied', 'half_applied']; // no longer true once somebody changes the thermostat
 
 export class Feedback {
   current = null;
   #panel;
   #timer;
+  #isInCard = false; // the card about the missing thermostat tells it
   #drawnInSlot = false;
 
   constructor(panel) {
@@ -86,12 +88,13 @@ export class Feedback {
       ...command,
       code,
       canRetry: nothingSent && Boolean(command.retry),
+      state: stateFor(command.operation, view),
       wanted: code === 'conflict' ? null : command.wanted, // for the user to check, whatever program the device has
     });
   }
 
-  /** After each read: a success goes when the state moves on. An error goes when the wanted state is there after all,
-      and an open question gets its answer. */
+  /** After each read: a success goes when the state moves on. An error goes when the wanted state is there after all
+      or somebody has changed the thermostat since, and an open question gets its answer. */
   settle() {
     const { view } = this.#panel;
     const said = this.current;
@@ -107,6 +110,10 @@ export class Feedback {
     } else if (open) {
       this.fail('not_applied', said);
       this.current.reveal = false; // no jump: the user may be reading elsewhere
+    } else if (ABOUT_THE_STATE.includes(said.code)) {
+      const state = stateFor(said.operation, view);
+      said.state ||= state; // it was not known yet
+      if (said.state !== state) this.drop();
     }
   }
 
@@ -114,6 +121,7 @@ export class Feedback {
 
   beginDrawing() {
     this.#drawnInSlot = false;
+    this.#isInCard = false;
   }
 
   /** The message that belongs to a control; to be drawn right after it. ``help`` is added to an error. */
@@ -121,6 +129,15 @@ export class Feedback {
     if (this.current?.slot !== slot || this.current.tab !== this.#panel.tab || !this.#isShown()) return null;
     this.#drawnInSlot = true;
     return this.#box(true, help);
+  }
+
+  /** For the card that stands in place of the controls: what became of the last command, so that one box says it all.
+      ``note``: what the card adds, unless the message says it too. */
+  inCard(note) {
+    this.#isInCard = true;
+    const said = this.current;
+    if (said?.tone === 'error' && said.tab === this.#panel.tab) return [h('p', { id: 'lastError' }, said.text), !said.text.includes(note) && noteLine(note)];
+    return [this.#panel.isPending() && this.#panel.resync.explanation(), noteLine(note)];
   }
 
   /** There is an error at this place in the tab. */
@@ -131,7 +148,13 @@ export class Feedback {
 
   /** The message above the tab, when its control is not on screen. */
   aboveTab() {
-    return this.current && !this.#drawnInSlot && this.#isShown() ? this.#box(false) : null;
+    const isInCard = this.#isInCard && this.current?.tone === 'error';
+    return this.current && !isInCard && !this.#drawnInSlot && this.#isShown() ? this.#box(false) : null;
+  }
+
+  /** Whether a box on the page already says why the settings are locked. */
+  isExplained() {
+    return this.#isInCard || this.explainsPending();
   }
 
   /** Whether the message at the control also explains the lock and offers to ask the thermostat: one box, one button. */
@@ -178,24 +201,36 @@ export class Feedback {
         atControl && this.explainsPending() ? [resync.explanation(), resync.button('resync-here')] : this.#retryButton(),
         help),
       h('button.round.statusClose', {
-        id: 'status-close', 'aria-label': close, title: close, onclick: event => this.#close(event),
+        id: 'status-close', 'aria-label': close, title: close, onclick: () => this.#close(),
       }, glyph('close')));
   }
 
   #retryButton() {
-    const { canRetry, retry } = this.current;
-    if (!canRetry || this.#panel.isPending()) return null;
+    const { canRetry, retry, operation, value } = this.current;
+    const { tryAgain, tryAgainWith } = this.#panel.t.common;
+    const isUseless = operation === 'program' && !this.#panel.draft.canSave(); // compare first, or the draft is gone
+    if (!canRetry || isUseless || this.#panel.isPending()) return null;
     return h('button', {
       id: 'status-retry', disabled: !this.#panel.commands.isPossible(), onclick: () => void retry(),
-    }, this.#panel.t.common.tryAgain);
+    }, value ? tryAgainWith(value) : tryAgain);
   }
 
-  #close(event) {
+  #close() {
     this.drop();
     this.#panel.render();
-    const byKeyboard = event.detail === 0;
-    if (byKeyboard) this.#panel.focusTab(); // the button is gone; keep a place on the page
   }
+}
+
+const noteLine = note => note && h('p', null, note);
+
+/** What a failed command was about. */
+function stateFor(operation, view) {
+  if (!view?.available || !view.control) return '';
+  const { mode, rows, profiles, pid, control: { option, target, duration, detection } } = view;
+  const running = [mode, option, target, profiles.custom];
+  return JSON.stringify({
+    program: rows, temperature: profiles, window_detection: detection, window_duration: duration, pid_window: pid,
+  }[operation] ?? running);
 }
 
 /** The settings a user can change, without readings such as the room temperature. */

@@ -1,5 +1,6 @@
 /* Commands to the thermostat. One at a time, each sent once: a write is never repeated by itself. */
 import { reasonOf, reportFailure } from './failures.js';
+import { isRunByHomeAssistant } from './view.js';
 
 /** Where the result of an operation appears, see feedback.js. */
 const SLOTS = {
@@ -35,6 +36,7 @@ export class Commands {
         retry: () => this.control(operation, parameters, { okText, slot, button }), // with the state the user sees then
         okText: okText ?? result.confirmed,
         sameText: result.alreadySet,
+        value: valueText(panel, parameters),
         wanted: wantedState(panel.view, operation, parameters),
         half: operation === 'manual_target' ? halfState(panel.view, parameters.value) : undefined,
         quiet: SHOWS_SENDING_ITSELF.includes(operation),
@@ -104,7 +106,7 @@ function wantedState(before, operation, parameters) {
   return {
     manual_target: view => isNear(permanent ? view.profiles[permanent] : view.control.target, parameters.value),
     manual: view => view.mode === 'manual' && view.control.option === parameters.profile,
-    schedule: view => view.mode === 'schedule',
+    schedule: view => view.mode === 'schedule' || (isRunByHomeAssistant(view) && !view.control.program_hold),
     ventilation_on: view => view.control.ventilation,
     ventilation_off: view => !view.control.ventilation,
     temperature: view => isNear(view.profiles[parameters.profile], parameters.value),
@@ -112,4 +114,11 @@ function wantedState(before, operation, parameters) {
     window_duration: view => view.control.duration === parameters.minutes,
     pid_window: view => isNear(view.pid?.pidWindowLow, parameters.low) && isNear(view.pid?.pidWindowHigh, parameters.high),
   }[operation];
+}
+
+/** What a command sets, in words for its button; nothing for a plain on or off. */
+function valueText({ format, t }, { value, profile, minutes }) {
+  if (value !== undefined) return format.celsius(value);
+  if (profile) return t.profile[profile];
+  return minutes ? `${minutes} ${t.unit.minutes}` : null;
 }

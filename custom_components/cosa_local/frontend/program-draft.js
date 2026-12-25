@@ -23,6 +23,7 @@ export class ProgramDraft {
     this.focusSlot = 0; // the one slot that Tab reaches
     this.block = null; // being selected with Shift and the arrow keys: { from, before }
     this.shownDay = null; // in the day editor; today until the user chooses
+    this.heldDay = null; // today, but kept after midnight while the user works on it
     this.blockEdit = null; // the open block: { row, start, end } before it was changed and { now } as it is wanted
     this.rangeDays = null; // the shown day until the user chooses
     this.rangeStart = 32;
@@ -32,7 +33,12 @@ export class ProgramDraft {
   }
 
   get day() {
-    return this.shownDay ?? plannedNow(this.rows, this.#panel.hass?.config?.time_zone)?.day ?? 0;
+    return this.shownDay ?? this.heldDay ?? plannedNow(this.rows, this.#panel.hass?.config?.time_zone)?.day ?? 0;
+  }
+
+  /** At midnight an edit must not move from one day to the next. */
+  holdDay(isEditorOpen) {
+    this.heldDay = isEditorOpen || this.blockEdit || this.isDirty() ? this.day : null;
   }
 
   showDay(day) {
@@ -97,7 +103,9 @@ export class ProgramDraft {
   }
 
   discard() {
+    const { shownDay } = this;
     this.reset();
+    this.shownDay = shownDay;
     this.follow(this.#panel.view);
     this.store();
     this.#panel.render();
@@ -107,6 +115,7 @@ export class ProgramDraft {
 
   select(slots) {
     this.chosen = new Set(slots);
+    this.#panel.feedback.dropSuccess();
     this.#panel.render();
   }
 
@@ -181,6 +190,7 @@ export class ProgramDraft {
   toggleBlock({ start, end, profile }) {
     const isOpen = this.blockEdit?.now.start === start;
     this.blockEdit = isOpen ? null : { row: this.rows[this.day], start, end, now: { start, end, profile } };
+    this.#panel.feedback.dropSuccess();
     this.#panel.render();
   }
 
@@ -196,8 +206,12 @@ export class ProgramDraft {
   }
 
   removeBlock() {
-    const { now } = this.blockEdit;
-    this.edit(this.#withDay(this.day, removeBlock(this.rows[this.day], now)), '');
+    const rows = this.#withDay(this.day, removeBlock(this.rows[this.day], this.blockEdit.now));
+    if (rows.join('') !== this.rows.join('')) this.edit(rows, '');
+    else {
+      this.blockEdit = null; // like its neighbour already
+      this.#panel.render();
+    }
   }
 
   /** "Add a time range" with its days, times and profile. True when it is done. */
@@ -240,6 +254,7 @@ export class ProgramDraft {
     this.chosen = new Set();
     this.blockEdit = null;
     this.store();
+    this.#panel.feedback.dropSuccess();
     this.#panel.render();
   }
 

@@ -29,12 +29,13 @@ export const STATISTICS = `
 .columnName {
   position: absolute;
   top: calc(100% + 4px);
-  left: 0;
+  left: 50%;
+  transform: translateX(-50%);
   font-size: 0.75rem;
   color: var(--muted);
   white-space: nowrap;
 }
-.columnName.late { right: 0; left: auto; }
+.partly { display: block; color: var(--muted); }
 .chartTip {
   position: absolute;
   top: 0;

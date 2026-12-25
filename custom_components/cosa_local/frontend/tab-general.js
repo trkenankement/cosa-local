@@ -5,6 +5,7 @@ import { glyph } from './icons.js';
 import { PROFILES, nextTransition, plannedNow, timeLabel } from './program-model.js';
 import { TARGET } from './temperature-input.js';
 import { noDeviceCard } from './no-device.js';
+import { isRunByHomeAssistant } from './view.js';
 
 export function generalTab(panel) {
   const { view, feedback, t } = panel;
@@ -67,9 +68,14 @@ function stateLine({ t: { general }, format }, { heating, window_detected: windo
 }
 
 /** What else happens when the user changes the target temperature. */
-function targetEffect({ t }, { mode, control }) {
+function targetEffect(panel, view) {
+  const { t } = panel;
+  const { mode, control } = view;
   if (PROFILES.includes(control.target_profile)) return t.general.changesProfile(t.profile[control.target_profile]);
   if (mode === 'schedule') return t.general.stopsProgram;
+  const until = isRunByHomeAssistant(view) && nextChange(panel, view)?.time;
+  const isChosen = control.option === 'custom' && !runsProgram(view);
+  if (until) return isChosen ? t.general.targetUntilNext(until) : t.general.customUntilNext(until);
   return control.option === 'custom' ? '' : t.general.switchesToCustom;
 }
 
@@ -80,14 +86,30 @@ function isOtherMode(view) {
   return !['schedule', 'manual', 'ventilation'].includes(view.mode);
 }
 
+/** Whether the weekly program decides now. A profile chosen by hand stands until its next change. */
+function runsProgram(view) {
+  return isRunByHomeAssistant(view) ? view.control.program_hold !== true : view.mode === 'schedule';
+}
+
+/** { time: '07:00' or 'Sun 07:00', profile }, or null when the program has the same profile all week. */
+function nextChange({ hass, t }, { rows }) {
+  const zone = hass?.config?.time_zone;
+  const next = nextTransition(rows, zone);
+  if (!next) return null;
+  const day = next.day === plannedNow(rows, zone).day ? '' : `${t.shortDays[next.day]} `;
+  return { time: day + timeLabel(next.slot), profile: next.profile };
+}
+
 function modeCard(panel, view) {
   const { t: { general }, feedback } = panel;
+  const isRunning = runsProgram(view);
   return h('section.surface.modeCard', null,
     h('h2', { id: 'modeHeading' }, general.modeHeading),
     h('div.modeGroup', { role: 'radiogroup', 'aria-labelledby': 'modeHeading' },
       modeOption(panel, view, {
-        id: 'mode-schedule', operation: 'schedule', parameters: {}, slot: 'mode', active: view.mode === 'schedule', icon: 'calendar',
-        title: general.weeklyProgram, note: programNow(panel, view),
+        id: 'mode-schedule', operation: 'schedule', parameters: {}, slot: 'mode', active: isRunning, icon: 'calendar',
+        title: general.weeklyProgram, note: programNow(panel, view, isRunning),
+        extra: isRunning && isRunByHomeAssistant(view) && general.runByHomeAssistant,
       }),
       h('p.small.modeNote', null, modeText(panel, view)),
       h('div.profileButtons', null, PROFILES.map(profile => profileOption(panel, view, profile)))),
@@ -98,17 +120,18 @@ function modeCard(panel, view) {
 function profileOption(panel, view, profile) {
   const { t, format } = panel;
   const { option } = view.control;
-  const isNow = view.mode === 'schedule' && option === profile;
+  const isRunning = runsProgram(view);
+  const isNow = isRunning && option === profile;
   return modeOption(panel, view, {
     id: 'profile-' + profile, operation: 'manual', parameters: { profile }, slot: 'profiles',
-    active: view.mode === 'manual' && option === profile, icon: profile, tone: profile,
+    active: view.mode === 'manual' && !isRunning && option === profile, icon: profile, tone: profile,
     title: t.profile[profile],
     note: format.celsius(view.profiles[profile]) + (isNow ? ` · ${t.general.now}` : ''),
   });
 }
 
 // Radio semantics, but only Tab and Enter/Space activate: arrow keys never write to the device.
-function modeOption(panel, view, { id, operation, parameters, slot, active, icon, tone = '', title, note }) {
+function modeOption(panel, view, { id, operation, parameters, slot, active, icon, tone = '', title, note, extra }) {
   return h('button.option', {
     id,
     class: tone,
@@ -119,20 +142,21 @@ function modeOption(panel, view, { id, operation, parameters, slot, active, icon
     onclick: () => {
       if (!active) void panel.commands.control(operation, parameters, { slot, button: id });
     },
-  }, glyph(icon), h('span.optionText', null, h('b', null, title), ' ', h('span.muted', null, note)), active && glyph('check', 'selectedMark'));
+  },
+  glyph(icon),
+  h('span.optionText', null, h('b', null, title), [note, extra].filter(Boolean).map(text => [' ', h('span.muted', null, text)])),
+  active && glyph('check', 'selectedMark'));
 }
 
 /** "Now Home · next: 23:00 Sleep" */
-function programNow({ hass, t }, view) {
-  const zone = hass?.config?.time_zone;
-  const now = plannedNow(view.rows, zone);
-  const next = nextTransition(view.rows, zone);
+function programNow(panel, view, isRunning) {
+  const { hass, t } = panel;
+  const now = plannedNow(view.rows, hass?.config?.time_zone);
   if (!now) return t.general.programUnknown;
   const name = t.profile[now.profile];
-  const current = view.mode === 'schedule' ? t.general.nowIs(name) : t.general.nowWouldBe(name);
-  if (!next) return current;
-  const day = next.day === now.day ? '' : `${t.shortDays[next.day]} `;
-  return `${current} · ${t.general.next}: ${day}${timeLabel(next.slot)} ${t.profile[next.profile]}`;
+  const current = isRunning ? t.general.nowIs(name) : t.general.nowWouldBe(name);
+  const next = nextChange(panel, view);
+  return next ? `${current} · ${t.general.next}: ${next.time} ${t.profile[next.profile]}` : current;
 }
 
 /** What choosing a profile means now, or why the settings of this card are locked. */
@@ -144,7 +168,15 @@ function modeText(panel, view) {
   if (!capabilities.normal && !panel.isPending()) {
     return isOtherMode(view) && canChangeMode(view) ? general.otherMode(mode[view.mode] ?? mode.unknown) : general.limits;
   }
+  if (isRunByHomeAssistant(view)) return textUntilNext(panel, view);
   return view.mode === 'manual' ? general.chosenByHand : general.profileNote;
+}
+
+function textUntilNext(panel, view) {
+  const { general } = panel.t;
+  const until = nextChange(panel, view)?.time;
+  if (runsProgram(view)) return until ? general.chooseUntilNext(until) : general.profileNote;
+  return until ? general.chosenUntilNext(until) : general.chosenForGood;
 }
 
 function canChangeMode({ control: { capabilities } }) {
@@ -157,6 +189,8 @@ function ventilationCard(panel, control) {
   const { t: { general }, t } = panel;
   const { capabilities, ventilation, duration } = control;
   const needsDetection = !ventilation && capabilities.normal && !capabilities.ventilation_on && !control.detection;
+  const isBlockedByMode = !ventilation && !capabilities.ventilation_on && !capabilities.normal && isOtherMode(panel.view)
+    && !control.window_detected && !panel.isPending();
   const label = ventilation ? general.stopVentilation : general.startVentilation(`${duration} ${t.unit.minutes}`);
   return h('section.surface.ventCard', null, row('wind', general.ventilation, commandButton(panel, {
     type: ventilation ? 'button.primary' : 'button',
@@ -166,12 +200,15 @@ function ventilationCard(panel, control) {
     'aria-label': `${general.ventilation}: ${label}`,
     'aria-describedby': 'ventilationNote',
     content: label,
-  }), h('span', { id: 'ventilationNote' }, ventilation ? ventilationState(panel, control.rollback_at)
+  }), h('span', { id: 'ventilationNote' }, ventilation ? ventilationState(panel, control)
+    : isBlockedByMode ? general.ventilationOtherMode
     : needsDetection ? general.ventilationNeedsDetection : general.ventilationNote)));
 }
 
-function ventilationState({ t: { common, general }, format }, end) {
+function ventilationState({ t: { common, general }, format }, { rollback_at: end, next_change: next, window_detected: windowOpen }) {
+  if (windowOpen) return common.on; // the notice about the window says when it ends
   const time = typeof end === 'string' ? new Date(end) : null;
   if (!time || Number.isNaN(time.valueOf())) return common.on;
-  return general.ventilationUntil(format.time(time, { hour: '2-digit', minute: '2-digit' }));
+  const until = general.ventilationUntil(format.time(time, { hour: '2-digit', minute: '2-digit' }));
+  return `${until}. ${next ? general.ventilationThen.program : general.ventilationThen.before}`;
 }

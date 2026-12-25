@@ -6,6 +6,20 @@ export function knownEntries(list) {
   return [...known.filter(entry => !entry.simulation), ...known.filter(entry => entry.simulation)];
 }
 
+/** Home Assistant also lists entries that are reloading, switched off or did not start; those cannot be asked. */
+export const isLoaded = entry => (entry?.state ?? 'loaded') === 'loaded';
+
+const STARTING = ['not_loaded', 'setup_in_progress', 'unload_in_progress'];
+
+/** Not loaded now, but this normally takes a moment only. */
+export const isStarting = entry => !entry?.disabled && STARTING.includes(entry?.state);
+
+/** The remembered device, unless it is gone or switched off. */
+export function entryToShow(entries, remembered) {
+  const known = entries.find(entry => entry.entry_id === remembered);
+  return (known && !known.disabled ? known : entries.find(isLoaded) ?? known ?? entries[0])?.entry_id ?? null;
+}
+
 /** Names for the list: the entry's name in Home Assistant; equal names get a running number. */
 export function entryLabels(entries, { localDevice, simulation }) {
   const names = entries.map(entry => {

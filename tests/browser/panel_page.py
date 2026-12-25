@@ -108,6 +108,16 @@ window.stats={available:true,simulation:false,recording:true,valid:2500000,expec
     gains:3,gains_source:'assumed',degree_hours:9800,flow:{saving:2.1,efficiency_now:88.2,efficiency_recommended:90.1}}};
 window.templates=[{id:'own0',name:'Kış, evden çalışma',rows:[...rows]}];
 """
+# Home Assistant runs the weekly program; the thermostat itself reports "manual".
+BY_HA = """window.byHa=true;window.hold=false;const plain=fakeHass.callWS;
+fakeHass.callWS=async m=>{
+  if(byHa&&m.operation==='schedule'){const a=await plain(m);mode='manual';option='away';hold=false;return a;}
+  const a=await plain(m);
+  if(byHa&&m.operation?.startsWith('manual'))hold=true;
+  if(byHa&&a.control)Object.assign(a.control,{program_by_ha:true,program_hold:hold});
+  return a;
+};
+"""
 THEME = {
     'light': '',  # the colours of Home Assistant's default theme are the defaults of the panel
     'dark': """fakeHass.themes={darkMode:true};

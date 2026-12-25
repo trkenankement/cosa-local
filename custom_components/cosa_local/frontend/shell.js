@@ -2,7 +2,7 @@
 import { h } from './dom.js';
 import { entryLabels } from './entries.js';
 import { glyph } from './icons.js';
-import { hasNotConnected } from './no-device.js';
+import { hasNotConnected, noDeviceCard, whyNotLoaded } from './no-device.js';
 import { CSS } from './styles.js';
 import { deviceTab } from './tab-device.js';
 import { generalTab } from './tab-general.js';
@@ -25,18 +25,23 @@ export function drawPanel(panel) {
 function pageContent(panel) {
   const { t, feedback, resync } = panel;
   feedback.beginDrawing();
-  const tab = DRAW_TAB[panel.tab](panel); // first: it tells which messages found their place
+  const tab = panel.isLoaded ? DRAW_TAB[panel.tab](panel) : notLoadedCard(panel); // first: it tells which messages found their place
   const message = readMessage(panel);
   return [
     isSimulation(panel) && h('p.notice.simNotice', null, t.shell.simulationNotice),
     message && h('p.notice', {
       id: 'panelMessage', class: isFailure(message) ? 'error' : '', 'aria-hidden': 'true',
     }, messageText(panel, message)),
-    !feedback.explainsPending() && resync.notice(),
+    !feedback.isExplained() && resync.notice(),
     feedback.aboveTab(),
     h('div.tabPanel', { key: 'tab-' + panel.tab, id: 'tabpanel', role: 'tabpanel', 'aria-labelledby': 'tab-' + panel.tab }, tab),
     footer(panel),
   ];
+}
+
+/** Instead of every tab: nothing can be read or changed. */
+function notLoadedCard(panel) {
+  return noDeviceCard(panel, panel.tab === 'program' && panel.draft.isDirty() && panel.t.result.draftKept);
 }
 
 function isSimulation({ view, entries, entry }) {
@@ -79,6 +84,7 @@ function connectionPill(panel) {
 
 function connectionState(panel) {
   const { view, busy, resync } = panel;
+  if (panel.hass?.connected === false) return ['noHomeAssistant', 'offline'];
   const { connected, live_ready: ready } = view?.status ?? {};
   if (panel.isPending() && (resync.isRunning || connected === true)) return ['waiting', 'waiting'];
   if (isSimulation(panel)) return ['simulation', 'sim'];
@@ -115,14 +121,16 @@ function tabList(panel) {
     already explain why nothing can be read. */
 function readMessage(panel) {
   const { view, busy, tab, message } = panel;
-  const explained = panel.isPending() || (tab !== 'statistics' && !(view?.available && (view.control || tab === 'program')));
+  const explained = panel.isPending() || !panel.isLoaded || (tab !== 'statistics' && !(view?.available && (view.control || tab === 'program')));
   if (isFailure(message) && explained) return null;
   return message ?? (!view && busy && !explained ? 'loading' : null);
 }
 
 const isFailure = message => message !== null && !['empty', 'loading'].includes(message);
 
-function messageText({ view, t: { shell, noDevice } }, message) {
+function messageText(panel, message) {
+  const { view, t: { shell, noDevice } } = panel;
+  if (message === 'notLoaded' && !panel.isLoaded) return whyNotLoaded(panel).title;
   const isGone = message === 'unavailable' && view && view.status?.connected !== true;
   if (isGone) return hasNotConnected(view) ? noDevice.notConnected : noDevice.offline;
   return shell.failure[message] ?? shell[message] ?? '';

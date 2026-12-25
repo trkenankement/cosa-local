@@ -9,6 +9,7 @@ import { templates } from './program-templates.js';
 import { changeLines, selectionName, slotNames } from './program-texts.js';
 import { weekBars } from './program-week.js';
 import { profileSetting } from './temperature-input.js';
+import { isRunByHomeAssistant } from './view.js';
 
 export function programTab(panel) {
   const { view, draft, t } = panel;
@@ -19,6 +20,7 @@ export function programTab(panel) {
     ];
   }
   draft.follow(view);
+  draft.holdDay(panel.open.range || panel.open.copy);
   const writable = isProgram(view.rows) && view.editable === true;
   const editable = writable && !panel.busy; // busy only disables, it does not change the layout
   return [
@@ -27,9 +29,14 @@ export function programTab(panel) {
       weekCard(panel, editable),
       isProgram(view.rows) && dayEditor(panel, editable),
       templates(panel, { editable, folded: writable })),
-    h('p.small.programMeta', null, `${t.program.lastRead}: ${panel.readTime()} · ${t.program.mode}: ${t.mode[view.mode] ?? t.mode.unknown}`),
+    h('p.small.programMeta', null, `${t.program.lastRead}: ${panel.readTime()} · ${t.program.mode}: ${modeName(panel)}`),
     saveBar(panel, editable),
   ];
+}
+
+function modeName({ view, t }) {
+  const name = t.mode[view.mode] ?? t.mode.unknown;
+  return isRunByHomeAssistant(view) ? `${name} · ${t.program.runByHomeAssistant}` : name;
 }
 
 /** One message at a time, the one to act on first. An unconfirmed setting is explained above all tabs. */

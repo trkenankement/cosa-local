@@ -13,6 +13,9 @@ export function checkedView(answer) {
   return answer;
 }
 
+/** Home Assistant runs the weekly program; the thermostat itself is in manual mode then. */
+export const isRunByHomeAssistant = view => view.mode === 'manual' && view.control?.program_by_ha === true;
+
 function withoutDevice(answer) {
   const { status, room, health, last_action, simulation } = answer;
   return { available: false, simulation: simulation === true, status: status || {}, room: room || {}, health, last_action };

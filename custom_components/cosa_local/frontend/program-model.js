@@ -20,12 +20,13 @@ export function timeLabel(slot) {
   return `${String(Math.floor(slot / 4)).padStart(2, '0')}:${String((slot % 4) * 15).padStart(2, '0')}`;
 }
 
-/** One day as blocks of the same profile: [{ start, end, profile }]. */
-export function blocks(row) {
+/** One day as blocks of the same profile: [{ start, end, profile }]. ``apart`` is a { start, end } that is not joined
+    with its neighbours. */
+export function blocks(row, apart) {
   const found = [];
   for (let start = 0; start < SLOTS;) {
     let end = start + 1;
-    while (end < SLOTS && row[end] === row[start]) end++;
+    while (end < SLOTS && row[end] === row[start] && end !== apart?.start && end !== apart?.end) end++;
     found.push({ start, end, profile: profileOf(row[start]) });
     start = end;
   }

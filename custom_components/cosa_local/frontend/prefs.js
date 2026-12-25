@@ -11,15 +11,15 @@ export function restorePreferences(panel) {
   const kept = recall('prefs') ?? {};
   const known = (list, name) => (list.includes(kept[name]) ? kept[name] : DEFAULTS[name]);
   panel.dialStep = known(DIAL_STEPS, 'dialStep');
-  panel.stats.period = known(PERIODS, 'period');
+  const { start, end } = kept.range ?? {};
+  if (kept.period === 'custom' && start && end) panel.stats.restoreDates(start, end);
+  else panel.stats.period = known(PERIODS, 'period');
   panel.stats.tolerance = known(TOLERANCES, 'tolerance');
 }
 
-/** A range of dates is not kept: next week it would be the wrong one. */
 export function keepPreferences(panel) {
-  const { dialStep, stats: { period, tolerance } } = panel;
-  const kept = recall('prefs');
+  const { dialStep, stats: { period, range, tolerance } } = panel;
   remember('prefs', {
-    user: panel.hass.user.id, dialStep, period: PERIODS.includes(period) ? period : kept?.period ?? DEFAULTS.period, tolerance,
+    user: panel.hass.user.id, dialStep, period, range, tolerance,
   });
 }

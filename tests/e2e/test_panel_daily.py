@@ -197,9 +197,11 @@ def test_error_survives_a_lost_connection(ha, browser):
     browser.page.click('#profile-sleep')
     ha.device.wait_command(lambda updates: updates.get('option') == 'sleep')
     ha.device.disconnect()
-    browser.wait_until(lambda: (message(browser) or '').startswith('Profil değişikliği'), timeout=20)
-    browser.wait_until(lambda: pill(browser) == 'Bağlı değil')
-    assert message(browser).startswith('Profil değişikliği')
+    # One box while the thermostat is away: its card also tells what became of the command.
+    browser.wait_until(lambda: 'Termostata ulaşılamıyor' in browser.text(), timeout=20)
+    browser.wait_until(lambda: 'Profil değişikliği' in browser.page.locator('#no-device').inner_text(), timeout=20)
+    assert pill(browser) == 'Bağlı değil'
+    assert not message(browser)
     ha.device.drop_commands = False
     ha.device.reconnect()
     browser.wait_until(lambda: pill(browser) == 'Bağlı', timeout=20)

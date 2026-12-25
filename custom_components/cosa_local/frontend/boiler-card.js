@@ -6,6 +6,7 @@ import { reportFailure } from './failures.js';
 import { SETTINGS } from './no-device.js';
 
 const LIMITS = { low: 30, high: 80 };
+const WRITE_STEP = 1; // °C, smaller differences are not written, see flow_ha.py
 
 export function boilerCard(panel) {
   const { view, t: { boiler }, feedback } = panel;
@@ -48,14 +49,25 @@ function modeSwitch(panel, flow, isFixed) {
     button('follow', boiler.follow, !isFixed), button('fixed', boiler.fixed, isFixed));
 }
 
-const fact = (label, value) => h('div.fact', null, h('span.muted', null, label), typeof value === 'string' ? h('b', null, value) : value);
+const fact = (label, value, attributes) => h('div.fact', attributes, h('span.muted', null, label), typeof value === 'string' ? h('b', null, value) : value);
 
-function automaticPart({ t: { boiler }, format }, flow, isFixed) {
+function automaticPart(panel, flow, isFixed) {
+  const { t: { boiler }, format } = panel;
   return [
     isFixed && h('p.small', null, boiler.fixedAutomatic),
     isFixed && flow.adequacy === 'short' && noticeBox('warn', 'flame', { role: 'status' }, boiler.tooLowAutomatic),
-    fact(boiler.live, format.celsius(flow.flow)),
+    h('div.facts', null,
+      fact(boiler.live, format.celsius(flow.flow)),
+      flow.boiler_now !== undefined && fact(boiler.current, whole(format, flow.boiler_now), { id: 'boiler-now' })),
+    !isFixed && nextWrite(panel, flow),
   ];
+}
+
+/** Other reasons why nothing is written, such as an open window, are explained elsewhere. */
+function nextWrite({ t: { boiler }, format }, { flow, boiler_now: now, next_write_at: at }) {
+  const isRight = Number.isFinite(now) && Math.abs(now - flow) < WRITE_STEP;
+  const text = Number.isFinite(at) ? boiler.nextWrite(format.dayTime(at)) : isRight && boiler.nothingToWrite;
+  return text && h('p', { id: 'boiler-next' }, text);
 }
 
 function fixedPart(panel, flow) {
@@ -86,6 +98,7 @@ function followPart(panel, flow) {
   const { t: { boiler, common }, format, dialogs } = panel;
   const advice = whole(format, flow.manual);
   const isSet = Number.isFinite(flow.boiler_set);
+  const isEnough = isSet && !flow.advice && flow.manual === flow.boiler_set;
   const canFollow = !flow.stale && isInRange(flow.manual) && (!isSet || flow.advice);
   const record = async () => {
     const { entry } = panel;
@@ -95,6 +108,7 @@ function followPart(panel, flow) {
   return [
     h('div.facts', null, fact(boiler.advice, advice), fact(boiler.current, valueSteps(panel, flow))),
     ['raise', 'lower'].includes(flow.advice) && h('p', { id: 'boiler-hint' }, boiler[flow.advice](advice)),
+    isEnough && h('p', { id: 'boiler-hint' }, boiler.enough(advice)),
     canFollow && h('div.actions', null, h('button.primary', {
       id: 'boiler-followed', disabled: !canRecord(panel), onclick: () => void record(),
     }, boiler.didFollow(advice))),

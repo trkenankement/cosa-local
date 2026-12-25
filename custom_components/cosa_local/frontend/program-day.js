@@ -8,12 +8,13 @@ import { PROFILES, SLOTS, blocks, range, timeLabel } from './program-model.js';
 export function dayEditor(panel, editable) {
   const { draft, t } = panel;
   const { day } = draft;
-  const parts = blocks(draft.rows[day]);
+  const row = draft.rows[day];
+  const parts = blocks(row, draft.blockEdit?.now);
   return h('section.surface.dayEditor', { 'aria-labelledby': 'day-heading' },
     h('h2', { id: 'day-heading' }, t.days[day]),
     h('div.dayBlocks', null, parts.map((block, i) => [
       blockRow(panel, block, i, editable),
-      draft.blockEdit?.now.start === block.start && blockEditor(panel, parts.length, editable),
+      draft.blockEdit?.now.start === block.start && blockEditor(panel, blocks(row).length, editable),
     ])),
     addRange(panel, editable),
     copyDay(panel, editable));
@@ -67,28 +68,35 @@ function profileChoice({ t }, idPrefix, current, editable, onchoose) {
 function addRange(panel, editable) {
   const { draft, t: { program } } = panel;
   const days = draft.rangeDays ?? new Set([draft.day]);
+  const change = values => {
+    Object.assign(draft, values);
+    panel.feedback.dropAt('range'); // the mistake may be corrected by this
+    panel.render();
+  };
   const add = () => {
     if (!draft.addRange()) return;
     panel.open.range = false;
     panel.render();
   };
   return foldable(panel, 'range', program.range,
-    dayChips(panel, 'range-day-', days, chosen => { draft.rangeDays = chosen; }),
+    dayChips(panel, 'range-day-', days, rangeDays => change({ rangeDays })),
     h('div.pair', null,
-      timeField(panel, 'range-start', program.start, draft.rangeStart, range(0, SLOTS), slot => { draft.rangeStart = slot; }),
-      timeField(panel, 'range-end', program.end, draft.rangeEnd, range(1, SLOTS + 1), slot => { draft.rangeEnd = slot; })),
-    profileChoice(panel, 'range-profile-', draft.rangeProfile, true, profile => {
-      draft.rangeProfile = profile;
-      panel.render();
-    }),
+      timeField(panel, 'range-start', program.start, draft.rangeStart, range(0, SLOTS), rangeStart => change({ rangeStart })),
+      timeField(panel, 'range-end', program.end, draft.rangeEnd, range(1, SLOTS + 1), rangeEnd => change({ rangeEnd }))),
+    profileChoice(panel, 'range-profile-', draft.rangeProfile, true, rangeProfile => change({ rangeProfile })),
     panel.feedback.at('range'),
     h('div.actions', null, h('button.primary', { id: 'range-apply', disabled: !editable, onclick: add }, program.addRange)));
 }
 
 function copyDay(panel, editable) {
   const { draft, t: { program } } = panel;
+  const chooseTargets = days => {
+    draft.copyDays = days;
+    panel.feedback.dropAt('copy');
+    panel.render();
+  };
   return foldable(panel, 'copy', program.copy,
-    dayChips(panel, 'copy-day-', draft.copyDays, chosen => { draft.copyDays = chosen; }, draft.day),
+    dayChips(panel, 'copy-day-', draft.copyDays, chooseTargets, draft.day),
     panel.feedback.at('copy'),
     h('div.actions', null, h('button.primary', { id: 'copy-apply', disabled: !editable, onclick: () => draft.copyDay() }, program.copyApply)));
 }
@@ -98,7 +106,6 @@ function dayChips(panel, idPrefix, days, onchoose, excluded) {
     const chosen = new Set(days);
     if (!chosen.delete(day)) chosen.add(day);
     onchoose(chosen);
-    panel.render();
   };
   return h('div.days', null, panel.t.shortDays.map((name, day) => h('button', {
     id: idPrefix + day,
