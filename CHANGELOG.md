@@ -4,7 +4,12 @@
 
 ## 1.2.0
 
-Yeni panel, yeni kurulum ve baştan sona düzeltilmiş kod. Sentetik termostatla denendi; gerçek termostatta deneme sonuçları [doğrulama kaydına](docs/dogrulama.md) yazılır. `1.2.0b1` deneme sürümündeki her şeyi içerir.
+Yeni panel ve yeni kurulum akışı. Bu sürüm `1.2.0b1` deneme sürümündeki tüm değişiklikleri içerir.
+
+### Gerçek cihaz testi (25 Aralık 2026)
+
+- Home Assistant 2026.12.3 üzerinde 1.1.0'dan 1.2.0'a güncelledik. Cosa v5 (yazılım 3.4.0) yeniden bağlandı. Yedi günlük program ve dört profil sıcaklığı korundu.
+- Hedefi 17 °C'den 23 °C'ye yükselttiğimizde ısıtma talebi başladı. Haftalık programa döndüğümüzde hedef 17 °C'ye indi ve talep sona erdi. Home Assistant 15,8 saniyelik talebi kaydetti. Kombinin alev alıp almadığı bağımsız olarak ölçülmedi. [Doğrulama kaydı](docs/dogrulama.md#v120)
 
 ### Panel
 

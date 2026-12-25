@@ -96,6 +96,12 @@ Cihazı Home Assistant'a yönlendirmek tek başına yetmez. Modemden cihazın in
 - [Güvenlik](SECURITY.md) · [Katkı](CONTRIBUTING.md)
 - [Sürüm notları](CHANGELOG.md)
 
+## 1.2.0 gerçek cihaz testi
+
+25 Aralık 2026'da Home Assistant 2026.12.3 üzerinde 1.1.0'dan 1.2.0'a güncelledik. Home Assistant yeniden başlayınca Cosa v5 kendiliğinden bağlandı. Yedi günlük program ve dört profil sıcaklığı korundu.
+
+Hedefi 17 °C'den 23 °C'ye yükselttiğimizde termostat ısıtma talebi gönderdi. Haftalık programa dönünce hedef yeniden 17 °C oldu ve talep sona erdi. Home Assistant geçmişinde talep **15,8 saniye** sürdü. [Testin ayrıntıları](docs/dogrulama.md#v120)
+
 ## Bilinen sınırlar
 
 - Gerçek cihaz denemeleri tek bir cihazla yapıldı: Cosa v5, `KKU1_230V`, yazılım 3.4.0. Diğer donanım ve yazılımlar doğrulanmadı.

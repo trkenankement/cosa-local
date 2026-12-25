@@ -22,6 +22,22 @@ Hangi özelliğin hangi cihazda, ne zaman ve nasıl doğrulandığı. Simülasyo
 | OpenTherm ile bağlı Cosa'da su sıcaklığı alanları | **Doğrulanmadı** | Cihaz yok |
 | Başka donanım veya yazılım sürümleri | **Doğrulanmadı** | Cihaz yok |
 
+## v1.2.0
+
+**25 Aralık 2026** · Cosa v5 (`KKU1_230V`, termostat yazılımı 3.4.0) · Home Assistant 2026.12.3
+
+Marketplace üzerinden 1.1.0'dan 1.2.0'a güncelledik. Home Assistant yeniden başlayınca termostat kendiliğinden bağlandı. Panelde çalışan sürümün 1.2.0 olduğunu ve verilerin gerçek cihazdan geldiğini doğruladık.
+
+| Adım | Cihazdan okunan durum | Home Assistant |
+| --- | --- | --- |
+| Başlangıç | Oda 22,1 °C, haftalık program, Dışarıda profili, hedef 17 °C | `idle`, ısıtma kapalı |
+| `climate.set_temperature` ile 23 °C seçimi | Elle kontrol, Özel profili, hedef 23 °C, komut onayı 661 ms | `heating`, ısıtma açık |
+| `climate.set_preset_mode` ile `schedule` seçimi | Haftalık program, Dışarıda profili, hedef 17 °C, komut onayı 615 ms | `idle`, ısıtma kapalı |
+
+Home Assistant geçmişinde ısıtma talebi **15,8 saniye** sürdü. Günlük sayaç da aynı süreyi kaydetti. Bu süre termostatın ısıtma talebini gösterir. Kombinin alev alıp almadığını bağımsız bir sensörle ölçmedik.
+
+Test sonunda yedi günün tüm zaman dilimleri ve dört profil sıcaklığı test öncesi kayıtla birebir eşleşti. Bağlantı kopmadı, bekleyen komut veya inceleme gerektiren yazma kalmadı. Mevcut programı geri okuduk. 1.2.0'ın tek komutla haftalık program yazma özelliğini bu cihazda denemedik.
+
 ## Yeni bir doğrulama eklemek
 
 Bir cihaz ve yazılım için bir özelliği denediyseniz [issue](https://github.com/trkenankement/cosa-local/issues) açın: donanım, yazılım, Home Assistant sürümü, ne yaptığınız, ne gördüğünüz. Seri numarası, MAC adresi ve kimlikleri silin.
