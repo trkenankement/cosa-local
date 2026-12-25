@@ -14,8 +14,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: tests-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push replaces the tests of an older one, but never a run that publishes.
+  group: tests-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
   unit:
@@ -62,7 +63,7 @@ jobs:
           python-version: "3.14"
       - name: Install test requirements
         # The harness release pins Home Assistant 2026.10.4: install it without
-        # its dependencies, then Home Assistant 2026.12.2 and the harness's other
+        # its dependencies, then Home Assistant 2026.12.3 and the harness's other
         # pins from requirements_test_ha.txt (see requirements_test_ha_harness.txt).
         run: |
           if [ "${{ matrix.version }}" = minimum ]; then

@@ -4,6 +4,6 @@
 #   python -m pip install -r requirements_test_ha.txt
 # 0.13.375 is the newest release; it pins homeassistant==2026.10.4 and
 # SQLAlchemy==2.0.54, which pip cannot override, while the tests run on
-# Home Assistant 2026.12.2. tests/ha_preload.py bridges the two differences
+# Home Assistant 2026.12.3. tests/ha_preload.py bridges the two differences
 # that break it there. Drop --no-deps once a harness release for 2026.12 is out.
 pytest-homeassistant-custom-component==0.13.375

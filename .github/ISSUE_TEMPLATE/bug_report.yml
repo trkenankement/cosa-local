@@ -26,7 +26,7 @@ body:
     attributes:
       label: Home Assistant sürümü
       description: "Ayarlar → Hakkında"
-      placeholder: "Örn. 2026.12.2"
+      placeholder: "Örn. 2026.12.3"
     validations:
       required: true
   - type: input
