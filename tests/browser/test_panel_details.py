@@ -1,4 +1,4 @@
-"""Smaller faults of the panel: each test names the item of docs/is-listesi.md it belongs to."""
+"""Smaller faults of the panel: each test names its item of the 1.1.0 review (docs/is-listesi.md)."""
 
 import json
 
