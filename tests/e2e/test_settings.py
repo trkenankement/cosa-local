@@ -164,13 +164,13 @@ def selected(dialog):
 
 
 def test_recording_interval_and_retention_show_the_selection(ha, dialog):
-    words = {'tr': ('dakika', 'gün'), 'en': ('minutes', 'days')}[dialog.name.split('_')[1]]
+    words = {'tr': ('dakika', 'gün', 'Sınırsız'), 'en': ('minutes', 'days', 'No limit')}[dialog.name.split('_')[1]]
     before = stored_options(ha)
     dialog.open_option(ha, 'history')
     dialog.screenshot('history_open')
     assert selected(dialog) == [
         f'{before.get("history_minutes", 15)} {words[0]}',
-        f'{before.get("history_days", 367)} {words[1]}',
+        f'{days} {words[1]}' if (days := before.get('history_days', 367)) < 367 else words[2],
     ]
     dialog.root.get_by_text(f'60 {words[0]}', exact=True).click()
     dialog.root.get_by_text(f'180 {words[1]}', exact=True).click()
@@ -181,7 +181,7 @@ def test_recording_interval_and_retention_show_the_selection(ha, dialog):
 def set_history(ha, minutes, days):
     """Choose without the browser; longer retention is never asked about."""
     stored = stored_options(ha)
-    if (stored.get('history_minutes', 15), stored.get('history_days', 367)) == (minutes, days):
+    if (stored.get('history_minutes', 15), stored.get('history_days', 36500)) == (minutes, days):
         return
     answer = ha.options_flow(
         {'next_step_id': 'history'},
@@ -209,8 +209,8 @@ def shorten(ha, dialog, days):
 @pytest.mark.parametrize(('screen', 'days'), [(('desktop', 'tr'), 30), (('phone', 'en'), 7)])
 def test_shorter_retention_asks_before_deleting(ha, tmp_path, screen, days):
     dialog = Dialog(ha, tmp_path, *screen)
-    set_history(ha, 15, 367)
-    dialog.browser.wait_until(lambda: stored_options(ha).get('history_days', 367) == 367)
+    set_history(ha, 15, 36500)
+    dialog.browser.wait_until(lambda: stored_options(ha).get('history_days', 36500) == 36500)
     before = hours_stored(ha, dialog)
 
     question = shorten(ha, dialog, days)
@@ -221,7 +221,7 @@ def test_shorter_retention_asks_before_deleting(ha, tmp_path, screen, days):
     dialog.root.locator('ha-icon-button[slot=headerNavigationIcon]').click()  # closing it changes nothing
     dialog.wait_closed()
     dialog.page.wait_for_timeout(2500)
-    assert (stored_options(ha).get('history_days', 367), hours_stored(ha, dialog)) == (367, before)
+    assert (stored_options(ha).get('history_days', 36500), hours_stored(ha, dialog)) == (36500, before)
 
     shorten(ha, dialog, days)
     dialog.choose(1)  # back to the form, which keeps the choice
@@ -242,7 +242,7 @@ def test_shorter_retention_asks_before_deleting(ha, tmp_path, screen, days):
 
 def test_no_question_when_nothing_is_deleted(ha, tmp_path):
     dialog = Dialog(ha, tmp_path, 'desktop', 'en')
-    set_history(ha, 15, 367)
+    set_history(ha, 15, 36500)
     before = hours_stored(ha, dialog)
     dialog.open_option(ha, 'history')
     dialog.root.get_by_text('180 days', exact=True).click()

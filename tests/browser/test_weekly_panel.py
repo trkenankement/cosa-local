@@ -665,8 +665,8 @@ class DashboardTests(unittest.TestCase):
         self.page.evaluate("""window.stats={available:true,heat:60,ratio:1,coverage:1,starts:1,
             comparison:{heat:120,coverage:1,same_part:null},series:[{label:'2026-11-01',seconds:60,valid:60,room:20.3712345,target:21}]}""")
         self.tab('İstatistik')
-        self.page.locator('#stats-month').click()
-        expect(self.page.locator('#stats-month')).to_have_attribute('aria-pressed', 'true')
+        self.page.locator('#stats-year').click()
+        expect(self.page.locator('#stats-year')).to_have_attribute('aria-pressed', 'true')
         self.page.wait_for_function("document.querySelector('cosa-local-panel').stats.current")
         expect(self.page.locator('#stats-comparison')).to_have_count(
             0

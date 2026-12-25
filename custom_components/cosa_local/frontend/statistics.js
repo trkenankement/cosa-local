@@ -3,7 +3,7 @@ import { wholePeriod } from './chart.js';
 import { reportFailure } from './failures.js';
 
 const DAY = 86400000;
-const LONGEST_RANGE = 367;
+const LONGEST_RANGE = 1096;
 const REFRESH = 60000;
 const ENOUGH = 3600; // seconds of records before shares mean anything
 
@@ -96,7 +96,7 @@ export class Statistics {
     const days = (Date.parse(end) - Date.parse(start)) / DAY;
     if (!Number.isFinite(days)) return 'missing';
     if (days < 0) return 'reversed';
-    if (end > this.#today()) return 'future';
+    if (end > this.today()) return 'future';
     return days >= LONGEST_RANGE ? 'tooLong' : null;
   }
 
@@ -104,7 +104,7 @@ export class Statistics {
   get asked() {
     const { start, end } = this.range;
     if (this.period !== 'custom' || start !== end) return this.period;
-    if (start === this.#today()) return 1;
+    if (start === this.today()) return 1;
     return start === this.#yesterday() ? 'yesterday' : 'custom';
   }
 
@@ -115,22 +115,22 @@ export class Statistics {
   /** Whether the hour, day or month of a column still goes on. */
   isNow(label) {
     if (!this.isPeriodOpen()) return false;
-    return label.includes(':') ? label.slice(0, 2) === this.#panel.format.time(new Date()).slice(0, 2) : this.#today().startsWith(label);
+    return label.includes(':') ? label.slice(0, 2) === this.#panel.format.time(new Date()).slice(0, 2) : this.today().startsWith(label);
   }
 
   /** The chosen period still goes on, so more records will follow. */
   isPeriodOpen() {
-    if (this.period === 'custom') return this.range.end >= this.#today();
-    return !['yesterday', 'previous'].includes(this.period);
+    if (this.period === 'custom') return this.range.end >= this.today();
+    return this.period !== 'yesterday';
   }
 
-  #today() {
+  today() {
     const timeZone = this.#panel.hass.config?.time_zone;
     return new Intl.DateTimeFormat('sv-SE', { timeZone }).format(new Date()); // YYYY-MM-DD
   }
 
   #yesterday() {
-    return new Date(Date.parse(this.#today()) - DAY).toISOString().slice(0, 10);
+    return new Date(Date.parse(this.today()) - DAY).toISOString().slice(0, 10);
   }
 
   retry() {
@@ -224,7 +224,7 @@ export class Statistics {
   }
 
   #fileDates(parts) {
-    if (this.asked === 1) return this.#today();
+    if (this.asked === 1) return this.today();
     if (this.asked === 'yesterday') return this.#yesterday();
     return [...new Set([parts[0].label, parts.at(-1).label])].join('_');
   }

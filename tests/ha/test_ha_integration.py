@@ -670,7 +670,7 @@ async def test_startup_file_that_was_not_imported_raises_no_notice(hass, name, c
 
 
 @pytest.mark.parametrize(
-    ('oldest', 'days', 'asked'), [(40, 30, True), (20, 30, False), (400, 367, False), (None, 7, True)]
+    ('oldest', 'days', 'asked'), [(40, 30, True), (20, 30, False), (400, 36500, False), (None, 7, True)]
 )
 async def test_shorter_retention_is_confirmed_first(hass, oldest, days, asked):
     """oldest: age of the first record in days; None: the records are not readable."""
@@ -700,7 +700,7 @@ async def test_shorter_retention_is_confirmed_first(hass, oldest, days, asked):
         'history_enabled': True,
         'history_outdoor': True,
         'history_minutes': '30',
-        'history_days': '367',
+        'history_days': '36500',
     }
     answer = {'history_enabled': True, 'history_outdoor': True, 'history_minutes': '60', 'history_days': str(days)}
     result = await options.async_configure(form['flow_id'], answer)

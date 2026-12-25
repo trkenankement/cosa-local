@@ -409,6 +409,12 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
             await Store(hass, 1, f'{key}.{entry.entry_id}', private=True).async_remove()
         except Exception:
             log.warning('Cosa Local: %s storage not removed', key)
+    from . import statistics_archive
+
+    try:
+        await statistics_archive.remove(hass, entry.entry_id)
+    except Exception:
+        log.warning('Cosa Local: statistics of finished months not removed')
     from homeassistant.helpers import issue_registry as ir
 
     for issue in (

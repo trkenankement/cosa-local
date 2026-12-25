@@ -2,7 +2,7 @@
 import { recall, remember } from './storage.js';
 
 export const DIAL_STEPS = [0.1, 0.2, 0.5, 1];
-export const PERIODS = [1, 'yesterday', 7, 30, 'month', 'previous', 365];
+export const PERIODS = [1, 'yesterday', 7, 30, 365, 'year'];
 export const TOLERANCES = [0.3, 0.5, 0.7, 1]; // the ones the backend knows
 
 const DEFAULTS = { dialStep: DIAL_STEPS[0], period: 7, tolerance: 0.5 };

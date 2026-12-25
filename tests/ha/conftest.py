@@ -7,6 +7,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -26,6 +27,23 @@ def hass_config_dir(hass_tmp_config_dir):
     the next.
     """
     return hass_tmp_config_dir
+
+
+_STORE = ('_async_load', '_async_write_data', 'async_remove')
+_REAL = {}
+try:
+    from homeassistant.helpers.storage import Store
+
+    _REAL = {name: getattr(Store, name) for name in _STORE}
+except ImportError:
+    pass
+
+
+@pytest.fixture
+def real_storage(hass):
+    """Files on the disk; the plugin's hass keeps what a Store writes in memory."""
+    with patch.multiple(Store, **_REAL):
+        yield
 
 
 # ---- every dialog shown by any test has its texts (D09) --------------------

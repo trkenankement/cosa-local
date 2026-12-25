@@ -113,16 +113,16 @@ def test_the_daily_mean_stands_first_and_the_sum_below(open_panel):
     ('period', 'part', 'language', 'text'),
     [
         (
-            'month',
+            'year',
             {'heat': 666000 + 7200, 'coverage': 1},
             'tr',
-            'Geçen ay aynı güne kadar: 187 sa 0 dk. Bu ay 2 sa 0 dk daha az.',
+            'Geçen yıl aynı güne kadar: 187 sa 0 dk. Bu yıl 2 sa 0 dk daha az.',
         ),
         (
-            'month',
+            'year',
             {'heat': 666000 - 3600, 'coverage': 1},
             'en',
-            'Last month up to the same day: 184 h 0 min. This month is 1 h 0 min more.',
+            'Last year up to the same day: 184 h 0 min. This year is 1 h 0 min more.',
         ),
         ('1', {'heat': 666000 + 30, 'coverage': 1}, 'tr', 'Dün bu saate kadar: 185 sa 0 dk. Bugün hemen hemen aynı.'),
         (
@@ -131,24 +131,25 @@ def test_the_daily_mean_stands_first_and_the_sum_below(open_panel):
             'tr',
             'Dün bu saate kadar: 1 sa 0 dk. Kayıtlar eksik olduğu için fark hesaplanmadı.',
         ),
-        ('month', None, 'tr', None),
+        ('year', None, 'tr', None),
     ],
 )
 def test_only_equally_long_parts_are_compared(open_panel, period, part, language, text):
     page = statistics(open_panel, FULL, language=language)
     page.evaluate('part=>{stats.comparison={heat:999999,coverage:1,same_part:part}}', part)
+    page.evaluate('year=>{stats.years=year?[]:undefined}', period == 'year')
     page.locator('#stats-' + period).click()
     page.wait_for_function('ui().stats.current&&!ui().stats.isReading')
     line = page.locator('#stats-comparison')
     if text is None:
         expect(line).to_have_count(0)
-        expect(page.locator('main')).not_to_contain_text('277 sa')  # the whole month before
+        expect(page.locator('main')).not_to_contain_text('277 sa')  # the whole year before
     else:
         expect(line).to_have_text(text)
 
 
 def test_an_answer_of_the_previous_version_has_no_comparison(open_panel):
-    page = statistics(open_panel, FULL + 'stats.comparison={heat:3600,coverage:1};', period='month')
+    page = statistics(open_panel, FULL + 'stats.comparison={heat:3600,coverage:1};', period='year')
     expect(page.locator('#stats-comparison')).to_have_count(0)
 
 
@@ -185,8 +186,8 @@ def test_a_warm_day_without_heating(open_panel):
 
 def test_the_period_is_a_list_on_a_phone(open_panel):
     page = statistics(open_panel, size=PHONE)
-    page.locator('#stats-period').select_option('month')
-    page.wait_for_function("sent('statistics').at(-1).days==='month'")
+    page.locator('#stats-period').select_option('year')
+    page.wait_for_function("sent('statistics').at(-1).days==='year'")
     page.locator('#stats-period').select_option('custom')
     page.locator('#stats-start').fill('2025-11-01')
     page.locator('#stats-end').fill('2025-11-03')
@@ -339,3 +340,67 @@ def test_the_names_stand_below_their_columns_without_touching(open_panel, size, 
     assert all(abs(offset) < 1 for *_, offset in boxes)
     assert all(left[1] < right[0] for left, right in zip(boxes, boxes[1:], strict=False))
     assert boxes[-1][1] <= size['viewport']['width']
+
+
+# ---- this year and the last one
+
+
+YEARS = (
+    FULL
+    + """stats.years=[
+  {month:1,now:{heat_per_day:21600,room:21.5,outdoor:4.2},before:{heat_per_day:25200,room:22,outdoor:3.1}},
+  {month:2,now:{heat_per_day:18000,room:21.4,outdoor:null},before:null}];"""
+)
+
+
+def test_two_years_stand_side_by_side(open_panel):
+    page = statistics(open_panel, YEARS)
+    table = page.locator('#stats-years table')
+    year = page.evaluate('()=>Number(ui().stats.today().slice(0,4))')
+    assert table.locator('th[scope=col]').all_inner_texts() == ['Ay', str(year), str(year - 1)]
+    assert [' '.join(row.split()) for row in table.locator('tbody tr').all_inner_texts()] == [
+        'Ocak 6 sa 0 dk dışarısı 4,2 °C · oda 21,5 °C 7 sa 0 dk dışarısı 3,1 °C · oda 22,0 °C',
+        'Şubat 5 sa 0 dk oda 21,4 °C kayıt yok',
+    ]
+
+
+def test_the_first_year_says_what_will_come(open_panel):
+    page = statistics(open_panel, YEARS + 'stats.years.forEach(month=>{month.before=null});', language='en')
+    expect(page.locator('#stats-years')).to_contain_text('No records of these months last year.')
+    expect(page.locator('#stats-years table')).to_have_count(0)
+
+
+def test_other_periods_have_no_table_of_years(open_panel):
+    expect(statistics(open_panel, FULL).locator('#stats-years')).to_have_count(0)
+
+
+@pytest.mark.parametrize('screen', [None, PHONE], ids=['desktop', 'phone'])
+def test_three_years_of_months_fit(open_panel, screen):
+    page = statistics(
+        open_panel,
+        FULL
+        + """stats.series=Array.from({length:1090},(_,i)=>({
+      label:new Date(Date.UTC(2024,0,1+i)).toISOString().slice(0,10),seconds:3600,valid:86400,room:21,target:21}));""",
+        *([screen] if screen else []),
+    )
+    assert page.locator('.column').count() == 36
+    boxes = [name.bounding_box() for name in page.locator('.columnName').all()]
+    assert all(left['x'] + left['width'] <= right['x'] for left, right in zip(boxes, boxes[1:]))
+    assert page.locator('.columnName').first.inner_text() == 'Oca 24'
+
+
+def test_the_periods_do_not_repeat_each_other(open_panel):
+    names = statistics(open_panel, FULL).locator('[id^=stats-][aria-pressed]').all_inner_texts()
+    assert names == ['Bugün', 'Dün', '7 gün', '30 gün', '365 gün', 'Bu yıl']
+
+
+def test_choosing_another_period_keeps_the_page(open_panel):
+    """The numbers of this year stay until the new ones arrive; so do the words beside them."""
+    page = statistics(
+        open_panel, YEARS + 'stats.comparison={heat:1,coverage:1,same_part:{heat:3600,coverage:1}};', period='year'
+    )
+    line = page.locator('#stats-comparison')
+    expect(line).to_contain_text('Geçen yıl aynı güne kadar')
+    page.evaluate('()=>{ui().stats.period=30;ui().render()}')
+    expect(page.locator('main')).to_be_visible()
+    expect(page.locator('#stats-30')).to_have_attribute('aria-pressed', 'true')

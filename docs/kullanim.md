@@ -46,10 +46,12 @@ Panel, termostatın ısı istediği süreyi gösterir. Bu, brülörün yandığ�
 | İstatistik topla | Açık / kapalı | Açık |
 | Dış sıcaklığı da kaydet | Açık / kapalı | Açık |
 | Kayıt aralığı | 15, 30, 60, 120 dakika | 15 dakika |
-| Saklama süresi | 7, 30, 90, 180, 367 gün | 367 gün |
+| Saklama süresi | 7, 30, 90, 180 gün, sınırsız | Sınırsız |
 
 - Kayıt aralığı uzadıkça elektrik kesintisinde kaybolabilecek son ölçümler artar. Normal kapanışta hiçbir şey kaybolmaz.
-- 367 gün seçiliyse daha eski saatlerin kısa özeti (ısıtma süresi, oda ve dış sıcaklık) toplam 520 güne kadar kalır. Yalnız geçen yılın aynı dönemiyle karşılaştırmada kullanılır; daha kısa bir süre seçerseniz silinir.
+- Biten günler bir kez yazılır ve her ay ayrı bir dosyada kalır. Kayıt aralığında yalnız son bir iki günün küçük dosyası yenilenir. Bir yıl, diskte yaklaşık 1,5 MB yer tutar.
+- **Bu yıl** dönemi, bu yılı geçen yılla ay ay karşılaştırır: günde ortalama ısıtma, dış sıcaklık ve oda. Süren ay, geçen yılın aynı gününe kadar olan kısmıyla karşılaştırılır.
+- **Tarih seç** ile bir seferde en fazla 3 yıl gösterilir. Daha eski kayıtlar silinmez, başka bir aralıkla açılır.
 - Saklama süresini kısaltınca eski kayıtlar silinir. Silinecek kayıt varsa önce tarih yazılır ve onayınız istenir.
 - Dış sıcaklık kaydını kapatırsanız anlık öneriler çalışır, ama tasarruf tahmini için kayıt birikmez.
 - [Isı karnesi ve gaz karşılaştırması](isi-karnesi.md) bütün kayıtları kullanır; yukarıda seçilen dönemden etkilenmez.

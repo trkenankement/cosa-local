@@ -1,6 +1,7 @@
 """Gas periods, units and the home's heat report, checked against homes whose answer is known."""
 
 from datetime import date, datetime, timedelta, timezone
+import math
 import unittest
 
 from custom_components.cosa_local import demo, gas, home_report as hr
@@ -231,15 +232,25 @@ class WeatherTests(unittest.TestCase):
         self.assertEqual(hr._partner(spans, lambda i: i == 1, 2), 1)
         self.assertIsNone(hr._partner(spans, lambda _i: False, 2))
 
-    def test_a_year_ago_is_still_known_after_the_retention(self):
+    def test_a_year_ago_is_still_known(self):
         stats = recorded(430, lambda day: 8.0 if day % 365 < 90 else 20.0, lambda day: 900.0 if day % 365 < 90 else 0.0)
         now = START + timedelta(days=430)
-        stats.prune(now.timestamp(), 367)
+        stats.prune(now.timestamp(), math.inf)
         bills = [gas.Period(date(y, m, 1), date(y, m + 1, 1), 60.0, 600.0, None) for y, m in ((2026, 11), (2027, 11))]
         summer = gas.Period(date(2027, 7, 1), date(2027, 8, 1), 9.3, 93.0, None)
         found = hr.report(stats, 'UTC', now.timestamp(), [bills[0], summer, bills[1]])['comparison']
         self.assertEqual(found['first'], ['2026-11-01', '2026-11-30'])
         self.assertAlmostEqual(found['weather'], 0.0)
+
+    def test_records_of_years_ago_do_not_change_the_report(self):
+        stats = recorded(430, lambda day: 8.0, lambda day: 900.0)
+        now = (START + timedelta(days=430)).timestamp()
+        before = hr.report(stats, 'UTC', now)
+        old = next(iter(stats.hours.values()))
+        stats.hours.update(
+            {int(now // 3600) * 3600 - (600 * 24 + h) * 3600: [x * 0.5 for x in old] for h in range(2000)}
+        )
+        self.assertEqual(hr.report(stats, 'UTC', now), before)
 
     def test_a_warm_summer_does_not_change_what_the_cold_costs(self):
         def loss(days):
@@ -247,7 +258,7 @@ class WeatherTests(unittest.TestCase):
             for hour, values in stats.hours.items():
                 if hour >= START.timestamp() + 60 * 86400:
                     stats.hours[hour] = row(26.0, 20.0)
-            return hr._daily(stats, UTC, 2.8)
+            return hr._daily(stats, UTC, 2.8, stats.through or max(stats.hours))
 
         (winter, room), (year, room_after) = loss(60), loss(200)
         self.assertEqual((room, winter[date(2026, 11, 5)]), (room_after, year[date(2026, 11, 5)]))

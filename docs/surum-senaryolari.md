@@ -15,7 +15,7 @@ Her sürümde önce beklenen davranışı belirleyin. Bir değişiklik birden fa
 | C1 | İlk açılışta 8 gün veya 400 gün ileri saat, düzeltmeden önce kapanış | Şüpheli saatte eski dosya korunur. Doğrulamadan önce budama yapılmaz. |
 | C2 | Geç açılan saat eşitlemesi, geride açılış, dolu saklama aralığı ve ileri düzeltme | Saat düzelince veya kullanıcı tarihi doğrulayınca toplama devam eder. Eski kayıtlar sonsuza kadar toplamayı engellemez. |
 | C3 | Küçük geri düzeltme, ileri sıçrama ve geri dönüş, gece yarısı, ay ve yıl sınırları | Çift sayım ve boşlukları doldurma yoktur. Geçerli geçmiş korunur. |
-| C4 | 365 günlük akış, 7/30/90/180/367 gün saklama, eski dosya biçimi, bozuk satır | Süreler tutarlıdır. Sadece saklama sınırını geçen veya geçersiz satırlar elenir. |
+| C4 | 365 günlük akış, 7/30/90/180 gün ve sınırsız saklama, eski dosya biçimi, bozuk satır | Süreler tutarlıdır. Sadece saklama sınırını geçen veya geçersiz satırlar elenir. |
 | C5 | 15/30/60/120 dakika kayıt, bekleyen yazma, silme, kapanış | Periyodik yazma istekleri sınırlıdır. Silinen geçmiş geri gelmez. |
 | D1 | Manuel seçim, program, istasyon, koruma açma ve kapatma, tekrarlı yeniden başlatma | Yalnızca geçerli son manuel tercih geri gelir. |
 | D2 | Rastgele haftalık program, gece ve hafta geçişleri, birden çok kaçırılan geçiş, başarısız yazma | Geçiş yoksa manuel seçim korunur. Geçiş varsa yalnız güncel hedef uygulanır. |
