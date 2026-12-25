@@ -282,7 +282,7 @@ class LiveState:
         if rollback not in (None, {}) and (
             not isinstance(rollback, dict)
             or set(rollback) != {'mode', 'option'}
-            or rollback.get('mode') not in p.TESTED_MODES
+            or rollback.get('mode') not in p.ROLLBACK_MODES
             or rollback.get('option') not in p.PROFILES
         ):
             return None
