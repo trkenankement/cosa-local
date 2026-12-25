@@ -10,7 +10,7 @@ Sadeleşme ve sağlamlık sürümü. Panelin görünümü, düğmeleri ve ayarla
 - **Daha sade**: Artık kullanılmayan bağlantı yolu ve eski panel sürümleri için duran artıklar çıkarıldı.
 - **Hata durumları denendi**: Dolu ya da bozuk disk, yarım kalan kapanış, kopan ağ, hasarlı kayıt gibi onlarca durum ilk kez otomatik olarak sınanıyor. Testler kodun %97'sine uğruyor.
 - **İstatistik**: Okunamayan tek bir saat artık yalnız atlanmaz, ayının kaydından da temizlenir. Diğer saatler aynen kalır.
-- **Örnekler**: Evde kimse yokken, iki saat daha ısıtmak, açık kalan pencere ve kopan bağlantı için [hazır otomasyonlar](docs/ornekler.md).
+- **Örnekler**: Evde kimse yokken, iki saat daha ısıtmak, açık kalan pencere ve kopan bağlantı için [hazır otomasyonlar](https://github.com/trkenankement/cosa-local/blob/main/docs/ornekler.md).
 - **Belgeler**: Programı Home Assistant yürütürken kapalı geçen sürede kaçan program geçişi açılışta uygulanır; belgeler tersini söylüyordu.
 - Home Assistant 2026.12.0 ve 2026.12.3 ile denendi. Kayıtların biçimi değişmedi, gerekirse 1.3.4'e dönebilirsiniz.
 
