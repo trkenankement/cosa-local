@@ -205,10 +205,11 @@ function ventilationCard(panel, control) {
     : needsDetection ? general.ventilationNeedsDetection : general.ventilationNote)));
 }
 
-function ventilationState({ t: { common, general }, format }, { rollback_at: end, next_change: next, window_detected: windowOpen }) {
+function ventilationState({ t: { common, general }, format }, { ventilation_estimate: end, next_change: next, window_detected: windowOpen }) {
   if (windowOpen) return common.on; // the notice about the window says when it ends
   const time = typeof end === 'string' ? new Date(end) : null;
-  if (!time || Number.isNaN(time.valueOf())) return common.on;
-  const until = general.ventilationUntil(format.time(time, { hour: '2-digit', minute: '2-digit' }));
+  const until = time && time.valueOf() > Date.now()
+    ? general.ventilationUntil(format.time(time, { hour: '2-digit', minute: '2-digit' }))
+    : common.on;
   return `${until}. ${next ? general.ventilationThen.program : general.ventilationThen.before}`;
 }

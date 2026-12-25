@@ -84,6 +84,7 @@ def panel_view(runtime):
         **_program_state(runtime, snap),
         'ventilation': snap.mode == 'ventilation',
         'rollback_at': snap.rollback_at if snap.mode == 'ventilation' else None,
+        'ventilation_estimate': controller.live.ventilation_estimate if snap.mode == 'ventilation' else None,
         'capabilities': {
             'normal': bool(writable and normal),
             'mode_change': bool(writable and mode_change),

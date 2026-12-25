@@ -296,13 +296,29 @@ def test_ventilation_says_what_follows(open_panel, next_change, text):
     expect(page.locator('#ventilationNote')).to_contain_text(text)
 
 
+@pytest.mark.parametrize('end', ['2099-12-25T12:40:23Z', None, 'bad', '2000-01-01T00:00:00Z'])
+def test_ventilation_shows_only_a_current_ha_estimate(open_panel, end):
+    page = open_panel(
+        setup=f"""mode='ventilation';const plain=fakeHass.callWS;fakeHass.callWS=async m=>{{const a=await plain(m);
+        if(a.control)Object.assign(a.control,{{ventilation:true,rollback_at:'2099-12-25T12:41:36Z',
+        ventilation_estimate:{repr(end) if end else 'null'}}});return a;}};"""
+    )
+    note = page.locator('#ventilationNote')
+    expect(note).to_contain_text('Açık')
+    expect(note).not_to_contain_text('15:41')
+    if end and end.startswith('2099'):
+        expect(note).to_contain_text('tahmini bitiş 15:40')
+    else:
+        expect(note).not_to_contain_text('tahmini bitiş')
+
+
 def test_an_open_window_has_one_end(open_panel):
     page = open_panel(
         setup="""mode='ventilation';const plain=fakeHass.callWS;fakeHass.callWS=async m=>{const a=await plain(m);
         if(a.control)Object.assign(a.control,{ventilation:true,window_detected:true,rollback_at:'2026-12-24T09:00:00Z'});return a;};"""
     )
     expect(page.locator('#windowOpen')).to_be_visible()
-    expect(page.locator('main')).not_to_contain_text('saatinde biter')
+    expect(page.locator('main')).not_to_contain_text('tahmini bitiş')
 
 
 def test_a_lost_home_assistant_is_not_shown_as_connected(page):

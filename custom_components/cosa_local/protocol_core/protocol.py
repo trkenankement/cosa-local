@@ -365,12 +365,15 @@ def can_start_ventilation(s: Snapshot) -> bool:
     return s.mode in TESTED_MODES and s.open_window_enabled and not (s.open_window_state or s.rollback or s.rollback_at)
 
 
-def ventilation_start(s: Snapshot, now: datetime) -> Command:
+def ventilation_start(s: Snapshot, now: datetime, *, clock_offset: int = 0) -> Command:
     if not can_start_ventilation(s):
         raise ValueError('ventilation requires normal manual or weekly mode and enabled detection')
     # Only the 15-minute activation was tested on hardware. Other allowed
     # durations use the same timestamp schema and are still provisional.
     rollback = {'mode': s.mode, 'option': s.option}
+    # A fast receiver reaches an absolute deadline early. Keep the HA estimate
+    # separate from the wire time and from the receiver's rounded echo.
+    end = now + timedelta(minutes=s.open_window_duration)
     u = {
         'mode': 'ventilation',
         'option': s.option,
@@ -378,12 +381,18 @@ def ventilation_start(s: Snapshot, now: datetime) -> Command:
         'previousOption': s.option,
         'previousOperationMode': 'heating',
         'rollback': rollback,
-        'rollbackAt': timestamp(now + timedelta(minutes=s.open_window_duration)),
+        'rollbackAt': timestamp(end + timedelta(seconds=clock_offset)),
     }
     return _command(
         'ventilation_on',
         u,
-        {'mode': 'ventilation', 'option': s.option, 'rollback': rollback, 'requested_rollbackAt': u['rollbackAt']},
+        {
+            'mode': 'ventilation',
+            'option': s.option,
+            'rollback': rollback,
+            'requested_rollbackAt': u['rollbackAt'],
+            'ha_end': timestamp(end),
+        },
     )
 
 

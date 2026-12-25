@@ -77,6 +77,14 @@ Cihaz 80 portunu yalnız kurulum modunda açar.
 
 Sunucu (2026-12-08 yoklaması) Express'tir ve **her yola ve her `Host` başlığına** `GET`/`HEAD` için aynı yanıtı verir, `POST` için 404 döner. HTTPS (443) yanıt vermez. Cosa Local'in saat hizmeti bu davranışı birebir taklit eder. Cihazın gönderdiği ilk istek satırı HA günlüğüne `Cosa Local clock request: GET / (host clock)` biçiminde yazılır. İstek başka bir sunucu adına yapıldıysa `host other` görünür; sonraki farklı istekler yalnızca hata ayıklama günlüğüne yazılır.
 
+### Havalandırma saati (1.2.1)
+
+Alıcıya gönderilen `rollbackAt` mutlak bir zamandır. Cosa v5 üzerinde saat farkı +22 saniyeyken 15 dakikalık iki deneme yaklaşık 22–23 saniye erken bitti. Buna karşılık alıcının geri gönderdiği iki zaman da Unix saniyesi cinsinden 128'in katıydı. Bu, düşük zaman çözünürlüğüyle uyumlu bir gözlem. Üretici yazılımının nasıl yuvarladığını ve internet engelinin saat farkına neden olup olmadığını bilmiyoruz.
+
+1.2.1, Home Assistant saatine seçilen süreyi ekler. Yalnızca komutu gönderirken bu bitişe cihaz saati eksi Home Assistant saati farkını ekler. Örneğin 15.25.23'te 15 dakika seçildiğinde panelin tahmini 15.40.23, +22 saniye ilerideki alıcıya gönderilen bitiş 15.40.45 olur. Fark yalnız `boot` kaynağından, aynı bağlantıda, en fazla altı saat önce ölçüldüyse ve mutlak değeri 60 saniyeyi geçmiyorsa kullanılır. Diğer durumlarda komut önceki gibi gönderilir.
+
+Ham `rollback_at` korunur. Panelin `ventilation_estimate` alanı yalnız onaylanan başlatmaya aittir. Oturum, mod veya zamanlayıcı değişince tahmin silinir. Tahmin dolunca otomatik durdurma komutu gönderilmez. Gerçek durum alıcının mod bildiriminden gelir.
+
 ### Saat sıçramaları (2026-12-07/08 gözlemi, `hasTime: boot`)
 
 - HA saatine göre fark 7 Aralık'ta 26 s idi, 7 Aralık 18:48'deki yeniden bağlanışta 198 s oldu ve 16 saat boyunca, 9 yeniden bağlanışta 198-199 s'de sabit kaldı. Yani saat sürekli kaymıyor, arada bir kez basamak atlıyor.

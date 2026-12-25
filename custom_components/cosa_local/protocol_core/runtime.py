@@ -129,6 +129,9 @@ class LiveState:
         self.identity = identity
         self.control: dict[str, Any] = {}
         self.settings: dict[str, Any] = {}
+        # Only a confirmed start in this session gives us an HA-clock deadline.
+        # The device can echo a different, coarsely rounded rollbackAt.
+        self.ventilation_estimate: str | None = None
         self.health: dict[str, Any] = {}
         self.sensors: dict[str, Any] = {}
         self.profiles: dict[str, float] | None = None
@@ -220,6 +223,12 @@ class LiveState:
             if p.number(d.get('temperature'), -30, 60) or p.number(d.get('humidity'), 0, 100):
                 self.node_confirmed = True
             return True
+        if (
+            d.get('mode', 'ventilation') != 'ventilation'
+            or d.get('openWindowState') is True
+            or any(k in d and d[k] != self.settings.get(k) for k in ('rollbackAt', 'rollback'))
+        ):
+            self.ventilation_estimate = None
         if p.CONTROL_FIELDS <= d.keys():
             self.control = {k: d[k] for k in p.CONTROL_FIELDS}
             self.partial_control = False
@@ -376,6 +385,7 @@ class Controller:
         # command is accepted once a fresh coherent device state is available.
         self.auto_reconcile = auto_reconcile
         self.combi_fallback = None  # () -> startup combiSettings (HA layer)
+        self.ventilation_offset: Callable[[datetime], int] | None = None
         self.session: str | None = None
         self.connected_at: int | None = None
         self.connected_clock = 0.0  # only meaningful while a session is open
@@ -742,7 +752,9 @@ class Controller:
         if operation == 'window_duration' and set(parameters) == {'minutes'}:
             return p.duration_command(s, parameters['minutes'])
         if operation == 'ventilation_on' and not parameters:
-            return p.ventilation_start(s, self.now())
+            now = self.now()
+            offset = self.ventilation_offset(now) if self.ventilation_offset else 0
+            return p.ventilation_start(s, now, clock_offset=offset)
         if operation == 'ventilation_off' and not parameters:
             return p.ventilation_stop(s)
         if operation == 'pid_window' and set(parameters) == {'low', 'high'}:
@@ -1058,6 +1070,8 @@ class Controller:
         self._note_own_change(command)
         self.last_latency_ms = round((self.clock() - sent) * 1000)
         self.last_confirmed_at = int(time())
+        if command.kind == 'ventilation_on':
+            self.live.ventilation_estimate = command.expectation()['ha_end']
         return Result('confirmed', self._confirmation.timer_delta_seconds if command.kind == 'ventilation_on' else None)
 
     def _confirmed(self, command: p.Command, session: str) -> bool:

@@ -367,10 +367,52 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         r = await self.c.execute('ventilation_on')
         self.assertEqual(r.result, 'confirmed')
         self.assertEqual(r.timer_delta_seconds, -9)
+        self.assertEqual(self.c.live.ventilation_estimate, '2026-12-05T22:24:09.000Z')
         self.transport.callback = lambda _: self.control(openWindowState=False, rollback={}, rollbackAt='')
         self.assertEqual((await self.c.execute('ventilation_off')).result, 'confirmed')
         self.assertEqual(self.c.snapshot().mode, 'manual')
+        self.assertIsNone(self.c.live.ventilation_estimate)
         self.assertEqual(self.c.snapshot().open_window_duration, 15)
+
+    async def test_ventilation_estimate_is_bound_to_the_confirmed_timer(self):
+        self.c.now = lambda: datetime(2026, 12, 25, 11, 59, 19, tzinfo=timezone.utc)
+        echo = '2026-12-25T12:16:00Z'
+        self.transport.callback = lambda _: self.control(
+            mode='ventilation', rollback={'mode': 'manual', 'option': 'home'}, rollbackAt=echo
+        )
+        result = await self.c.execute('ventilation_on')
+        self.assertEqual(result.timer_delta_seconds, 101)
+        self.assertEqual(self.c.snapshot().rollback_at, echo)
+        self.receiver(rollbackAt=echo)
+        self.assertEqual(self.c.live.ventilation_estimate, '2026-12-25T12:14:19.000Z')
+        self.receiver(rollbackAt='2026-12-25T12:20:00Z')
+        self.assertIsNone(self.c.live.ventilation_estimate)
+        self.receiver(rollbackAt=echo)
+        self.assertIsNone(self.c.live.ventilation_estimate)
+
+    async def test_fast_boot_clock_adjusts_only_the_wire_deadline(self):
+        self.c.now = lambda: datetime(2026, 12, 25, 12, 25, 23, tzinfo=timezone.utc)
+        self.c.ventilation_offset = lambda now: 22
+        self.transport.callback = lambda _: self.control(
+            mode='ventilation', rollback={'mode': 'manual', 'option': 'home'}, rollbackAt='2026-12-25T12:41:36Z'
+        )
+        await self.c.execute('ventilation_on')
+        wire = self.transport.sent[-1][2]['updates']
+        self.assertEqual(wire['rollbackAt'], '2026-12-25T12:40:45.000Z')
+        self.assertNotIn('ha_end', wire)
+        self.assertEqual(self.c.live.ventilation_estimate, '2026-12-25T12:40:23.000Z')
+        self.control(rollback={}, rollbackAt='')
+        self.assertIsNone(self.c.live.ventilation_estimate)
+
+    async def test_ventilation_estimate_lost_on_reconnect(self):
+        self.transport.callback = lambda _: self.control(
+            mode='ventilation', rollback={'mode': 'manual', 'option': 'home'}, rollbackAt='2026-12-05T22:24:00Z'
+        )
+        await self.c.execute('ventilation_on')
+        self.assertIsNotNone(self.c.live.ventilation_estimate)
+        self.c.disconnected(self.session)
+        self.c.connected()
+        self.assertIsNone(self.c.live.ventilation_estimate)
 
     async def test_wrong_session_retained_foreign_topic_and_id(self):
         def reply(_):
