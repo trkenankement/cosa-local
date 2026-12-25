@@ -22,6 +22,21 @@ Hangi özelliğin hangi cihazda, ne zaman ve nasıl doğrulandığı. Simülasyo
 | OpenTherm ile bağlı Cosa'da su sıcaklığı alanları | **Doğrulanmadı** | Cihaz yok |
 | Başka donanım veya yazılım sürümleri | **Doğrulanmadı** | Cihaz yok |
 
+## Hesapların denetimi
+
+1.3.4 için hesaplar, ısı kaybı ve gazı bilinen bir sanal evde sınandı: Kasım 2026 – Şubat 2028, dakikalık adım, hava, güneş ve ağır duvar. "Gerçek" sütunu, aynı evin değiştirilmiş ayarla yeniden çalıştırılmasıdır. Bu bir benzetimdir; gerçek bir evin ölçümü değildir.
+
+| Hesap | 1.3.3 | 1.3.4 | Gerçek |
+| --- | ---: | ---: | ---: |
+| Isıtma süresi, 2027 | 643,4 sa | 643,4 sa | 643,4 sa |
+| Odayı 1 °C düşürmek, 2027 | %14,6 | %11,9 | %11,3 |
+| Odayı 1 °C düşürmek, Ocak 2027 | %8,8 | %8,8 | %8,6 |
+| Programın kazancı, 2027 | %12,8 | %13,0 | %14,7 |
+| Soğuğun bedeli (°C ve gün başına) | 3,62 kWh | 3,95 kWh | 4,09 kWh |
+| Aralık 2027, havanın açıklamadığı fark | %11,5 (kasımla) | −%1,9 (geçen aralıkla) | %0 |
+
+Tek aylık tahminlerde sapma daha büyüktür: programın kazancı Aralık 2026 için %12,0, gerçek %15,4. Bedava ısı aralıkta 1,4 K, gerçek 3,0 K çıktı. 31 Aralık – 1 Ocak geçişinde bütün dönemlerin ısıtma süreleri gerçekle aynıydı.
+
 ## v1.3.3
 
 25 Aralık 2026'da Cosa v5 (termostat yazılımı 3.4.0) ve Home Assistant 2026.12.3 ile ısıtma talebi açıkken yeniden başlatmayı sınadık. Günlük sayaçların yalnızca bu testteki artışlarını karşılaştırdık.

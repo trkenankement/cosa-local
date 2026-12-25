@@ -59,6 +59,12 @@ def open_report(open_panel, language='tr', options=panel_page.DESKTOP, **changes
     return page
 
 
+def test_the_same_month_of_two_years_shows_the_years(open_panel):
+    spans = {'first': ['2026-12-01', '2026-12-31'], 'second': ['2027-12-01', '2027-12-31']}
+    page = open_report(open_panel, comparison={**REPORT['comparison'], **spans})
+    expect(page.locator('#gas')).to_contain_text('1 Ara – 31 Ara 2027, 1 Ara – 31 Ara 2026 dönemine göre')
+
+
 def test_report_in_turkish(open_panel):
     page = open_report(open_panel)
     expect(page.locator('#report-holding')).to_contain_text('saatte 0,31 °C')

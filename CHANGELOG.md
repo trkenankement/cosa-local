@@ -8,6 +8,8 @@
 - **Verim ve tasarruf**: Neredeyse hiç ısıtma gerekmeyen dönemde tahmin gösterilmez. Kendiliğinden sıcak kalan oda, programın kazancını artık eksiye düşürmez.
 - **Petek suyu önerisi**: Hedefi yarım saatten kısa süre yükseltmek, haftalık öneriyi artık yükseltmez. Daha önce kaydedilmiş kısa yükseltmelerin etkisi en geç bir haftada geçer.
 - **Çevrim süresi**: Gece yarısını biraz geçen ısıtma, o günün ya da ayın ortalama çevrim süresini artık gizlemez.
+- **Geçen yılla karşılaştırma**: Gaz ve ısıtma karşılaştırması bir yıl önceki ayı artık gerçekten kullanabilir. Bunun için 367 günden eski saatlerin kısa özeti toplam 520 güne kadar saklanır. Karşılaştırılan dönemler farklı yıllardaysa yıl da yazar.
+- **Yaz günleri**: Isıtma gerekmeyen günler tasarruf yüzdesini, soğuğun bedelini ve havanın etkisini artık bozmaz. Sonucu bilinen bir sanal evde yapılan [denetim](docs/dogrulama.md#hesapların-denetimi).
 - Home Assistant'ın saati geri alınırsa petek suyu öğrenmesi en fazla üç saat bekler.
 
 ## 1.3.3

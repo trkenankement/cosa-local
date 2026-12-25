@@ -10,7 +10,7 @@ from math import ceil
 from statistics import median
 from zoneinfo import ZoneInfo
 
-from .efficiency import ASSUMED_GAINS
+from .efficiency import ASSUMED_GAINS, heated_days
 from .gas import Period
 from .statistics import OUTDOOR, LocalStatistics
 
@@ -147,21 +147,25 @@ def forecast(stats: LocalStatistics, program, profiles, room, outdoor, now: date
 
 def _daily(stats: LocalStatistics, zone, gains: float) -> tuple[dict[date, list[float]], float]:
     """Per local day: recorded s, heating s, outdoor C s, its s, K h of this home, K h at one fixed room
-    temperature. The fixed one tells the weather apart from what the owner changed."""
-    known = [(hour, row) for hour, row in stats.hours.items() if row[0] > 0]
-    seconds = sum(row[0] for _hour, row in known)
-    room = sum(row[4] for _hour, row in known) / seconds if seconds else 20.0
+    temperature. The fixed one tells the weather apart from what the owner changed: the mean of the days with
+    heating, for a warm summer says nothing about it. A day without heating needed no heat."""
+    known = [
+        (datetime.fromtimestamp(hour, zone).date(), *row) for hour, *row in sorted(stats.long_history()) if row[0] > 0
+    ]
+    heated = heated_days((day, heat, valid) for day, valid, heat, *_rest in known)
+    seconds = sum(row[1] for row in known if row[0] in heated)
+    room = sum(row[3] for row in known if row[0] in heated) / seconds if seconds else 20.0
     days: dict[date, list[float]] = {}
-    for hour, row in known:
-        day = days.setdefault(datetime.fromtimestamp(hour, zone).date(), [0.0] * 6)
-        day[0] += row[0]
-        day[1] += row[1]
-        covered = row[OUTDOOR + 1]
+    for date_, valid, heat, warmth, outdoor, covered in known:
+        day = days.setdefault(date_, [0.0] * 6)
+        day[0] += valid
+        day[1] += heat
         if covered:
-            out = row[OUTDOOR] / covered
-            day[2] += row[OUTDOOR]
+            out = outdoor / covered
+            day[2] += outdoor
             day[3] += covered
-            day[4] += max(0.0, row[4] / row[0] - gains - out) * covered / 3600
+            if date_ in heated:
+                day[4] += max(0.0, warmth / valid - gains - out) * covered / 3600
             day[5] += max(0.0, room - gains - out) * covered / 3600
     return days, room
 

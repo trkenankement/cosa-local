@@ -131,7 +131,17 @@ def cycling_loss(burn_seconds: float | None) -> float | None:
 ASSUMED_GAINS = 2.8  # K; ASHRAE Fundamentals, typical home gains ~5 F
 MIN_OUTDOOR_HOURS = 12  # below this no estimate at all
 PRELIMINARY_HOURS = 72  # below this the estimate is marked as preliminary
-HARDLY_HEATED = 0.01  # share of the time with demand (a quarter of an hour a day); below it nothing was there to save
+HARDLY_HEATED = 0.01  # share of the time with demand (a quarter of an hour a day); such a day needed no heat
+
+
+def heated_days(rows) -> set:
+    """The days that needed heat. ``rows``: (day, heating seconds, recorded seconds)."""
+    days: dict = {}
+    for day, heat, valid in rows:
+        total = days.setdefault(day, [0.0, 0.0])
+        total[0] += heat
+        total[1] += valid
+    return {day for day, (heat, valid) in days.items() if heat > 0 and heat >= HARDLY_HEATED * valid}
 
 
 def estimate(rows, flow_cfg, curve, comfort=None, current=None, cycle=None) -> dict:
@@ -146,6 +156,10 @@ def estimate(rows, flow_cfg, curve, comfort=None, current=None, cycle=None) -> d
         return {'available': False, 'reason': 'outdoor_history'}
     if sum(r[4] for r in rows) < HARDLY_HEATED * sum(r[5] for r in rows):
         return {'available': False, 'reason': 'no_heating'}
+    # In summer a warm room is above the outdoor temperature too: without this it would count as heat to save.
+    heated = heated_days((r[0], r[4], r[5]) for r in rows)
+    rows = [r for r in rows if r[0] in heated]
+    hours = [(room, out, osec) for _d, room, out, osec, _h, _v, _t in rows]
     days = {}
     for day, room, out, osec, heat, valid, _t in rows:
         acc = days.setdefault(day, [0.0, 0.0, 0.0, 0.0])

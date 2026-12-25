@@ -7,7 +7,7 @@
 
 Panelin **İstatistik** sekmesindeki "Verim ve tasarruf (tahmini)" kartı dört sayı gösterir. Hepsi fizik modeli ile bu evin kendi ölçümlerinden hesaplanır; **sayaçtan okunmuş gaz değildir**. Kod: `custom_components/cosa_local/efficiency.py`, `combustion.py` ve `flow.py`.
 
-Kullanılan ölçümler (seçilen dönem, saatlik): oda sıcaklığı, hedef, kombinin ısı talebi süresi, termostat çevrimleri ve **dış sıcaklık**. Tahmin en az 12 saatlik dış sıcaklık kaydı ister. 72 saatten az kayıt varsa sonuç ön tahmin olarak işaretlenir. Isı talebi kayıtlı sürenin %1'inden azsa tahmin gösterilmez.
+Kullanılan ölçümler (seçilen dönem, saatlik): oda sıcaklığı, hedef, kombinin ısı talebi süresi, termostat çevrimleri ve **dış sıcaklık**. Tahmin en az 12 saatlik dış sıcaklık kaydı ister. 72 saatten az kayıt varsa sonuç ön tahmin olarak işaretlenir. Isı talebi kayıtlı sürenin %1'inden azsa tahmin gösterilmez; dönemin içindeki böyle günler de hesaba katılmaz.
 
 Simgeler: `Ti` oda, `To` dış sıcaklık, `g` bedava ısı (güneş, insan, cihaz; kelvin cinsinden), `Δt` süre.
 

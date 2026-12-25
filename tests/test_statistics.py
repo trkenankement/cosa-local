@@ -206,6 +206,23 @@ class StatisticsTests(unittest.TestCase):
             stats.prune(self.t + 365 * 86400, days)
             self.assertEqual(sum(row[0] for row in stats.hours.values()), min(365, days) * 86400)
 
+    def test_hours_past_the_retention_stay_in_short_form(self):
+        stats = self.stats
+        stats.hours = {self.t + h * 3600: [3600.0, 60.0] + [1.0] * (SIZE - 2) for h in range(0, 600 * 24, 24)}
+        now = self.t + 600 * 86400
+        before = {hour: rest for hour, *rest in stats.long_history()}
+        stats.prune(now, 367)
+        self.assertEqual((min(stats.hours), min(stats.older)), (now - 367 * 86400, now - 520 * 86400))
+        self.assertEqual({hour: rest for hour, *rest in stats.long_history()}, {
+            hour: rest for hour, rest in before.items() if hour >= now - 520 * 86400
+        })  # fmt: skip
+        restored = LocalStatistics(stats.data(), now=now)
+        self.assertEqual((restored.hours, restored.older), (stats.hours, stats.older))
+        damaged = {**stats.data(), 'older': {'x': [], '7200': [1], str(now - 400 * 86400): [9999, 0, 0, 0, 0]}}
+        self.assertEqual(LocalStatistics(damaged, now=now).older, {})
+        restored.prune(now, 180)
+        self.assertEqual(restored.older, {})
+
     def test_legacy_v1_upgrade(self):
         from custom_components.cosa_local.statistics import SIZE_V1
 

@@ -59,10 +59,10 @@ export class Formatter {
     return (rounded < 0 ? '\u2212' : rounded > 0 ? '+' : '') + this.percent(Math.abs(rounded));
   }
 
-  /** First and last day: 15 Kas – 14 Ara. */
-  span([first, last]) {
+  /** First and last day: 15 Kas – 14 Ara, ``year`` for spans of different years. */
+  span([first, last], year = false) {
     const day = value => this.date(value, { day: 'numeric', month: 'short' });
-    return `${day(first)} – ${day(last)}`;
+    return `${day(first)} – ${day(last)}${year ? ` ${last.slice(0, 4)}` : ''}`;
   }
 
   share(value) {
