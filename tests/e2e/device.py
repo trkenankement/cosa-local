@@ -220,6 +220,7 @@ class SyntheticDevice:
         self.obeys_config = False
         self.retry_seconds = 1.0
         self.clock_offset = 26.0  # device clock minus real time, reported on connect
+        self.clock_source = 'boot'  # 'na': the device has no clock
         self.simulate_heating = True  # False: only set_heating() switches the boiler
         self.commands: list[Command] = []
         self.received: list[dict[str, Any]] = []  # other server messages (config, nodeSetup, ...)
@@ -484,7 +485,7 @@ class SyntheticDevice:
     async def _send_state(self) -> None:
         local = self.thermostat.now()
         clock = int(time.time() + local.utcoffset().total_seconds() + self.clock_offset)
-        await self._telemetry({**self.thermostat.full(), 'hasTime': 'boot', 'time': clock})
+        await self._telemetry({**self.thermostat.full(), 'hasTime': self.clock_source, 'time': clock})
         if not self.temperatures_on_request:
             await self._send_temperatures()
 

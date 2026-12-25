@@ -67,12 +67,13 @@ def ha():
 class Dialog:
     """One of Home Assistant's step-by-step dialogs on the integration page."""
 
-    def __init__(self, ha, screenshots, viewport, language, path=INTEGRATION_PAGE):
-        self.browser = ha.open_browser(viewport=viewport, language=language, path=path)
+    def __init__(self, ha, screenshots, viewport, language, path=INTEGRATION_PAGE, dark=False):
+        self.browser = ha.open_browser(viewport=viewport, language=language, path=path, dark=dark)
         self.page = self.browser.page
         self.browser.wait_until(lambda: self.page.evaluate(CONNECTED), timeout=30)
         self.root = self.page.locator('dialog-data-entry-flow')
         self.screenshots, self.name = screenshots, f'{viewport}_{language}'
+        self.setup = TEXTS[language]['config']
         self.options = TEXTS[language]['options']
 
     def screenshot(self, name):
@@ -427,7 +428,7 @@ def new_ha():
 def fill_wifi(dialog, *, bssid='AA-BB-CC-DD-EE-FF'):
     for number, value in enumerate(('Ev ağı', 'secret-word', bssid)):
         dialog.field(number).fill(value)
-    confirm = dialog.root.locator('ha-checkbox')
+    confirm = dialog.root.locator('ha-checkbox').last
     if confirm.get_attribute('checked') is None:
         confirm.click()
 
