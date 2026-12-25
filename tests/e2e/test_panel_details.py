@@ -89,7 +89,7 @@ def test_a44_conflict_with_an_edit_at_the_thermostat(ha, browser):
 def test_e03_an_entry_that_is_not_loaded_is_named(ha, browser):
     browser.call_ws({'type': 'config_entries/disable', 'entry_id': ha.entry_id, 'disabled_by': 'user'})
     try:
-        browser.wait_until(lambda: 'şu anda Home Assistant’ta yüklü değil' in browser.text(), timeout=40)
+        browser.wait_until(lambda: 'Bu cihaz devre dışı bırakılmış' in browser.text(), timeout=40)
     finally:
         browser.call_ws({'type': 'config_entries/disable', 'entry_id': ha.entry_id, 'disabled_by': None})
     browser.wait_until(lambda: enabled(browser, '#profile-home'), timeout=60)
