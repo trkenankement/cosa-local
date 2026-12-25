@@ -149,13 +149,13 @@ async def form(hass: HomeAssistant, options) -> vol.Schema:
     if chosen and chosen not in known:
         known[chosen] = chosen  # removed from the Energy page; stays visible until another one is chosen
     fields: dict[Any, Any] = {vol.Required(ENABLED, default=options.get(ENABLED, DEFAULTS[ENABLED])): bool}
-    if known:
-        fields[vol.Optional(SOURCE, description={'suggested_value': chosen})] = selector.SelectSelector(
-            selector.SelectSelectorConfig(
-                options=[selector.SelectOptionDict(value=key, label=name) for key, name in known.items()],
-                mode=selector.SelectSelectorMode.DROPDOWN,
-            )
+    # Shown without a source too: its text tells where to add one.
+    fields[vol.Optional(SOURCE, description={'suggested_value': chosen})] = selector.SelectSelector(
+        selector.SelectSelectorConfig(
+            options=[selector.SelectOptionDict(value=key, label=name) for key, name in known.items()],
+            mode=selector.SelectSelectorMode.DROPDOWN,
         )
+    )
     fields[vol.Required(DATES, default=options.get(DATES, DEFAULTS[DATES]))] = selector.SelectSelector(
         selector.SelectSelectorConfig(options=list(gas.DATES), translation_key='gas_dates')
     )

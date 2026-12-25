@@ -134,7 +134,9 @@ async def test_source_is_chosen_in_the_settings(energy, hass, ports):  # noqa: F
     options = hass.config_entries.options
     form = await open_options(hass, entry, 'gas')
     assert form['description_placeholders'] == {'source': '–'}
-    options.async_abort(form['flow_id'])
+    assert 'gas_statistic' in form['data_schema'].schema  # its text tells where to add a source
+    done = await options.async_configure(form['flow_id'], {})
+    assert done['type'] is FlowResultType.CREATE_ENTRY
     await use_in_energy(hass, ('bills:gas', None), ('bills:other', None))
     form = await open_options(hass, entry, 'gas')
     values = {'gas_statistic': 'bills:other', 'gas_dates': 'end', 'gas_kwh_per_m3': 10.2}
