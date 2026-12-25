@@ -58,7 +58,7 @@ For most users **the thermostat's clock** is enough. If you have trouble with th
 
 ## Tested on a real thermostat
 
-With one Cosa v5, on 25 December 2026, on Home Assistant 2026.12.3:
+With one Cosa v5, on 25 December 2026, with Cosa Local 1.2.0–1.3.3 on Home Assistant 2026.12.3:
 
 - **Upgrade:** the thermostat reconnected by itself after the restart; the seven-day program and all four profile temperatures were kept.
 - **Heating:** raising the target from 17 °C to 23 °C made the thermostat ask for heat; returning to the weekly program ended it.

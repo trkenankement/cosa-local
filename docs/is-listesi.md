@@ -10,6 +10,7 @@ Bunlar yapay termostatla denendi ya da hiç denenemedi. Sonucu bilinen satırı 
 
 | Ne denenecek? | Neden önemli? |
 | --- | --- |
+| 2.0.0'a güncelledikten sonra bağlantı, program ve istatistikler | 1.3.4'ten geçiş ve geri dönüş yalnız yapay termostatla denendi |
 | Home Assistant kapalıyken termostattan bir ayar değiştirip açmak | Bağlantı gelince eski ayar geri yazılabiliyor. Gerçek termostatın değişikliği koruyup korumadığı bilinmiyor |
 | Bir saatlik modem kesintisi ve elektrik kesintisi | Kısa kopmalar görüldü, uzunları denenmedi |
 | İnternet kapalıyken bir hafta kullanım | Cihaz saatinin ne kadar kaydığı bilinmiyor |

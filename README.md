@@ -104,7 +104,7 @@ Cihazı Home Assistant'a yönlendirmek tek başına yetmez. Modemden cihazın in
 
 ## Gerçek cihazda denenenler
 
-Tek bir Cosa v5 ile, 25 Aralık 2026'da, Home Assistant 2026.12.3 üzerinde:
+Tek bir Cosa v5 ile, 25 Aralık 2026'da, Cosa Local 1.2.0–1.3.3 ve Home Assistant 2026.12.3 üzerinde:
 
 - **Güncelleme:** Home Assistant yeniden başlayınca termostat kendiliğinden bağlandı; yedi günlük program ve dört profil sıcaklığı korundu.
 - **Isıtma:** Hedef 17 °C'den 23 °C'ye çıkınca termostat ısı istedi, haftalık programa dönünce istek bitti.
