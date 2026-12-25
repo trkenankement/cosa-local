@@ -27,11 +27,12 @@ from .protocol_core.addresses import lan_ipv4
 from .protocol_core.bootstrap import fresh_template
 from .protocol_core.esptouch import MultipleAnswersError
 from .protocol_core.pending_file import FilePendingStore
+from .statistics import UNLIMITED, kept_days
 
 _PASSWORD_SELECTOR = selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD))
 
 HISTORY_MINUTES = (15, 30, 60, 120)
-HISTORY_DAYS = (7, 30, 90, 180, 367)
+HISTORY_DAYS = (7, 30, 90, 180, UNLIMITED)
 
 # After the Wi-Fi setup the device restarts its network and logs in by itself.
 CONNECT_SECONDS = 3 * 60
@@ -188,6 +189,11 @@ def _number_choice(key: str, numbers: tuple[int, ...]) -> selector.SelectSelecto
             options=[str(number) for number in numbers], translation_key=key, mode=selector.SelectSelectorMode.LIST
         )
     )
+
+
+def _chosen_days(options) -> int:
+    days = kept_days(options)
+    return int(days) if days in HISTORY_DAYS else UNLIMITED
 
 
 def _retention_cutoff(now: float, days: int) -> int:
@@ -802,7 +808,7 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
                     vol.Required('history_minutes', default=str(options.get('history_minutes', 15))): _number_choice(
                         'history_minutes', HISTORY_MINUTES
                     ),
-                    vol.Required('history_days', default=str(options.get('history_days', 367))): _number_choice(
+                    vol.Required('history_days', default=str(_chosen_days(options))): _number_choice(
                         'history_days', HISTORY_DAYS
                     ),
                 }
@@ -811,7 +817,7 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
 
     def _deleted_before(self, days: int) -> datetime | None:
         """Start of what a shorter retention keeps; None when no record is older."""
-        if days >= self.config_entry.options.get('history_days', 367):
+        if kept_days({'history_days': days}) >= kept_days(self.config_entry.options):
             return None
         statistics = getattr(self._loaded_runtime(), 'statistics', None)
         now = time()

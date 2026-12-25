@@ -49,6 +49,9 @@ class SharedState:
     statistics_failed = False  # the saved history could not be read
     statistics_pending = False  # a delayed save is scheduled
     statistics_closing = False
+    statistics_sealed: float = 0  # earlier hours are in the files of their months
+    statistics_months: Any = None  # {month: what its file holds}
+    statistics_archiving = False
     statistics_saved_at = 0.0
     clearing = False  # the user is deleting the history
     history_outdoor = True  # outdoor temperature was recorded at the last sample

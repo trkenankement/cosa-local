@@ -8,9 +8,9 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .statistics import LocalStatistics, numeric
+from .statistics import LocalStatistics, kept_days, numeric
 from .const import DOMAIN
-from . import demo
+from . import demo, statistics_archive
 
 _LOGGER = logging.getLogger(__name__)
 SETTLE_AFTER = 15 * 60  # s of steady clock before a gap is taken as time switched off
@@ -22,6 +22,7 @@ async def attach(hass, entry, runtime):
     runtime.statistics_hass = hass
     runtime.statistics_entry = entry
     runtime.statistics_lock = asyncio.Lock()
+    runtime.statistics_months = {}
     if runtime.simulation:
         await _simulate(hass, runtime)
     else:
@@ -73,6 +74,13 @@ async def _load(runtime):
     try:
         store = Store(hass, 1, f'cosa_local_stats.{entry.entry_id}', private=True, atomic_writes=True)
         data = await store.async_load()
+        archived, runtime.statistics_months = await statistics_archive.load(hass, entry.entry_id)
+        since = data.get('since') if isinstance(data, dict) else None
+        runtime.statistics_sealed = since if archived and numeric(since, 0, 253402300799) else 0
+        if archived:
+            data = data if isinstance(data, dict) else {'version': 2}
+            recent = data.get('hours')
+            data = {**data, 'hours': {**archived, **(recent if isinstance(recent, dict) else {})}}
         now, elapsed = time(), monotonic()
         watermark = data.get('through') if isinstance(data, dict) else None
         if not numeric(watermark, 0, 253402300799):
@@ -101,12 +109,35 @@ async def _load(runtime):
         if uncertain:
             _hold(runtime, now, elapsed)
         else:
-            runtime.statistics.prune(now, entry.options.get('history_days', 367))
+            _prune(runtime, runtime.statistics, now, entry.options)
         _storage_issue(runtime, failed=False)
     except Exception as error:
         _LOGGER.warning('Cosa Local statistics storage unavailable (%s); control continues', type(error).__name__)
         runtime.statistics = None
         _storage_issue(runtime, failed=True)
+
+
+def _prune(runtime, stats, now, options):
+    shorter = stats.retention > kept_days(options) * 86400
+    count = len(stats.hours)
+    stats.prune(now, kept_days(options))
+    if shorter and len(stats.hours) < count:
+        runtime.statistics_sealed = 0  # also the files of the months have to forget
+
+
+def _save(runtime, delay=1):
+    """Write the main file: the hours that are not yet in a file of their month."""
+    stats = runtime.statistics
+    runtime.statistics_pending = True
+    runtime.statistics_store.async_delay_save(lambda: stats.data(runtime.statistics_sealed), delay)
+
+
+async def _archive(runtime):
+    runtime.statistics_archiving = True
+    try:
+        await statistics_archive.write(runtime, _save)
+    finally:
+        runtime.statistics_archiving = False
 
 
 def _outdoor(runtime, now):
@@ -131,7 +162,7 @@ def _settles_itself(runtime):
     gap = runtime.statistics_gap
     if gap is None or _thermostat_agrees(runtime) is False:
         return False
-    kept = runtime.statistics_entry.options.get('history_days', 367) * 86400
+    kept = kept_days(runtime.statistics_entry.options) * 86400
     return gap[0] <= min(SETTLE_MAX_GAP, kept)
 
 
@@ -197,8 +228,9 @@ def confirm_clock(runtime, offset):
             stats.hours.setdefault(hour, row)
     stats.through = max(stats.through or 0, shadow.through or 0, now)
     stats.last = stats.cycle_start = None
-    stats.prune(now, runtime.statistics_entry.options.get('history_days', 367))
+    _prune(runtime, stats, now, runtime.statistics_entry.options)
     stats.dirty = True
+    runtime.statistics_sealed = 0  # hours were added to or taken from finished days
     runtime.statistics_offset = offset
     runtime.statistics_boot = runtime.statistics_jump = None
     _release(runtime)
@@ -271,10 +303,8 @@ def tick(runtime):
         if ready and runtime.statistics_boot is not None:
             stats = runtime.statistics = LocalStatistics(runtime.statistics_boot, now)
             runtime.statistics_boot = None
-        if ready and (
-            stats.pruned_hour != int(now // 3600) or stats.retention != options.get('history_days', 367) * 86400
-        ):
-            stats.prune(now, options.get('history_days', 367))
+        if ready and (stats.pruned_hour != int(now // 3600) or stats.retention != kept_days(options) * 86400):
+            _prune(runtime, stats, now, options)
         enabled = options.get('history_enabled', True)
         outdoor = options.get('history_outdoor', True)
         if runtime.history_outdoor and not outdoor:
@@ -294,9 +324,10 @@ def tick(runtime):
         clock = monotonic()
         if stats.dirty and clock - runtime.statistics_saved_at >= options.get('history_minutes', 15) * 60:
             runtime.statistics_saved_at = clock
-            runtime.statistics_pending = True
             stats.dirty = False
-            runtime.statistics_store.async_delay_save(stats.data, 1)
+            _save(runtime)
+            if statistics_archive.is_due(runtime, now):
+                runtime.statistics_hass.async_create_task(_archive(runtime))
     except Exception as err:
         _LOGGER.warning('Cosa Local statistics observation skipped (%s)', type(err).__name__)
         stats.last = stats.cycle_start = None
@@ -309,6 +340,8 @@ async def clear(runtime):
         runtime.clearing = True
         try:
             await runtime.statistics_store.async_remove()
+            await statistics_archive.remove(runtime.statistics_hass, runtime.statistics_entry.entry_id)
+            runtime.statistics_months, runtime.statistics_sealed = {}, 0
             _release(runtime)
             runtime.statistics_boot = runtime.statistics_jump = runtime.statistics_offset = None
             runtime.statistics = LocalStatistics()
@@ -335,7 +368,7 @@ async def _flush(runtime):
     stats = runtime.statistics
     if stats is not None and runtime.statistics_boot is None and (stats.dirty or runtime.statistics_pending):
         try:
-            await runtime.statistics_store.async_save(stats.data())
+            await runtime.statistics_store.async_save(stats.data(runtime.statistics_sealed))
         except Exception as err:
             _LOGGER.warning('Cosa Local statistics could not be saved (%s)', type(err).__name__)
     advisor = runtime.flow_advisor

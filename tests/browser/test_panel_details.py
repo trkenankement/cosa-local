@@ -168,7 +168,7 @@ def test_a47_copying_an_equal_day_changes_nothing(page):
     ('start', 'end', 'message'),
     [
         ('2026-05-10', '2026-05-01', 'Bitiş, başlangıçtan önce olamaz.'),
-        ('2024-01-01', '2026-01-01', 'Bir seferde en fazla 367 gün seçebilirsiniz.'),
+        ('2023-01-01', '2026-01-02', 'Bir seferde en fazla 3 yıl seçebilirsiniz.'),
         ('2026-05-01', '2999-01-01', 'Bitiş bugünden sonra olamaz.'),
         ('', '2026-05-01', 'Başlangıç ve bitiş tarihini seçin.'),
     ],

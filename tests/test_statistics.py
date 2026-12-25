@@ -1,10 +1,11 @@
 """Pure local statistics: no device, network or fabricated historical backfill."""
 
-from datetime import datetime
+from datetime import datetime, timezone
+import math
 import unittest
 from zoneinfo import ZoneInfo
 
-from custom_components.cosa_local.statistics import SIZE, LocalStatistics
+from custom_components.cosa_local.statistics import OUTDOOR, SIZE, UNLIMITED, LocalStatistics, kept_days
 
 
 class StatisticsTests(unittest.TestCase):
@@ -206,22 +207,38 @@ class StatisticsTests(unittest.TestCase):
             stats.prune(self.t + 365 * 86400, days)
             self.assertEqual(sum(row[0] for row in stats.hours.values()), min(365, days) * 86400)
 
-    def test_hours_past_the_retention_stay_in_short_form(self):
+    def test_without_a_limit_nothing_is_deleted(self):
         stats = self.stats
-        stats.hours = {self.t + h * 3600: [3600.0, 60.0] + [1.0] * (SIZE - 2) for h in range(0, 600 * 24, 24)}
-        now = self.t + 600 * 86400
-        before = {hour: rest for hour, *rest in stats.long_history()}
-        stats.prune(now, 367)
-        self.assertEqual((min(stats.hours), min(stats.older)), (now - 367 * 86400, now - 520 * 86400))
-        self.assertEqual({hour: rest for hour, *rest in stats.long_history()}, {
-            hour: rest for hour, rest in before.items() if hour >= now - 520 * 86400
-        })  # fmt: skip
-        restored = LocalStatistics(stats.data(), now=now)
-        self.assertEqual((restored.hours, restored.older), (stats.hours, stats.older))
-        damaged = {**stats.data(), 'older': {'x': [], '7200': [1], str(now - 400 * 86400): [9999, 0, 0, 0, 0]}}
-        self.assertEqual(LocalStatistics(damaged, now=now).older, {})
-        restored.prune(now, 180)
-        self.assertEqual(restored.older, {})
+        stats.hours = {self.t + h * 3600: [3600.0] + [0.0] * (SIZE - 1) for h in range(0, 4000 * 24, 24)}
+        now = self.t + 4000 * 86400
+        stats.prune(now, kept_days({}))
+        self.assertEqual(len(LocalStatistics(stats.data(), now=now).hours), 4000)
+        self.assertEqual(
+            [kept_days({'history_days': days}) for days in (UNLIMITED, 367, 180)], [math.inf, math.inf, 180]
+        )
+        self.assertEqual(len(stats.data(now - 10 * 86400)['hours']), 10)
+
+    def test_this_year_beside_the_same_part_of_the_last_one(self):
+        def hour(day, at, heat):
+            values = [0.0] * SIZE
+            values[0], values[1], values[4], values[5] = 3600.0, heat, 3600 * 21.0, 3600 * 21.0
+            values[OUTDOOR], values[OUTDOOR + 1] = 3600 * 5.0, 3600.0
+            return int(datetime(*day, at, tzinfo=timezone.utc).timestamp()), values
+
+        stats = self.stats
+        for year, heat in ((2027, 600.0), (2028, 300.0)):
+            for month, days in ((1, 31), (2, 28)):
+                stats.hours.update(hour((year, month, d), h, heat) for d in range(1, days + 1) for h in range(24))
+        now = datetime(2028, 2, 29, 12, tzinfo=timezone.utc).timestamp()
+        january, february = stats.years('UTC', now)
+        self.assertEqual((january['now']['heat_per_day'], january['before']['heat_per_day']), (7200, 14400))
+        self.assertEqual((february['month'], february['before']['outdoor']), (2, 5.0))
+        part = stats.same_part('year', 'UTC', now)
+        self.assertEqual(part['heat'], round((58 + 0.5) * 24 * 600))  # 1 January up to 28 February at noon
+        self.assertEqual(stats.summary('last_year', 0.5, 'UTC', now)['heat'], 59 * 24 * 600)
+        self.assertEqual([s['label'] for s in stats.summary('year', 0.5, 'UTC', now)['series']], ['2028-01', '2028-02'])
+        new_year = datetime(2027, 1, 1, 0, 0, 5, tzinfo=timezone.utc).timestamp()
+        self.assertEqual(stats.years('UTC', new_year), [{'month': 1, 'now': None, 'before': None}])
 
     def test_legacy_v1_upgrade(self):
         from custom_components.cosa_local.statistics import SIZE_V1
@@ -232,7 +249,7 @@ class StatisticsTests(unittest.TestCase):
         old = {'version': 1, 'hours': {str(self.t): row, 'invalid': []}}
         restored = LocalStatistics(old, now=self.t + 120)
         self.assertEqual(restored.data()['version'], 2)
-        self.assertEqual(restored.hours[self.t], row + [0.0, 0.0])
+        self.assertEqual(list(restored.hours[self.t]), row + [0.0, 0.0])
 
 
 def at(text, zone, fold=0):

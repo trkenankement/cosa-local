@@ -363,12 +363,12 @@ async def test_cleared_history_is_not_returned_by_inflight_read(hass, hass_ws_cl
     original = entries[key]
     started, release = asyncio.Event(), threading.Event()
 
-    def pending_size(path):
+    def pending_size(*_):
         hass.loop.call_soon_threadsafe(started.set)
         release.wait(5)
         return 32
 
-    monkeypatch.setattr(panel, '_file_size', pending_size)
+    monkeypatch.setattr(panel.statistics_archive, 'size', pending_size)
     entries[key] = runtime
     try:
         await client.send_json({'id': 1, 'entry_id': key, 'type': 'cosa_local/statistics', 'days': 7, 'tolerance': 0.5})

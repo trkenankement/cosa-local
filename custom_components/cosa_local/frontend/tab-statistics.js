@@ -150,16 +150,33 @@ function demandCard(panel, answer) {
       h('button.quiet', { id: 'stats-table', 'aria-expanded': isTable, onclick: toggle }, isTable ? statistics.hideTable : statistics.showTable),
       isTable && columnTable(panel, columns, answer.without_records),
     ] : h('p.small', null, statistics.noRecords),
+    answer.years && yearsTable(panel, answer.years),
     h('p.small', null, statistics.demandNote));
+}
+
+/** This year and the last one side by side: what a day of each month needed. */
+function yearsTable({ t: { statistics: { years, notRecorded } }, format, stats }, months) {
+  const year = Number(stats.today().slice(0, 4));
+  if (!months.some(({ before }) => before)) return h('p.small', { id: 'stats-years' }, h('b', null, years.heading), h('br'), years.none);
+  const cell = means => h('td', null, means
+    ? [format.duration(means.heat_per_day), h('small.partly', null, years.weather(means.outdoor === null ? null : format.celsius(means.outdoor), format.celsius(means.room)))]
+    : notRecorded);
+  return h('div', { id: 'stats-years' },
+    h('h3', null, years.heading),
+    h('table', null,
+      h('thead', null, h('tr', null, [years.month, year, year - 1].map(name => h('th', { scope: 'col' }, String(name))))),
+      h('tbody', null, months.map(({ month, now, before }) => h('tr', { key: month },
+        h('th', { scope: 'row' }, format.date(`${year}-${String(month).padStart(2, '0')}-01`, { month: 'long' })), cell(now), cell(before))))),
+    h('p.small', null, years.note));
 }
 
 /** A period that still runs is compared with the equally long first part of the one before, or not at all: beside a
     whole day, half a day would always look like a saving. */
-function comparisonLine(panel, { comparison, heat, coverage }) {
+function comparisonLine(panel, { comparison, heat, coverage, years }) {
   const part = comparison?.same_part;
   if (!part) return null;
-  const { t: { statistics: { compare } }, format, stats } = panel;
-  const words = stats.asked === 1 ? compare.day : compare.month;
+  const { t: { statistics: { compare } }, format } = panel;
+  const words = years ? compare.year : compare.day; // of the numbers shown: another period may have been chosen since
   const line = text => h('p', { id: 'stats-comparison' }, text);
   const before = format.duration(part.heat);
   if (!(coverage >= COMPARABLE && part.coverage >= COMPARABLE)) return line(words.gaps(before));

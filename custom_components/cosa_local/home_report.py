@@ -15,6 +15,7 @@ from .gas import Period
 from .statistics import OUTDOOR, LocalStatistics
 
 RECENT = 90 * 86400  # s; a home changes: new windows, another radiator
+COMPARED = 520 * 86400  # s: a bill and the one a year before it; an older home may have been another one
 FULL_HOUR = 3500  # s of records in an hour that is used for cooling
 COOLING_HOURS = 12  # needed with the heating off
 WARMUPS_NEEDED = 3
@@ -145,12 +146,14 @@ def forecast(stats: LocalStatistics, program, profiles, room, outdoor, now: date
 # --- Gas and weather -----------------------------------------------------------
 
 
-def _daily(stats: LocalStatistics, zone, gains: float) -> tuple[dict[date, list[float]], float]:
+def _daily(stats: LocalStatistics, zone, gains: float, now: float) -> tuple[dict[date, list[float]], float]:
     """Per local day: recorded s, heating s, outdoor C s, its s, K h of this home, K h at one fixed room
     temperature. The fixed one tells the weather apart from what the owner changed: the mean of the days with
     heating, for a warm summer says nothing about it. A day without heating needed no heat."""
     known = [
-        (datetime.fromtimestamp(hour, zone).date(), *row) for hour, *row in sorted(stats.long_history()) if row[0] > 0
+        (datetime.fromtimestamp(hour, zone).date(), row[0], row[1], row[4], row[OUTDOOR], row[OUTDOOR + 1])
+        for hour, row in sorted(stats.hours.items())
+        if row[0] > 0 and hour >= now - COMPARED
     ]
     heated = heated_days((day, heat, valid) for day, valid, heat, *_rest in known)
     seconds = sum(row[1] for row in known if row[0] in heated)
@@ -310,7 +313,7 @@ def report(stats: LocalStatistics, zone_name: str, now: float, gas=(), summer=(6
     except (ValueError, TypeError, KeyError):
         zone = timezone.utc
     gas = list(gas)
-    daily, _room = _daily(stats, zone, ASSUMED_GAINS)
+    daily, _room = _daily(stats, zone, ASSUMED_GAINS, now)
     if gas:
         measured = [_measured(daily, period.first, period.end) for period in gas]
         base, source = hot_water(gas, measured, summer)

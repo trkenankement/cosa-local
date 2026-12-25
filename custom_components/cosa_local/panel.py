@@ -18,7 +18,7 @@ from homeassistant.core import CoreState, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
-from . import card, demo, efficiency, flow_ha, gas, gas_ha, home_report, statistics_ha
+from . import card, demo, efficiency, flow_ha, gas, gas_ha, home_report, statistics_archive, statistics_ha
 from .const import DEMO, DOMAIN
 from .program_editor import apply_draft
 from .statistics import PREVIOUS
@@ -263,7 +263,7 @@ async def ws_resync(hass, connection, msg):
     {
         vol.Required('type'): 'cosa_local/statistics',
         vol.Required('entry_id'): vol.All(str, vol.Length(min=1, max=128)),
-        vol.Required('days'): vol.In([1, 7, 30, 365, 'month', 'previous', 'yesterday', 'custom']),
+        vol.Required('days'): vol.In([1, 7, 30, 365, 'month', 'previous', 'yesterday', 'year', 'custom']),
         vol.Optional('start'): vol.All(str, vol.Length(min=10, max=10)),
         vol.Optional('end'): vol.All(str, vol.Length(min=10, max=10)),
         vol.Required('tolerance'): vol.In([0.3, 0.5, 0.7, 1.0]),
@@ -290,7 +290,11 @@ async def ws_statistics(hass, connection, msg):
         # Repairs asks whether the changed clock is right; nothing is added to the history until then.
         result['clock_question'] = runtime.statistics_clock_issue
         result['size_bytes'] = (
-            0 if runtime.simulation else await hass.async_add_executor_job(_file_size, runtime.statistics_store.path)
+            0
+            if runtime.simulation
+            else await hass.async_add_executor_job(
+                statistics_archive.size, runtime.statistics_store.path, hass, msg['entry_id']
+            )
         )
         if runtime.closed or runtime.statistics is not stats or runtime.clearing:
             connection.send_error(msg['id'], 'history_changed', 'History changed during read')
@@ -301,6 +305,8 @@ async def ws_statistics(hass, connection, msg):
                 **{k: other[k] for k in ('heat', 'coverage', 'room', 'target')},
                 'same_part': stats.same_part(msg['days'], hass.config.time_zone),
             }
+        if msg['days'] == 'year':
+            result['years'] = stats.years(hass.config.time_zone)
     except (ValueError, TypeError, OverflowError):
         connection.send_error(msg['id'], 'invalid_format', 'Invalid statistics range')
         return
@@ -377,13 +383,6 @@ def _forecast(runtime, stats):
     return home_report.forecast(
         stats, snap.program, snap.profiles, runtime.sensor('temperature'), outdoor, dt_util.now()
     )
-
-
-def _file_size(path):
-    try:
-        return Path(path).stat().st_size
-    except OSError:
-        return 0
 
 
 def _efficiency(runtime, entry, stats, days, zone, summary, dates):

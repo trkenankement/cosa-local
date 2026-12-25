@@ -1,9 +1,10 @@
 import pytest
 from types import SimpleNamespace as NS
 from homeassistant.helpers.storage import Store
-from custom_components.cosa_local import statistics_ha as s
+from custom_components.cosa_local import statistics_archive, statistics_ha as s
 from test_statistics_storage import review_runtime
 
+pytestmark = pytest.mark.usefixtures('real_storage')
 T = 1796601600
 DAY = 86400
 
@@ -28,8 +29,11 @@ async def setup(hass, mp, now, full=False, extra=None):
 
 
 async def read(hass, r):
+    """All that is on the disk: the main file with the finished months."""
     await s.close(r)
-    return await Store(hass, 1, 'cosa_local_stats.clock', private=True).async_load()
+    data = await Store(hass, 1, 'cosa_local_stats.clock', private=True).async_load()
+    archived, _ = await statistics_archive.load(hass, 'clock')
+    return data and {**data, 'hours': {**archived, **data['hours']}}
 
 
 @pytest.mark.parametrize(

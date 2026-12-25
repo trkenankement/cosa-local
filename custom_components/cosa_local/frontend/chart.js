@@ -61,10 +61,10 @@ function byMonth(days) {
   }));
 }
 
-/** "14:00–15:00", "17 Ara", "Aralık 2026"; ``short`` below the columns. */
-export function columnName(format, label, short = false) {
+/** "14:00–15:00", "17 Ara", "Aralık 2026"; ``short`` below the columns, ``years`` when they cover several. */
+export function columnName(format, label, short = false, years = false) {
   if (isDay(label)) return format.date(label, { day: 'numeric', month: 'short' });
-  if (isMonth(label)) return format.date(label + '-01', short ? { month: 'short' } : { month: 'long', year: 'numeric' });
+  if (isMonth(label)) return format.date(label + '-01', short ? { month: 'short', ...(years && { year: '2-digit' }) } : { month: 'long', year: 'numeric' });
   const hour = Number(label.slice(0, 2));
   return short ? label.slice(0, 2) : `${label}–${String(hour + 1).padStart(2, '0')}:00`;
 }
@@ -105,7 +105,7 @@ export function columnChart(panel, columns, { label, running }) {
       onclick: () => pick(column.label),
     },
     h('i', { style: `height: ${(100 * column.seconds) / top}%;` }),
-    i % every === 0 && h('span.columnName', { 'aria-hidden': 'true' }, columnName(format, column.label, true))))),
+    i % every === 0 && h('span.columnName', { 'aria-hidden': 'true' }, columnName(format, column.label, true, columns.length > 12))))),
     tip(panel, columns));
 }
 
