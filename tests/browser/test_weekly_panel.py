@@ -23,7 +23,7 @@ window.programRevision=(week=rows)=>{let h=7;for(const c of week.join(''))h=(h*3
 window.targetProfile=()=>rows.some(row=>row.includes('5'))?option:null;
 window.fakeHass={language:'tr',config:{time_zone:'Europe/Istanbul'},user:{id:'fixture-user',is_admin:true},callWS:async(msg)=>{
   requests.push(structuredClone(msg));
-  if(msg.type==='cosa_local/entries')return [{entry_id:'fixture-entry',simulation:true}];
+  if(msg.type==='cosa_local/entries')return structuredClone(window.listed??[{entry_id:'fixture-entry',simulation:true}]);
   if(msg.type==='cosa_local/program/get'){
     const status={initialized:true,connected:online,live_ready:online,pending_write:pending};
     if(!online)return {available:false,simulation:true,editable:false,status};
@@ -607,6 +607,7 @@ class DashboardTests(unittest.TestCase):
         self.page.evaluate("""() => {
             const panel=document.querySelector('cosa-local-panel');
             panel.entries.push({entry_id:'second',title:'Second',simulation:true});
+            window.listed=panel.entries;
             panel.render();
         }""")
         self.page.locator('#target-inc').click()
@@ -642,6 +643,7 @@ class DashboardTests(unittest.TestCase):
           const panel=document.querySelector('cosa-local-panel');
           clearInterval(panel.pollTimer);
           panel.entries.push({entry_id:'B',simulation:true,title:'Second'});
+          window.listed=panel.entries;
           const original=fakeHass.callWS;
           fakeHass.callWS=async msg=>{
             if(msg.type!=='cosa_local/statistics')return original(msg);

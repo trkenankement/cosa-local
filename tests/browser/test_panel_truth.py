@@ -3,7 +3,7 @@
 import pytest
 
 pytest.importorskip('playwright', reason='needs playwright and Chromium (CI "browser" job)')
-from panel_page import BY_HA, commands, poll, status, tab  # noqa: E402
+from panel_page import BY_HA, TABS, commands, paint, poll, status, tab  # noqa: E402
 from playwright.sync_api import expect  # noqa: E402
 
 # From now on nothing answers, as after a lost connection. ``applied``: what the thermostat did before.
@@ -164,3 +164,106 @@ def test_a_lost_return_to_the_program_of_home_assistant_is_recognized(open_panel
     page.evaluate('linkIsUp=true')
     poll(page)
     expect(status(page)).to_have_text('Cihaz değişikliği doğruladı.')
+
+
+# ---- the entry reloads, is switched off, does not start, is renamed or removed
+
+
+def entry_is(page, state, **more):
+    """Home Assistant lists every entry; one that is not loaded cannot be asked for anything."""
+    page.evaluate(
+        """([state,more])=>{Object.assign(entries[0],{state,disabled:false,reason:null,reason_key:null},more);
+      if(!window.lists){window.lists=true;const next=fakeHass.callWS;fakeHass.callWS=async m=>{
+        if(m.entry_id&&entries.find(e=>e.entry_id===m.entry_id)?.state!=='loaded')throw {code:'not_found',message:'gone'};
+        return next(m);};}
+      ui().lastEntryRetry=0;}""",
+        [state, more],
+    )
+
+
+def texts(page):
+    return page.locator('main').inner_text()
+
+
+@pytest.mark.parametrize('name', TABS)
+@pytest.mark.parametrize(
+    ('state', 'more', 'title', 'body'),
+    [
+        ('not_loaded', {}, 'Cihaz yükleniyor', 'kendiliğinden açılır'),
+        ('setup_in_progress', {}, 'Cihaz yükleniyor', 'kendiliğinden açılır'),
+        ('not_loaded', {'disabled': True}, 'Bu cihaz devre dışı bırakılmış', 'Etkinleştir'),
+        ('setup_retry', {'reason_key': 'port_in_use'}, 'Cihaz başlatılamadı, yeniden deneniyor', '8883 dolu'),
+        ('setup_error', {'reason': 'Broken file'}, 'Cihaz başlatılamadı', 'Broken file'),
+        ('failed_unload', {}, 'Cihaz başlatılamadı', 'Home Assistant’ı yeniden başlatın'),
+    ],
+)
+def test_one_card_says_why_the_device_is_not_loaded(open_panel, name, state, more, title, body):
+    page = open_panel(
+        setup="""fakeHass.loadBackendTranslation=async(kind,domain)=>(key)=>
+      kind==='exceptions'&&key==='component.'+domain+'.exceptions.port_in_use.message'?'8883 dolu':'';"""
+    )
+    tab(page, name)
+    entry_is(page, state, **more)
+    poll(page)
+    card = page.locator('#no-device')
+    expect(card.locator('h2')).to_have_text(title)
+    expect(card).to_contain_text(body)
+    expect(page.locator('#open-settings')).to_have_attribute('href', '/config/integrations/integration/cosa_local')
+    expect(page.locator('main').locator('.notice, .status, .surface')).to_have_count(1)
+    expect(page.locator('.localStatus')).to_have_text('Veri yok')
+    expect(page.get_by_role('alert')).to_contain_text(title)
+    entry_is(page, 'loaded')
+    poll(page)
+    expect(card).to_have_count(0)
+    expect(page.locator('.localStatus')).to_have_text('Bağlı')
+
+
+def test_a_short_reload_is_not_worth_a_card_and_keeps_the_draft(page):
+    paint(page)
+    entry_is(page, 'setup_in_progress')
+    page.evaluate('ui().lastEntryRetry=Date.now()')
+    poll(page)
+    expect(page.locator('#draft-save')).to_be_visible()
+    poll(page)
+    expect(page.locator('#no-device')).to_contain_text('Taslağınız duruyor.')
+    entry_is(page, 'loaded')
+    expect(page.locator('#draft-save')).to_be_enabled()  # by itself
+    expect(page.locator('[data-cell="200"]')).to_have_class('cell segment away changed')
+
+
+def test_the_panel_opens_with_a_device_that_does_not_start(open_panel):
+    page = open_panel(setup="Object.assign(entries[0],{state:'setup_retry',reason:'Port in use'});")
+    expect(page.locator('#no-device h2')).to_have_text('Cihaz başlatılamadı, yeniden deneniyor')
+    page.locator('#tab-statistics').click()
+    expect(page.locator('#no-device')).to_have_count(1)
+    assert page.evaluate("[sent('program/get').length,sent('statistics').length]") == [0, 0]
+    page.evaluate("entries[0].state='loaded'")
+    page.locator('#device-retry').click()
+    expect(page.locator('#stats-7')).to_be_visible()
+
+
+def test_a_device_that_works_comes_before_one_that_is_switched_off(open_panel):
+    page = open_panel(
+        setup="""entries=[{entry_id:'off',simulation:false,title:'Ofis',state:'not_loaded',disabled:true},
+      {entry_id:'fixture-entry',simulation:false,title:'Salon',state:'loaded',disabled:false}];
+      localStorage.setItem('cosa-local:place',JSON.stringify({user:'fixture-user',entry:'off',tab:'general'}));"""
+    )
+    expect(page.locator('#device-select')).to_have_value('fixture-entry')
+    expect(page.locator('#target-dial')).to_be_visible()
+
+
+def test_the_open_panel_follows_a_new_name_and_a_removed_device(open_panel):
+    page = open_panel(setup="entries.push({entry_id:'second',simulation:false,title:'Ofis'});")
+    page.evaluate("entries[1].title='Yazlık';ui().lastEntryRetry=0")
+    poll(page)
+    expect(page.locator('#device-select option')).to_have_text(['Salon', 'Yazlık'])
+    page.evaluate('entries.shift();ui().lastEntryRetry=0')
+    poll(page)
+    expect(page.locator('#device-select')).to_have_count(0)
+    expect(page.locator('h1')).to_have_text('Yazlık')
+    expect(page.locator('#target-dial')).to_be_visible()
+    assert page.evaluate('ui().entry') == 'second'
+    page.evaluate('entries.shift();ui().lastEntryRetry=0')
+    poll(page)
+    expect(page.locator('#target-dial')).to_have_count(0)
+    expect(page.locator('main')).to_contain_text('entegrasyonu eklenmemiş')

@@ -4,7 +4,7 @@ import { Commands } from './commands.js';
 import { Dialogs } from './dialogs.js';
 import { TargetDial } from './dial.js';
 import { Cache, FocusKeeper, patch } from './dom.js';
-import { knownEntries } from './entries.js';
+import { entryToShow, isLoaded, isStarting, knownEntries } from './entries.js';
 import { ReadTimeout, reportFailure } from './failures.js';
 import { Feedback } from './feedback.js';
 import { Formatter } from './format.js';
@@ -22,9 +22,8 @@ import { textsFor } from './texts.js';
 import { checkedView } from './view.js';
 
 const POLL = 5000;
-const POLL_WHILE_LOCKED = 1500; // a lock normally lasts a moment, another command is running
-const RETRY_ENTRIES = 15000;
-const LOOK_FOR_DEVICE = { every: 5000, limit: 120000 };
+const POLL_SOON = 1500; // locked by another command or being loaded: normally a moment
+const READ_ENTRIES = 10000; // a device can be renamed, removed, reloaded or switched off
 const READ_TIMEOUT = 15000;
 const MISSED_POLLS = 3;
 
@@ -40,7 +39,6 @@ class CosaLocalPanel extends HTMLElement {
   #polling = null;
   #missedPolls = 0;
   #started = false;
-  #wanted = null; // the remembered device while it is not loaded yet
   #readAt = null;
 
   // What is shown
@@ -59,6 +57,7 @@ class CosaLocalPanel extends HTMLElement {
   busy = false; // a command or a requested read is running
   epoch = 0; // counts visits, devices and commands: answers to an older one are ignored
   lastEntryRetry = 0;
+  localizeReason = null; // Home Assistant's own texts why an entry did not start
   pollTimer = null;
 
   cache = new Cache();
@@ -176,7 +175,6 @@ class CosaLocalPanel extends HTMLElement {
     this.feedback.drop();
     this.resync.forget();
     this.ownTemplates.forget();
-    this.#wanted = null;
   }
 
   #resetDraft() {
@@ -192,7 +190,7 @@ class CosaLocalPanel extends HTMLElement {
   }
 
   #rememberPlace() {
-    const entry = this.#wanted?.entry ?? this.entry ?? recall('place')?.entry ?? null;
+    const entry = this.entry ?? recall('place')?.entry ?? null;
     remember('place', { user: this.#hass.user.id, entry, tab: this.tab });
   }
 
@@ -218,6 +216,31 @@ class CosaLocalPanel extends HTMLElement {
 
   // ---- devices
 
+  get #entryState() {
+    return this.entries.find(item => item.entry_id === this.entry);
+  }
+
+  get isLoaded() {
+    return isLoaded(this.#entryState);
+  }
+
+  async #readEntries(visit) {
+    this.lastEntryRetry = Date.now();
+    const entries = knownEntries(await this.read({ type: 'cosa_local/entries' }));
+    if (!this.isCurrent(visit)) return;
+    this.entries = entries;
+    if (entries.some(item => item.reason_key)) void this.#readReasons();
+  }
+
+  async #readReasons() {
+    try {
+      this.localizeReason = await this.#hass.loadBackendTranslation?.('exceptions', 'cosa_local') ?? null;
+      this.render();
+    } catch (error) {
+      reportFailure('reading the texts', error); // the reason is shown in English then
+    }
+  }
+
   async #loadEntries() {
     if (this.busy || !this.admin) return;
     const visit = this.beginWork();
@@ -225,9 +248,8 @@ class CosaLocalPanel extends HTMLElement {
     if (TABS.includes(place?.tab)) this.tab = place.tab;
     this.render();
     try {
-      const entries = await this.read({ type: 'cosa_local/entries' });
+      await this.#readEntries(visit);
       if (!this.isCurrent(visit)) return;
-      this.entries = knownEntries(entries);
       this.#selectEntry(place?.entry);
       if (this.entry) await this.#readView(visit);
       else this.message = 'empty';
@@ -244,48 +266,39 @@ class CosaLocalPanel extends HTMLElement {
     if (!this.isCurrent(visit)) return;
     this.busy = false;
     this.render();
+    this.#readTab();
+  }
+
+  /** What only the open tab needs. */
+  #readTab() {
+    if (!this.entry || !this.isLoaded) return;
     if (this.tab === 'program') void this.ownTemplates.read();
     if (this.tab === 'statistics' && this.stats.isOld()) void this.stats.read();
   }
 
-  /** The remembered device; if it is not loaded yet, the first one until it is. */
   #selectEntry(remembered) {
-    const found = this.entries.some(item => item.entry_id === remembered);
-    const entry = found ? remembered : this.entries[0]?.entry_id ?? null;
+    const entry = entryToShow(this.entries, remembered);
     if (entry !== this.entry) {
       this.view = null;
-      this.feedback.drop();
+      this.#forgetSession();
+      this.stats.forget();
     }
     this.entry = entry;
-    this.#wanted = remembered && !found ? { entry: remembered, until: Date.now() + LOOK_FOR_DEVICE.limit } : null;
     this.#restoreDraft();
+  }
+
+  /** While the panel is open. Returns whether there is a device to read. */
+  async #followEntries(visit) {
+    await this.#readEntries(visit);
+    if (!this.isCurrent(visit) || this.entries.some(item => item.entry_id === this.entry)) return true;
+    this.#selectEntry(null);
+    if (!this.entry) this.message = 'empty';
+    return this.entry !== null;
   }
 
   #restoreDraft() {
     this.#resetDraft();
     this.draft.restore();
-  }
-
-  /** After a restart of Home Assistant the remembered device can be loaded later than the others. */
-  async #findWanted() {
-    const wanted = this.#wanted;
-    const visit = this.epoch;
-    if (Date.now() > wanted.until) {
-      this.#wanted = null;
-      return;
-    }
-    const inUse = this.draft.isDirty() || this.temperatures.isWaiting();
-    if (inUse || Date.now() - this.lastEntryRetry < LOOK_FOR_DEVICE.every) return;
-    this.lastEntryRetry = Date.now();
-    let entries;
-    try {
-      entries = knownEntries(await this.read({ type: 'cosa_local/entries' }));
-    } catch (error) {
-      reportFailure('looking for the device', error);
-      return; // the next poll looks again
-    }
-    const loaded = entries.some(item => item.entry_id === wanted.entry);
-    if (loaded && this.isCurrent(visit) && this.#wanted === wanted) void this.#loadEntries();
   }
 
   async chooseDevice(entry) {
@@ -323,6 +336,12 @@ class CosaLocalPanel extends HTMLElement {
   }
 
   async #readView(visit) {
+    if (!this.isCurrent(visit)) return;
+    if (!this.isLoaded) {
+      this.view = null;
+      this.message = 'notLoaded';
+      return;
+    }
     const answer = await this.read({ type: 'cosa_local/program/get', entry_id: this.entry });
     if (!this.isCurrent(visit)) return;
     const view = checkedView(answer);
@@ -342,7 +361,13 @@ class CosaLocalPanel extends HTMLElement {
 
   /** After a command. If this read fails, the last known cards stay and the next poll tries again. */
   async readAgain(visit) {
-    try { await this.#readView(visit); } catch (error) { reportFailure('reading the device', error); }
+    try { await this.#readView(visit); } catch (error) { this.#readFailed(error); }
+  }
+
+  #readFailed(error) {
+    const reason = reportFailure('reading the device', error);
+    if (reason === 'notLoaded') this.lastEntryRetry = 0; // the next poll asks why
+    return reason;
   }
 
   /** The refresh button. */
@@ -355,12 +380,12 @@ class CosaLocalPanel extends HTMLElement {
     const visit = this.beginWork();
     this.feedback.dropSuccess();
     this.render();
-    if (this.tab === 'statistics') void this.stats.read();
+    if (this.tab === 'statistics' && this.isLoaded) void this.stats.read();
     try {
-      await this.#readView(visit);
+      if (await this.#followEntries(visit)) await this.#readView(visit);
       if (this.isCurrent(visit)) this.feedback.settle();
     } catch (error) {
-      const reason = reportFailure('reading the device', error);
+      const reason = this.#readFailed(error);
       if (this.isCurrent(visit)) this.message = reason;
     }
     this.#endWork(visit);
@@ -370,21 +395,21 @@ class CosaLocalPanel extends HTMLElement {
     const stopped = this.busy || this.#polling || this.resync.isRunning || this.gridDrag.isActive || this.dial.isActive || document.hidden;
     if (!this.isConnected || !this.admin || stopped) return;
     if (!this.entry) {
-      if (Date.now() - this.lastEntryRetry <= RETRY_ENTRIES) return;
+      if (Date.now() - this.lastEntryRetry <= READ_ENTRIES) return;
       this.lastEntryRetry = Date.now();
       void this.#loadEntries();
       return;
     }
-    if (this.#wanted) void this.#findWanted();
     const visit = this.epoch;
     const request = {};
     this.#polling = request;
     try {
-      await this.#readView(visit);
+      const mayHaveChanged = !this.isLoaded || Date.now() - this.lastEntryRetry > READ_ENTRIES;
+      if (!mayHaveChanged || await this.#followEntries(visit)) await this.#readView(visit);
       this.#missedPolls = 0;
       if (this.isCurrent(visit)) this.feedback.settle(); // an old state would say nothing about the last command
     } catch (error) {
-      const reason = reportFailure('reading the device', error);
+      const reason = this.#readFailed(error);
       if (this.isCurrent(visit)) this.#missPoll(reason);
     }
     if (this.#polling === request) this.#polling = null;
@@ -392,7 +417,7 @@ class CosaLocalPanel extends HTMLElement {
       this.#pollSoon();
       this.render();
     }
-    if (this.tab === 'statistics' && this.stats.isOld()) void this.stats.read();
+    this.#readTab();
   }
 
   /** One missed poll (a slow or restarting Home Assistant) keeps the last screen; only repeated ones clear it. */
@@ -405,7 +430,7 @@ class CosaLocalPanel extends HTMLElement {
 
   #pollSoon() {
     clearTimeout(this.#soonTimer);
-    if (this.isPending()) this.#soonTimer = setTimeout(() => void this.poll(), POLL_WHILE_LOCKED);
+    if (this.isPending() || isStarting(this.#entryState)) this.#soonTimer = setTimeout(() => void this.poll(), POLL_SOON);
   }
 
   readTime() {
@@ -419,8 +444,8 @@ class CosaLocalPanel extends HTMLElement {
     this.tab = tab;
     this.#rememberPlace();
     this.render();
-    if (tab === 'statistics') void this.stats.read();
-    if (tab === 'program') void this.ownTemplates.read();
+    if (tab === 'statistics' && this.isLoaded) void this.stats.read();
+    else this.#readTab();
   }
 
   focusTab() {

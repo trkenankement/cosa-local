@@ -305,6 +305,24 @@ const TABLE = {
     openSettings: ['Ayarları aç', 'Open settings'],
   },
 
+  // In place of every tab while the integration does not run the device.
+  notLoaded: {
+    starting: ['Cihaz yükleniyor', 'The device is being loaded'],
+    startingNote: [
+      'Bu sayfa kendiliğinden açılır. Bir dakikadan uzun sürerse entegrasyon sayfasına bakın.',
+      'This page opens by itself. If it takes longer than a minute, see the page of the integration.',
+    ],
+    disabled: ['Bu cihaz devre dışı bırakılmış', 'This device is disabled'],
+    disabledNote: [
+      'Kullanmak için entegrasyon sayfasında bu kaydın ⋮ menüsünden “Etkinleştir”i seçin.',
+      'To use it, choose “Enable” in the ⋮ menu of this entry on the page of the integration.',
+    ],
+    retrying: ['Cihaz başlatılamadı, yeniden deneniyor', 'The device could not be started, trying again'],
+    failed: ['Cihaz başlatılamadı', 'The device could not be started'],
+    seeSettings: ['Nedeni entegrasyon sayfasında yazar.', 'The page of the integration tells why.'],
+    restart: ['Home Assistant’ı yeniden başlatın.', 'Restart Home Assistant.'],
+  },
+
   program: {
     heading: ['Haftalık program', 'Weekly program'],
     readFromDevice: ['Cihazdan okunan program', 'Program read from the device'],
