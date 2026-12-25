@@ -60,13 +60,14 @@ On 25 December 2026, we upgraded from 1.1.0 to 1.2.0 on Home Assistant 2026.12.3
 
 Raising the target from 17 °C to 23 °C triggered a call for heat. Returning to the weekly schedule restored the 17 °C target and ended the call. Home Assistant recorded **15.8 seconds** of heat demand. [Test details in Turkish](docs/dogrulama.md#v120)
 
-We changed two days of the weekly schedule in one command. The thermostat confirmed both changes together. After we restored the original schedule, all 672 time slots matched the backup.
+We tested changes spanning one, two, five and seven days, sending one command per save. Editing the active slot changed the target from 17 °C to 19 °C. All 672 time slots matched the backup after each restore.
 
 ## Known limits
 
 - All real-device tests were done with one device: Cosa v5, `KKU1_230V`, firmware 3.4.0. Other hardware and firmware is not verified.
 - The child lock cannot be changed remotely; the official app has no such option either.
-- The local clock service (DNS + port 80), long outages and the automatic end of ventilation are not verified on a real device.
+- The local clock service (DNS + port 80) and long outages remain unverified on a real device.
+- Ventilation ended automatically on the 15-minute setting. [In this test](docs/dogrulama.md#havalandırmanın-kendiliğinden-bitmesi) it lasted 14 minutes 37 seconds and ended earlier than the device predicted.
 - Water temperature fields on OpenTherm-connected Cosa units were not tested.
 - The panel shows how long the thermostat asks for heat; it does not measure burner time or gas use.
 

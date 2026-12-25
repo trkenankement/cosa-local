@@ -102,13 +102,14 @@ Cihazı Home Assistant'a yönlendirmek tek başına yetmez. Modemden cihazın in
 
 Hedefi 17 °C'den 23 °C'ye yükselttiğimizde termostat ısıtma talebi gönderdi. Haftalık programa dönünce hedef yeniden 17 °C oldu ve talep sona erdi. Home Assistant geçmişinde talep **15,8 saniye** sürdü. [Testin ayrıntıları](docs/dogrulama.md#v120)
 
-Haftalık programda iki farklı günü tek komutla değiştirdik. Termostat iki değişikliği birlikte onayladı. Eski programı geri yüklediğimizde 672 zaman diliminin tamamı yedekle eşleşti.
+Bir, iki, beş ve yedi günlük değişiklikleri ayrı ayrı tek komutla kaydettik. Etkin dilimi değiştirince hedef 17 °C'den 19 °C'ye geçti. Her geri yüklemede 672 zaman diliminin tamamı yedekle eşleşti.
 
 ## Bilinen sınırlar
 
 - Gerçek cihaz denemeleri tek bir cihazla yapıldı: Cosa v5, `KKU1_230V`, yazılım 3.4.0. Diğer donanım ve yazılımlar doğrulanmadı.
 - Çocuk kilidi uzaktan değiştirilemez; resmî uygulamada da böyle bir seçenek yoktur.
-- Yerel saat hizmeti (DNS + 80 portu), uzun süreli kopmalar ve havalandırmanın süresi dolunca kendiliğinden bitmesi gerçek cihazda doğrulanmadı.
+- Yerel saat hizmeti (DNS + 80 portu) ve uzun süreli kopmalar gerçek cihazda doğrulanmadı.
+- Havalandırma 15 dakika ayarında kendiliğinden bitti. [Bu denemede](docs/dogrulama.md#havalandırmanın-kendiliğinden-bitmesi) 14 dakika 37 saniye sürdü ve bildirilen bitiş saatinden önce sona erdi.
 - OpenTherm ile bağlı Cosa'larda su sıcaklığı alanları denenmedi.
 - Panel, termostatın ısı istediği süreyi gösterir; brülör süresini ya da gaz tüketimini ölçmez.
 
