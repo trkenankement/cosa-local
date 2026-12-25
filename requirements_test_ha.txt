@@ -1,42 +1,42 @@
 # Home Assistant Core tests (tests/ha). Needs Python >= 3.14.2.
 # Install requirements_test_ha_harness.txt first (with --no-deps); see there.
-homeassistant==2026.12.2
+homeassistant==2026.12.3
 # The integration depends on the frontend and panel_custom components.
 # Home Assistant 2026.12.2's frontend manifest names 20261125.5; 20261125.6 is
 # the newest release of that frontend line (released after 2026.12.2).
-home-assistant-frontend==20261125.6
+home-assistant-frontend==20261125.7
 # home-assistant-bluetooth pulls in the newest habluetooth; 10.x (2026-12-20)
 # no longer has habluetooth.util.recover_adapter, which the harness patches in
 # every test. Home Assistant 2026.12.2's package constraints pin 7.2.1.
-habluetooth==7.2.1
+habluetooth==9.0.0
 # Home Assistant's hassio component needs exactly this one (the harness pins 0.6.0).
 aiohasupervisor==0.11.0
 # The harness's own requirements as pinned by its 0.13.375 release, except
 # homeassistant and SQLAlchemy, which Home Assistant 2026.12.2 pins itself.
-coverage==7.16.2
+coverage==7.18.0
 freezegun==1.5.5
 license-expression==30.4.4
 mock-open==1.4.0
-pydantic==2.13.5
-PyGithub==2.10.0
-pipdeptree==4.2.5
-pytest==9.0.3
-pytest-asyncio==1.4.0
+pydantic==2.14.4
+PyGithub==2.11.0
+pipdeptree==4.2.23
+pytest==9.2.0
+pytest-asyncio==1.5.0
 pytest-aiohttp==1.1.1
-pytest-codspeed==5.0.3
+pytest-codspeed==5.1.0
 pytest-cov==7.1.0
 pytest-freezer==0.4.9
-pytest-github-actions-annotate-failures==0.4.2
+pytest-github-actions-annotate-failures==0.4.3
 pytest-picked==0.5.1
 pytest-socket==0.8.1
 pytest-timeout==2.4.0
 pytest-unordered==0.8.0
-pytest-xdist==3.8.0
+pytest-xdist==3.9.0
 requests==2.34.2
 requests-mock==1.12.1
 respx==0.23.1
-syrupy==6.1.1
-tqdm==4.70.1
+syrupy==7.0.4
+tqdm==4.70.2
 unidiff==1.0.1
-paho-mqtt==2.1.0
-numpy==2.3.2
+paho-mqtt==2.2.0
+numpy==2.5.5
