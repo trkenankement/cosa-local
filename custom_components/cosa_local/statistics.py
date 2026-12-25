@@ -280,7 +280,8 @@ class LocalStatistics:
         total = [sum(r[i] for _, r in hours) for i in range(SIZE)]
         valid, heat, eligible, error, room, target, starts, cycles, cycle_seconds = total[:BASE]
         offset = BASE + TOLERANCES.index(tolerance) * 3
-        form = '%H:00' if days in (1, 'yesterday') else '%Y-%m' if days == 365 else '%Y-%m-%d'
+        one_day = days in (1, 'yesterday') or (days == 'custom' and start == end)
+        form = '%H:00' if one_day else '%Y-%m' if days == 365 else '%Y-%m-%d'
 
         def label(hour):
             return datetime.fromtimestamp(hour, tz).strftime(form)

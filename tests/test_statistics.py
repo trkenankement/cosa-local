@@ -90,6 +90,8 @@ class StatisticsTests(unittest.TestCase):
         for days in ('month', 'previous', 'yesterday'):
             self.assertEqual(s.summary(days, 0.5, zone, t + 60)['heat'], 60)
         self.assertEqual(s.summary('custom', 0.5, zone, t + 60, start='2026-11-30', end='2026-12-01')['heat'], 120)
+        one_day = s.summary('custom', 0.5, zone, t + 60, start='2026-11-30', end='2026-11-30')['series']
+        self.assertTrue(one_day and all(point['label'].endswith(':00') for point in one_day), one_day)
         with self.assertRaises(ValueError):
             s.summary('custom', 0.5, zone, t + 60, start='2026-12-02', end='2026-12-01')
         s.prune(t + 86400 * 9, 7)
