@@ -568,13 +568,6 @@ class ResyncTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(await self.runtime.resync())
         self.assertEqual(self.c.session, session)
 
-    async def test_entry_that_needs_approval_is_not_disconnected(self):
-        await self.start()
-        self.runtime.auto = None
-        with self.assertRaises(Unavailable):
-            await self.runtime.resync()
-        self.assertIsNotNone(self.c.session)
-
     async def test_guard_does_not_take_a_resync_for_a_power_cut(self):
         await self.start()
         self.now = 0

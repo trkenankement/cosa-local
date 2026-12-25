@@ -9,7 +9,6 @@ export class Resync {
   #panel;
   #run = null;
   #failed = false;
-  #cannotAsk = false; // an entry of the old setup method: it cannot log in again by itself
 
   constructor(panel) {
     this.#panel = panel;
@@ -22,7 +21,6 @@ export class Resync {
   forget() {
     this.#run = null;
     this.#failed = false;
-    this.#cannotAsk = false;
   }
 
   async start() {
@@ -33,7 +31,6 @@ export class Resync {
     const isActive = () => this.#run === run && panel.isCurrent(visit);
     this.#run = run;
     this.#failed = false;
-    this.#cannotAsk = false;
     panel.render();
     const asked = await this.#ask();
     while (isActive()) {
@@ -62,7 +59,6 @@ export class Resync {
     } catch (error) {
       if (error?.code === 'not_needed') return true;
       reportFailure('asking the thermostat', error);
-      this.#cannotAsk = error?.code === 'approval_required';
       return false;
     }
   }
@@ -83,7 +79,7 @@ export class Resync {
     const { pending } = this.#panel.t;
     if (this.isRunning) return pending.reconnecting;
     if (this.#isOffline()) return pending.offline;
-    return this.#failed ? this.#failure() : pending.body;
+    return this.#failed ? pending.noAnswer : pending.body;
   }
 
   #isOffline() {
@@ -103,14 +99,9 @@ export class Resync {
       !this.#isOffline() && this.button('resync'));
   }
 
-  #failure() {
-    const { cannotAsk, noAnswer } = this.#panel.t.pending;
-    return this.#cannotAsk ? cannotAsk : noAnswer;
-  }
-
   /** Read out by a screen reader: [politely, at once]. */
   spoken() {
-    const { reconnecting } = this.#panel.t.pending;
-    return [this.isRunning ? reconnecting : '', this.#failed && this.#panel.isPending() ? this.#failure() : ''];
+    const { reconnecting, noAnswer } = this.#panel.t.pending;
+    return [this.isRunning ? reconnecting : '', this.#failed && this.#panel.isPending() ? noAnswer : ''];
   }
 }

@@ -47,10 +47,6 @@ class Unavailable(RuntimeError):
     """Not possible now; nothing was sent."""
 
 
-class ApprovalRequired(Unavailable):
-    """An older entry: a person must approve each new connection of the device."""
-
-
 class StaleState(Unavailable):
     """The state changed since the request was made; nothing was sent."""
 
@@ -695,16 +691,6 @@ class Controller:
             'live_ready': self.snapshot() is not None,
             'pending_write': self.review_required,
         }
-
-    async def mark_startup_pending(self, session: str) -> None:
-        """State-bearing bootstrap is also a write, not a connection heartbeat."""
-        async with self._lock:
-            if not self.loaded or self.session != session:
-                raise Unavailable('startup session unavailable')
-            self.pending = True
-            await self.store.save_pending(True)
-            if self.session != session:
-                raise Unavailable('startup session changed')
 
     async def reconcile(self) -> None:
         """Explicit recovery after user review; reads only, never resends a write."""

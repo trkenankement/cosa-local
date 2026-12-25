@@ -647,29 +647,30 @@ async def test_outdoor_page_shows_the_source_in_use(hass, ports):
     assert form['description_placeholders'] == {'source': '–'}
 
 
-async def test_entry_approved_by_hand_still_opens_its_own_page(hass):
-    """Entries of the first versions have no automatic start."""
+async def test_the_simulation_has_nothing_to_configure(hass):
     from pytest_homeassistant_custom_component.common import MockConfigEntry
 
     entry = MockConfigEntry(
-        domain=DOMAIN,
-        state=config_entries.ConfigEntryState.LOADED,
-        data={'kind': 'device', 'storage': 'f' * 32, 'profile': 'home'},
+        domain=DOMAIN, state=config_entries.ConfigEntryState.LOADED, data={'kind': 'simulation', 'storage': 'f' * 32}
     )
     entry.add_to_hass(hass)
-    approved = []
-    entry.runtime_data = SimpleNamespace(
-        simulation=False, plan=object(), diagnostics=dict, auto=None, approve=lambda: approved.append(True)
-    )
-    options = hass.config_entries.options
-    form = await options.async_init(entry.entry_id)
-    assert form['step_id'] == 'legacy'
-    refused = await options.async_configure(form['flow_id'], {'action': 'approve_startup', 'confirm': False})
-    assert refused['errors'] == {'base': 'acknowledge_required'} and not approved
-    done = await options.async_configure(form['flow_id'], {'action': 'approve_startup', 'confirm': True})
-    assert done['reason'] == 'startup_approved' and approved
-    entry.runtime_data.plan = None
-    assert (await options.async_init(entry.entry_id))['reason'] == 'discovery_only'
+    entry.runtime_data = SimpleNamespace(simulation=True, auto=None)
+    assert (await hass.config_entries.options.async_init(entry.entry_id))['reason'] == 'simulation'
+
+
+async def test_entry_of_a_version_before_1_0_says_what_to_do(hass, tmp_path):
+    """Its start was approved by hand. It is not started, and it can still be deleted."""
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    hass.config.config_dir = str(tmp_path)
+    entry = MockConfigEntry(domain=DOMAIN, data={'kind': 'device', 'storage': 'f' * 32, 'profile': 'home'})
+    entry.add_to_hass(hass)
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is config_entries.ConfigEntryState.SETUP_ERROR
+    assert entry.error_reason_translation_key == 'entry_too_old'
+    await hass.config_entries.async_remove(entry.entry_id)
+    assert not hass.config_entries.async_entries(DOMAIN)
 
 
 # ---- Repairs --------------------------------------------------------------

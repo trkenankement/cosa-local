@@ -537,7 +537,7 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
         if runtime is None:
             return self.async_abort(reason='entry_unavailable')
         if runtime.auto is None:
-            return await self.async_step_legacy(user_input)
+            return self.async_abort(reason='simulation')
         follows_setup, status = self._follows_setup(), runtime.diagnostics()
         if follows_setup and not status.get('connected'):
             return await self.async_step_connect()
@@ -913,43 +913,6 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
             errors=errors,
             description_placeholders=limits,
             data_schema=flow_options.form(values, excluded),
-        )
-
-    # ---- entries of the first versions, approved by hand ----
-
-    async def async_step_legacy(self, user_input=None):
-        runtime = self.config_entry.runtime_data
-        if runtime.plan is None:
-            return self.async_abort(reason='discovery_only')
-        actions = ['approve_startup', 'reconcile']
-        errors = {}
-        if user_input is not None:
-            if user_input['confirm'] is not True:
-                errors['base'] = 'acknowledge_required'
-            else:
-                try:
-                    if user_input['action'] == 'approve_startup':
-                        runtime.approve()
-                        return self.async_abort(reason='startup_approved')
-                    await runtime.reconcile()
-                    return self.async_abort(reason='reconciled')
-                except (OSError, RuntimeError, ValueError):
-                    errors['base'] = 'action_unavailable'
-        ready = runtime.diagnostics().get('live_ready')
-        return self.async_show_form(
-            step_id='legacy',
-            errors=errors,
-            description_placeholders={'connection': YES if ready else NO},
-            data_schema=vol.Schema(
-                {
-                    vol.Required('action', default=actions[0]): selector.SelectSelector(
-                        selector.SelectSelectorConfig(
-                            options=actions, translation_key='legacy_action', mode=selector.SelectSelectorMode.LIST
-                        )
-                    ),
-                    vol.Required('confirm', default=False): bool,
-                }
-            ),
         )
 
 

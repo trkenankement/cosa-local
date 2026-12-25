@@ -4,6 +4,7 @@ import asyncio
 import errno
 import ssl
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 
@@ -25,7 +26,8 @@ class ListenerFailureTests(unittest.IsolatedAsyncioTestCase):
         context.minimum_version = ssl.TLSVersion.TLSv1_2
         auth = PeerAuth('fixture-client', credentials_sha256=PeerAuth.digest_credentials('user', b'secret'))
         self.failures = []
-        self.t = LocalMQTT(ID, auth, context, store, on_fatal=lambda: self.failures.append(True))
+        auto = SimpleNamespace(identity=ID, state=SimpleNamespace(unconfirmed=()))
+        self.t = LocalMQTT(ID, auth, context, store, auto=auto, on_fatal=lambda: self.failures.append(True))
 
     async def test_fatal_accept_error_is_reported_once(self):
         loop = asyncio.get_running_loop()

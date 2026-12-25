@@ -229,14 +229,6 @@
           "clock": "Cosa'ya Home Assistant'ın saatini bildirir."
         }
       },
-      "legacy": {
-        "title": "Elle onaylanan eski kayıt",
-        "description": "Bu kayıt Cosa Local'in ilk sürümlerinden kalmadır ve başlangıcı elle onaylanır.\n\nCosa hazır: {connection} (✓ evet · ✗ hayır)",
-        "data": {
-          "action": "İşlem",
-          "confirm": "Termostatın durumunu kontrol ettim"
-        }
-      },
       "control": {
         "title": "Haftalık program ve manuel mod",
         "description": "İkisi de isteğe bağlıdır ve yalnız Home Assistant çalışırken işler.",
@@ -361,7 +353,6 @@
       "invalid_bssid": "Bu adres 12 haneli olmalı; yalnız rakam ve a-f harfleri, örneğin aa:bb:cc:dd:ee:ff.",
       "wifi_mode_required": "Önce Wi-Fi tuşuna basın. Işık hızlı yanıp sönünce alttaki kutuyu işaretleyin.",
       "acknowledge_required": "Devam etmek için kutuyu işaretleyin.",
-      "action_unavailable": "Bu işlem şimdi yapılamıyor. Cosa'nın bağlı olduğunu kontrol edip tekrar deneyin.",
       "native_esptouch_timeout": "Cosa yanıt vermedi. Işığın hızlı yanıp söndüğünü, Wi-Fi adını, şifreyi ve modemin Wi-Fi adresini kontrol edip tekrar deneyin.",
       "native_configure_failed": "Cosa Wi-Fi ağına bağlandı, ama Home Assistant'ın adresini kabul etmedi. Wi-Fi tuşuna yeniden basıp tekrar deneyin.",
       "native_esptouch_ip_mismatch": "Kayıtlı adresten farklı bir cihaz yanıt verdi; ona hiçbir şey gönderilmedi. Cosa'nın adresi değiştiyse önce **Yerel ad ve saat hizmeti** sayfasında düzeltin.",
@@ -387,9 +378,7 @@
       "entry_unavailable": "Cosa Local şu anda çalışmıyor. Ayarlar → Onarımlar sayfasında bir bildirim olup olmadığına bakın, sonra Cosa Local'i yeniden yükleyin.",
       "connected": "✓ Cosa bağlandı. Termostatınızı sol menüdeki **Cosa Local** panelinden kullanabilirsiniz.\n\nCosa bu bağlantı için Home Assistant'ın adresini kullanır. Adres değişmesin diye modeminizde sabitleyin.",
       "connect_later": "Kaydınız hazır. Cosa'yı bağlamak için istediğiniz zaman Ayarlar → Cihazlar ve hizmetler → Cosa Local sayfasında dişli simgesini (Yapılandır) seçin.",
-      "startup_approved": "Başlangıç bir kez için, 2 dakikalığına onaylandı.",
-      "reconciled": "Termostatın durumu kontrol edildi. Artık yeniden ayar yapabilirsiniz.",
-      "discovery_only": "Bu kayıt yalnız okur; değiştirilecek bir ayarı yok.",
+      "simulation": "Simülasyonda değiştirilecek bir ayar yok.",
       "storage_error": "Cosa Local kendi dosyalarını okuyamadı ya da yazamadı. Diskte yer olduğunu kontrol edin, Home Assistant'ı yeniden başlatın ve tekrar deneyin."
     }
   },
@@ -643,12 +632,6 @@
         "36500": "Sınırsız"
       }
     },
-    "legacy_action": {
-      "options": {
-        "approve_startup": "Başlangıcı bir kez onayla",
-        "reconcile": "Doğrulanmamış ayarı kapat"
-      }
-    },
     "gas_dates": {
       "options": {
         "auto": "Kendiliğinden anlaşılsın (önerilir)",
@@ -669,6 +652,9 @@
     },
     "store_invalid": {
       "message": "Cosa Local'in dosyaları bozuk ya da okunamıyor. Bir yedeğiniz varsa onu geri yükleyin; yoksa kaydı silip Cosa'yı yeniden kurun."
+    },
+    "entry_too_old": {
+      "message": "Bu kayıt Cosa Local'in 1.0'dan önceki bir sürümünden kalma ve artık desteklenmiyor. Kaydı silip Cosa'yı yeniden ekleyin."
     },
     "listen_address_unavailable": {
       "message": "Home Assistant'ın adresi değişmiş. ⋮ menüsünden Yeniden yapılandır'ı seçip yeni adresi yazın; ayrıntılar Ayarlar → Onarımlar sayfasında."

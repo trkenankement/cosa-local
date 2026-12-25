@@ -583,7 +583,7 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.c.reading('temperature'), 24)
 
     async def test_review_race_keeps_pending_marker(self):
-        await self.c.mark_startup_pending(self.session)
+        self.c.pending = self.store.value = True
         self.store.hook = lambda value: self.receiver(openWindowDuration=45) if not value else None
         with self.assertRaises(Unavailable):
             await self.c.reconcile()

@@ -12,10 +12,10 @@ from zoneinfo import ZoneInfo
 from .const import DEMO, PHYSICAL, PAIRING_SECONDS
 from .demo import DemoPeer
 from .device_store import DeviceStore
-from .private import entry_directory, load_enrollment
+from .private import entry_directory
 from .protocol_core.pending_file import FilePendingStore
 from .protocol_core.protocol import DeviceIdentity
-from .protocol_core.runtime import ApprovalRequired, Unavailable
+from .protocol_core.runtime import Unavailable
 from .protocol_core.transport import LocalMQTT
 from .protocol_core.bootstrap import AutoStartup, DeviceState
 from .protocol_core.local_services import CLOCK_HOST, LocalServices
@@ -26,11 +26,14 @@ _LOGGER = logging.getLogger(__name__)
 _VERSION = re.compile(r'[0-9A-Za-z][0-9A-Za-z._+-]{0,31}')
 
 
+class OldEntryError(ValueError):
+    """An entry whose start was approved by hand; only versions before 1.0 made them."""
+
+
 class EntryRuntime(SharedState):
-    def __init__(self, backend, kind, plan=None, *, auto=None, services=None, store=None, executor=None):
+    def __init__(self, backend, kind, *, auto=None, services=None, store=None, executor=None):
         self.backend = backend
         self.kind = kind
-        self.plan = plan
         self.auto = auto
         self.services = services
         self.device_store = store
@@ -364,26 +367,12 @@ class EntryRuntime(SharedState):
         write. False when nothing is unconfirmed. Sends no heating command."""
         if self.closed:
             raise Unavailable('Entry closed')
-        if not self.simulation and self.auto is None:
-            # A manually approved entry could not log in again by itself.
-            raise ApprovalRequired('automatic startup mode required')
         if not self.controller.review_required:
             return False
         if self.simulation or self.controller.needs_new_session:
             await self.backend.drop_session()
         self.refresh()
         return True
-
-    def approve(self):
-        if self.closed or self.simulation or self.plan is None:
-            raise ValueError('Physical entry and startup plan required')
-        self.backend.approve_startup(self.plan, ttl=120)
-
-    async def reconcile(self):
-        if self.closed:
-            raise RuntimeError('Entry closed')
-        await self.controller.reconcile()
-        self.refresh()
 
     async def close(self):
         self.closed = True
@@ -430,6 +419,8 @@ async def create_runtime(config_dir, data, executor):
     """Load existing entry storage; automatic mode restates last reported state."""
     if data.get('kind') not in (DEMO, PHYSICAL):
         raise ValueError('Unknown configuration kind')
+    if data['kind'] == PHYSICAL and data.get('format') != 3:
+        raise OldEntryError('entry approved by hand')
     path = await executor(entry_directory, config_dir, data['storage'])
     store = FilePendingStore(path)
     if data['kind'] == DEMO:
@@ -440,7 +431,7 @@ async def create_runtime(config_dir, data, executor):
         except BaseException:
             await runtime.close()
             raise
-    elif data.get('format') == 3:
+    else:
         device_store = DeviceStore(path)
         profile = await executor(device_store.load)
         stored_state = await executor(device_store.load_state)
@@ -469,9 +460,7 @@ async def create_runtime(config_dir, data, executor):
             if svc['dns'] or svc['clock']
             else None
         )
-        runtime = EntryRuntime(
-            backend, PHYSICAL, None, auto=auto, services=services, store=device_store, executor=executor
-        )
+        runtime = EntryRuntime(backend, PHYSICAL, auto=auto, services=services, store=device_store, executor=executor)
         runtime.pairing_ip = svc['clients'][0] if svc['clients'] else None
         if auth is None:
             runtime._bind_known_device()
@@ -483,24 +472,6 @@ async def create_runtime(config_dir, data, executor):
             if services is not None:
                 # Optional helpers; a busy port is reported, MQTT keeps running.
                 await services.start()
-        except BaseException:
-            await runtime.close()
-            raise
-    else:
-        enrollment = await executor(load_enrollment, config_dir, data['profile'])
-        holder = {}
-        backend = LocalMQTT(
-            enrollment.identity,
-            enrollment.auth,
-            enrollment.context,
-            store,
-            on_fatal=lambda: holder['runtime'].listener_failed(),
-        )
-        runtime = EntryRuntime(backend, PHYSICAL, enrollment.plan)
-        holder['runtime'] = runtime
-        backend.enable_discovery(enrollment.plan)
-        try:
-            await backend.start(enrollment.host, enrollment.port)
         except BaseException:
             await runtime.close()
             raise
