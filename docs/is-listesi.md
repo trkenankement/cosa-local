@@ -404,25 +404,25 @@ Kural: her satır masaüstü ve telefonda, açık ve koyu temada, Türkçe ve İ
 
 ## J. Yalnız gerçek cihazla yapılabilecekler
 
-Bunları ajan yapamaz; sizin termostatınız gerekir. Önce simülasyon ve sentetik cihazda geçmeliler.
+Bu maddeler gerçek termostat gerektirir. [Cosa v5 doğrulama kaydı](dogrulama.md#v120) cihazdan okunan sonuçları ve ölçüm sınırlarını içerir.
 
-- [ ] **J01 (P1)** Programın tek komutla yazılması (A02): bir gün, beş gün, tüm hafta. Termostat ekranıyla karşılaştırma.
-- [ ] **J02 (P1)** Çalışan dilimin değişmesi (A03).
-- [ ] **J03 (P2)** Cihazın gerçek yanıt süresi. Cihaz sekmesinde "Yanıt süresi" satırında yazıyor.
-- [ ] **J04 (P2)** Havalandırmanın süresi dolunca kendiliğinden bitmesi.
-- [ ] **J05 (P2)** Uzun kopma: modem bir saat kapalı, elektrik kesintisi, Home Assistant yeniden başlatma.
+- [ ] **J01 (P1)** Bir gün, beş gün ve tüm hafta tek komutla yazıldı ve geri okundu (A02). Fiziksel termostat ekranıyla karşılaştırma kaldı.
+- [x] **J02 (P1)** Çalışan dilimin değişmesi (A03). Haftalık modda 17 → 19 → 17 °C doğrulandı.
+- [x] **J03 (P2)** Cihaz yanıt süresi ölçüldü. 96, 480 ve 672 dilimlik kayıtların onayı 345–379 ms sürdü.
+- [x] **J04 (P2)** 15 dakika ayarında havalandırma kendiliğinden bitti. Bitiş saati farkı ve diğer süreler için takip gerekiyor.
+- [ ] **J05 (P2)** Home Assistant yeniden başlatılınca bağlantı geri geldi. Bir saatlik modem kesintisi ve elektrik kesintisi denenmedi.
 - [ ] **J06 (P2)** Yerel saat hizmeti (DNS + 80 portu).
 - [ ] **J07 (P2)** İnternet kapalıyken bir hafta kullanım.
 - [ ] **J08 (P3)** OpenTherm bağlı cihaz ve başka modeller.
 - [ ] **J09 (P2)** İstasyon ya da otomatik moddayken pencere açılması. Sentetik cihazda termostat pencere kapanana kadar "kullanılamıyor" oluyor (`runtime.py:193`). Gerçek cihaz da böyle davranıyorsa A bölümüne taşınır.
 - [ ] **J10 (P2)** Termostatın kendiliğinden ne sıklıkta durum bildirdiği; A22 ve A23'ün ne kadar sık yaşanacağını belirler.
 - [ ] **J11 (P2)** Gerçek modemle Wi-Fi kurulumu ve fabrika ayarından eşleştirme.
-- [ ] **J12 (P1)** Güncellemeden sonraki ilk açılış: birkaç dakika içinde "Yerel" yazmalı, sıcaklıklar ve program eskisi gibi olmalı.
+- [ ] **J12 (P1)** 1.2.0 güncellemesinden sonra bağlantı, sıcaklıklar ve program doğrulandı. İlk açılışta "Yerel" etiketinin görünmesi ayrıca kontrol edilmedi.
 - [ ] **J13 (P1)** Profil sıcaklıkları bağlantıdan sonra kendiliğinden mi bildiriliyor, yoksa yalnız `config` içindeki sıcaklıklara yanıt olarak mı? `config` öncesinde hangi alanlar geliyor?
 - [ ] **J14 (P1)** Alanları eksik `config` mesajına tepki: kendi değerlerini koruyor mu, bağlantıyı kesiyor mu?
 - [ ] **J15 (P1)** "Termostattan doğrula": ne kadar sürede yeniden bağlanıyor, mod ve program aynı kalıyor mu?
 - [ ] **J16 (P2)** Home Assistant kapalıyken termostattan yapılan değişiklik açılınca korunuyor mu (A56)?
-- [ ] **J17 (P2)** Haftalık programı tek mesajla mı, birkaç mesajla mı bildiriyor? Birkaç mesaj, gereksiz "termostatta değişti" uyarısı çıkarır.
+- [ ] **J17 (P2)** Tam haftayı içeren onay alındı. Aynı kayıt için ek program iletileri gelip gelmediği ölçülmedi.
 
 ---
 

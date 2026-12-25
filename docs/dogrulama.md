@@ -18,7 +18,7 @@ Hangi özelliğin hangi cihazda, ne zaman ve nasıl doğrulandığı. Simülasyo
 | Çocuk kilidi yazma | **Desteklenmiyor** | Üç farklı biçim denendi, hiçbiri termostata ulaşmadı ([protokol](protokol.md#çocuk-kilidi-uzaktan-değiştirilemiyor-2026-12-10-denemesi)). Resmî uygulamada da uzaktan kilit seçeneği yok |
 | Yerel saat hizmeti (DNS + 80 portu) | **Doğrulanmadı** | Güncel sürümde gerçek cihazla denenmedi |
 | Uzun süreli kopma ve geri dönüş | Doğrulanmadı | Kısa Wi-Fi kesintisinden sonra yeniden bağlanma gözlendi; uzun kopmalar denenmedi |
-| Havalandırma başlatma ve durdurma | Doğrulandı | 20 Aralık 2026: başlatma cihazdan onaylandı (mod `ventilation`, `havalandirma_aktif` açık); panel komutuyla durdurma onaylandı, mod `schedule`'a döndü, "yazma incelemesi gerekli" açılmadı. Süre dolumunda kendiliğinden bitişi denenmedi |
+| Havalandırma başlatma ve durdurma | Doğrulandı | 20 Aralık 2026'da panelden başlatma ve durdurma, 25 Aralık'ta [kendiliğinden bitiş](#havalandırmanın-kendiliğinden-bitmesi) doğrulandı. Bitiş saatinde fark gözlendi. |
 | OpenTherm ile bağlı Cosa'da su sıcaklığı alanları | **Doğrulanmadı** | Cihaz yok |
 | Başka donanım veya yazılım sürümleri | **Doğrulanmadı** | Cihaz yok |
 
@@ -48,6 +48,28 @@ Aynı gün panelin kullandığı `cosa_local/program/draft` çağrısıyla hafta
 | Yedekteki haftayı geri yükleme | 2/2 | 42 ms | 672 dilim yedekle eşleşti |
 
 Son okumada programın sürüm kimliği ve dört profil sıcaklığı da başlangıç değerleriyle eşleşti. İki kayıtta da çakışma veya bekleyen yazma yoktu. Etkin dilimi değiştirmedik. Hedef 17 °C'de kaldı ve ısıtma talebi oluşmadı.
+
+### Büyük program değişiklikleri ve etkin dilim
+
+25 Aralık 2026'da aynı cihazda üç ayrı taslağı tek tek kaydettik. Her kayıttan sonra termostatın bildirdiği haftayı taslakla karşılaştırdık ve bir sonraki denemeden önce yedeği geri yükledik. Süreler cihazın komut onayına aittir.
+
+| Değiştirilen günler | Onaylanan dilim | Kayıt | Geri yükleme | Etkin hedef |
+| --- | ---: | ---: | ---: | --- |
+| Beş gün, etkin gün hariç | 480/480 | 345 ms | 363 ms | 17 °C'de kaldı |
+| Yalnız etkin gün | 96/96 | 379 ms | 344 ms | 17 → 19 → 17 °C |
+| Yedi gün | 672/672 | 350 ms | 345 ms | 17 → 19 → 17 °C |
+
+Etkin dilim değişince haftalık modda profil Dışarıda'dan Uyku'ya geçti. Oda 21,8 °C idi ve ısıtma açılmadı. Her geri yüklemede 672 dilim, program sürüm kimliği ve dört profil sıcaklığı başlangıç kaydıyla eşleşti. Çakışma veya bekleyen yazma görülmedi. Aynı haftayı yeniden kaydetmek `already_set` döndürdü. İstenen değişiklik sayısı sıfırdı ve son onay zamanı değişmedi.
+
+Karşılaştırmalar Cosa Local ve Home Assistant üzerinden yapıldı. Fiziksel ekranı kontrol etmedik. Onay için tam program ve program türü aynı cihaz iletisinde görüldü. Cihazın ayrıca kaç ileti gönderdiğini ölçmedik.
+
+### Havalandırmanın kendiliğinden bitmesi
+
+25 Aralık 2026'da havalandırmayı 15 dakika ayarıyla başlattık. Cihaz 312 ms içinde onay verdi. Panelde program düzenleme kilitlendi. Durdurma komutu göndermedik.
+
+Home Assistant'taki havalandırma sensörünün canlı `last_changed` değerlerine göre havalandırma 14.59.19'da başladı ve 15.13.56'da bitti (Türkiye saati). **14 dakika 37 saniye** sürdü. Bu, ayarlanan süreden 23 saniye kısa ve cihazın bildirdiği 15.16.00 bitişinden 2 dakika 4 saniye erkendi. Tek ölçüm farkın nedenini açıklamıyor. Diğer süreler için kendiliğinden bitiş denenmedi.
+
+Termostat haftalık programa ve 17 °C hedefine kendiliğinden döndü. Düzenleme kilidi açıldı, bekleyen komut kalmadı ve bağlantı kopmadı.
 
 ## Yeni bir doğrulama eklemek
 
