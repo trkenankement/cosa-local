@@ -132,6 +132,7 @@
           "pair": "Allow the Cosa to connect",
           "services": "Local name and clock service",
           "outdoor": "Outdoor temperature source",
+          "gas": "Gas and bills",
           "flow": "Heating water temperature",
           "control": "Weekly program and manual mode",
           "history": "Statistics and storage"
@@ -145,6 +146,7 @@
           "pair": "Allow the Cosa to connect",
           "services": "Local name and clock service",
           "outdoor": "Outdoor temperature source",
+          "gas": "Gas and bills",
           "flow": "Heating water temperature",
           "control": "Weekly program and manual mode",
           "history": "Statistics and storage"
@@ -158,6 +160,7 @@
           "pair": "Allow the Cosa to connect",
           "services": "Local name and clock service",
           "outdoor": "Outdoor temperature source",
+          "gas": "Gas and bills",
           "flow": "Heating water temperature",
           "control": "Weekly program and manual mode",
           "history": "Statistics and storage"
@@ -254,6 +257,22 @@
         },
         "data_description": {
           "outdoor_entity": "A weather entity or an outdoor temperature sensor. If you leave this empty and Home Assistant has exactly one weather entity, that one is used. If there is none or more than one, choose here; otherwise these estimates cannot be made."
+        }
+      },
+      "gas": {
+        "title": "Gas and bills",
+        "description": "If your bills or your gas meter are on the **Energy** page of Home Assistant, amounts, dates and costs are read from there; you do not have to enter them again. m³ and kWh are recognised by themselves. Nothing on the Energy page is changed.\n\nIn use now: {source}",
+        "data": {
+          "gas_enabled": "Use the gas data",
+          "gas_statistic": "Gas source (optional)",
+          "gas_dates": "What does the date of a bill mean?",
+          "gas_kwh_per_m3": "Energy of 1 m³ of gas"
+        },
+        "data_description": {
+          "gas_enabled": "When off, the home heat report uses only the records of the Cosa.",
+          "gas_statistic": "Gas sources of the Energy page. If there is only one, it is used even when this is empty. If it is not in the list, first add it under **Settings → Dashboards → Energy → Gas consumption**.",
+          "gas_dates": "Only for bills entered by hand. Change it if the panel shows wrong dates for them.",
+          "gas_kwh_per_m3": "To convert between m³ and kWh. 10.64 suits Turkey; if your bill has another value, enter that one."
         }
       },
       "flow": {
@@ -628,6 +647,13 @@
       "options": {
         "approve_startup": "Approve one start",
         "reconcile": "Clear the unconfirmed setting"
+      }
+    },
+    "gas_dates": {
+      "options": {
+        "auto": "Find out by itself (recommended)",
+        "end": "The end of the period (meter reading)",
+        "start": "The start of the period"
       }
     }
   },

@@ -81,7 +81,7 @@ def panel_view(runtime):
         'duration': snap.open_window_duration,
         # Where a new target goes: None = Custom and manual mode, else this profile.
         'target_profile': p.target_profile(snap) if p.can_adjust_manual_target(snap) else None,
-        **_program_state(runtime, snap),
+        **program_state(runtime, snap),
         'ventilation': snap.mode == 'ventilation',
         'rollback_at': snap.rollback_at if snap.mode == 'ventilation' else None,
         'capabilities': {
@@ -95,7 +95,7 @@ def panel_view(runtime):
     return view
 
 
-def _program_state(runtime, snap):
+def program_state(runtime, snap):
     """Who runs the weekly program, its next change, and how long a new target lasts."""
     running = runtime.local_control.running_profile() if runtime.local_control is not None else None
     by_ha = running is not None

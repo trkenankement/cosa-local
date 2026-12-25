@@ -95,14 +95,27 @@ Model BRE'nin altında kalır (en fazla 1,4 puan); yani tasarrufu abartmaz. Eğr
 
 ### Dönüş suyu ve tasarruf
 
-Pompa sabit debide çalıştığı için gidiş-dönüş farkı yükle orantılıdır (`petek-suyu-sicakligi.md` ile aynı model):
+Pompa sabit debide çalıştığı için gidiş-dönüş farkı peteklerin verdiği ısıyla orantılıdır (`petek-suyu-sicakligi.md` ile aynı model). Termostat kombiyi açıp kapattığında kombi, evin o anki ihtiyacından daha sıcak suyla yanar; bu sırada petekler evin ihtiyacını değil, **o su sıcaklığının karşılığı olan ısıyı** verir. Fark bu ısıdan (`L`) bulunur:
 
 ```text
-yük     = (Ti − g − To) / (20 − g − To_tasarım)
-T_dönüş = T_gidiş − (gidiş_tasarım − dönüş_tasarım) × yük
+ihtiyaç = (Ti − g − To) / (20 − g − To_tasarım)
+fazla_tasarım × L^(1/n) + fark_tasarım × L / 2 = T_gidiş − Ti          (L yarılama ile çözülür)
+T_dönüş = T_gidiş − fark_tasarım × max(L, ihtiyaç)
+        fark_tasarım = gidiş_tasarım − dönüş_tasarım
+        fazla_tasarım = (gidiş_tasarım + dönüş_tasarım) / 2 − 20
+        n = 1,3 (petek), 1,1 (yerden ısıtma)
 gaz     = Σ ısı_saat / η(T_dönüş)
 tasarruf = 1 − gaz_öneri / gaz_kombideki_değer
 ```
+
+1.2.0 ve öncesi `L` yerine evin ihtiyacını kullanıyordu; ılık havada dönüş suyunu olduğundan sıcak gösteriyordu. Denetim: Salford/Nesta 2022'de 80 °C gidişte dönüş 55 °C iken, 50 °C gidiş için bu yasa 39,3 °C verir; ölçülen 38,4 °C'dir. Örnek ev (60/45, oda 21 °C, `g` 2,8 K) için 60 → 50 °C'nin kazancı:
+
+| Dışarısı | 1.2.0 | 1.3.0 |
+| ---: | ---: | ---: |
+| 0 °C | %4,3 | %3,8 |
+| 5 °C | %4,9 | %2,5 |
+| 10 °C | %3,5 | %2,5 |
+| 14 °C | %2,1 | %2,5 |
 
 Her kayıtlı saat için hem Cihaz sekmesinde önerilen petek suyuyla hem kombide elle ayarlı değerle hesaplanır, ısı ihtiyacıyla ağırlıklanır. Kombiye bir varlık üzerinden yazılıyorsa (elle ayar yoksa) karşılaştırma yapılmaz, yalnız öneriyle beklenen mevsim verimi gösterilir.
 

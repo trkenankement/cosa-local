@@ -28,6 +28,23 @@ class CombustionTests(unittest.TestCase):
         self.assertTrue(0.04 <= gain <= 0.08, gain)
 
 
+class ReturnWaterTests(unittest.TestCase):
+    design = e.emitters(flow.DEFAULTS)
+
+    def test_a_hot_boiler_gives_more_than_the_home_needs(self):
+        # The spread follows what the radiators give at that flow, not the need of a mild day.
+        self.assertAlmostEqual(e.return_temperature(60.0, 20.0, 0.1, self.design), 45.0, delta=0.1)
+        self.assertLess(e.return_temperature(60.0, 20.0, 1.3, self.design), 45.0)
+
+    def test_salford_return_water(self):
+        # Salford/Nesta 2022: flow 80 C returns at 55 C, flow 50 C was measured to return at 38.4 C.
+        measured = e.emitters({**flow.DEFAULTS, 'design_flow': 80.0, 'design_return': 55.0})
+        self.assertAlmostEqual(e.return_temperature(50.0, 20.0, 0.0, measured), 38.4, delta=1.2)
+
+    def test_water_as_cold_as_the_room(self):
+        self.assertAlmostEqual(e.return_temperature(20.0, 21.0, 0.0, self.design), 20.0, delta=0.01)
+
+
 class DemandTests(unittest.TestCase):
     def test_setpoint_saving_is_one_over_mean_difference(self):
         hours = [(21.0, 5.0, 3600)] * 10  # 16 K - 3 K gains = 13 K

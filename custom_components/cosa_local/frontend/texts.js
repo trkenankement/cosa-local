@@ -681,6 +681,146 @@ const TABLE = {
     ],
   },
 
+  report: {
+    heading: ['Evinizin ısı karnesi', 'Heat report of your home'],
+    holding: ['Isıyı tutma', 'Holding heat'],
+    perHour: [value => `saatte ${value}`, value => `${value} an hour`],
+    holdingNote: [
+      outdoor => `Isıtma kapalıyken oda bu kadar soğuyor (dışarısı ortalama ${outdoor}). Küçük olması iyidir.`,
+      outdoor => `So much the room cools with the heating off (outside ${outdoor} on average). Less is better.`,
+    ],
+    holdingMissing: [
+      hours => `Veri toplanıyor: ısıtmanın kapalı olduğu ${hours} saat daha kayıt gerekiyor.`,
+      hours => `Collecting data: ${hours} more hours with the heating off are needed.`,
+    ],
+    holdingUnclear: [
+      'Isıtma kapalıyken oda soğumuyor; güneş ya da komşu daireler ısıtıyor olabilir.',
+      'The room does not cool with the heating off; the sun or neighbours may warm it.',
+    ],
+    warming: ['Isınma hızı', 'Warming up'],
+    perDegree: [time => `1 °C için ${time}`, time => `${time} for 1 °C`],
+    warmingNote: [count => `Son ${count} ısınmadan ölçüldü.`, count => `Measured in the last ${count} warm-ups.`],
+    warmingMissing: [
+      count => `Veri toplanıyor: hedefin en az 1 °C altından başlayan ${count} ısınma daha gerekiyor.`,
+      count => `Collecting data: ${count} more warm-ups from at least 1 °C below the target are needed.`,
+    ],
+    loss: ['Soğuğun bedeli', 'What the cold costs'],
+    perDay: [value => `günde ${value}`, value => `${value} a day`],
+    lossNote: [
+      'Dışarısı 1 °C soğudukça ısıtmaya giden ek gaz.',
+      'Extra gas for heating for each 1 °C that it is colder outside.',
+    ],
+    lossWithWater: [
+      'Dışarısı 1 °C soğudukça giden ek gaz. Sıcak su payı ayrılamadığı için gerçekte daha azdır.',
+      'Extra gas for each 1 °C that it is colder outside. Hot water could not be separated, so it is really less.',
+    ],
+    lossNoGas: ['Bunun için gaz verisi gerekiyor.', 'This needs gas data.'],
+    lossUncovered: [
+      'Bir fatura döneminin en az %80’inde dış sıcaklık kaydı gerekiyor.',
+      'Outdoor temperature records are needed for at least 80% of one bill.',
+    ],
+    forecast: [
+      (start, warm, target) => `Programdaki ${start} ısıtmasıyla ev yaklaşık ${warm} saatinde ${target} olur.`,
+      (start, warm, target) => `With the program's heating at ${start} the home reaches ${target} at about ${warm}.`,
+    ],
+    forecastNote: ['Yalnız bilgidir; termostatı değiştirmez.', 'For information only; it does not change the thermostat.'],
+    how: ['Nasıl hesaplandı?', 'How is this calculated?'],
+    method: [
+      'Son 90 günün kayıtları kullanılır. Isıyı tutma: ısıtma kapandıktan bir saat sonrasından başlayarak odanın saatlik soğuması. Isınma hızı: her ısınmanın başından hedefe varışına kadar geçen süre. Soğuğun bedeli: ısıtmaya giden gazın derece-güne bölümü. Hepsi tahmindir.',
+      'The records of the last 90 days are used. Holding heat: how much the room cools each hour, from one hour after the heating stopped. Warming up: the time of each warm-up until the target. What the cold costs: gas for heating divided by degree-days. All of it is an estimate.',
+    ],
+  },
+
+  gas: {
+    heading: ['Gaz ve faturalar', 'Gas and bills'],
+    headingTime: ['Önceki döneme göre ısıtma', 'Heating compared with before'],
+    use: {
+      less: [share => `${share} daha az gaz`, share => `${share} less gas`],
+      more: [share => `${share} daha çok gaz`, share => `${share} more gas`],
+      same: ['Gaz kullanımı hemen hemen aynı', 'About the same gas use'],
+    },
+    time: {
+      less: [share => `${share} daha az ısıtma`, share => `${share} less heating`],
+      more: [share => `${share} daha çok ısıtma`, share => `${share} more heating`],
+      same: ['Isıtma süresi hemen hemen aynı', 'About the same heating time'],
+    },
+    compared: [(now, before) => `${now}, ${before} dönemine göre; gün başına`, (now, before) => `${now} against ${before}, per day`],
+    weather: ['Havanın etkisi', 'Because of the weather'],
+    own: ['Sizin etkiniz', 'Because of you'],
+    ownNote: ['Hava aynı olsaydı görülecek fark', 'The difference if the weather had been the same'],
+    saved: [money => `yaklaşık ${money} tasarruf`, money => `about ${money} saved`],
+    spent: [money => `yaklaşık ${money} fazla`, money => `about ${money} more`],
+    noWeather: [
+      'Dönemlerden birinde yeterli dış sıcaklık kaydı yok; havanın etkisi ayrılamadı.',
+      'One of the periods has too few outdoor records, so the weather could not be separated.',
+    ],
+    water: {
+      summer: [use => `Sıcak su ve ocak: günde ${use} (yaz faturalarından).`, use => `Hot water and cooking: ${use} a day (from the summer bills).`],
+      fit: [use => `Sıcak su ve ocak: günde yaklaşık ${use} (faturalardan tahmin).`, use => `Hot water and cooking: about ${use} a day (estimated from the bills).`],
+      unknown: [
+        'Tahmini: yaz faturası olmadığı için sıcak su ve ocak payı ayrılamadı.',
+        'Estimate: without a summer bill, hot water and cooking could not be separated.',
+      ],
+    },
+    moreDays: [
+      days => `Aylık karşılaştırma için ${days} gün daha kayıt gerekiyor.`,
+      days => `${days} more days of records are needed to compare months.`,
+    ],
+    nextMonth: [
+      'Kayıtlar yeterli; iki ayı karşılaştırmak için sonraki ay bekleniyor.',
+      'There are enough records; the next month is needed to compare two.',
+    ],
+    periods: [count => `Dönemler (${count})`, count => `Periods (${count})`],
+    table: {
+      period: ['Dönem', 'Period'],
+      gas: ['Gaz', 'Gas'],
+      cost: ['Tutar', 'Cost'],
+      outdoor: ['Dışarısı', 'Outside'],
+    },
+    source: [(name, factor) => `Kaynak: ${name} · 1 m³ = ${factor}`, (name, factor) => `Source: ${name} · 1 m³ = ${factor}`],
+    sourceOnly: [name => `Kaynak: ${name}`, name => `Source: ${name}`],
+    example: ['uydurma örnek faturalar', 'made-up example bills'],
+    status: {
+      no_source: [
+        'Home Assistant’ın Enerji sayfasında gaz kaynağı yok. Faturalarınızı ya da sayacınızı oraya eklerseniz burada kendiliğinden görünür.',
+        'The Energy page of Home Assistant has no gas source. Add your bills or your meter there and they appear here by themselves.',
+      ],
+      choose: [
+        'Enerji sayfasında birden fazla gaz kaynağı var. Hangisinin kullanılacağını Yapılandır → Gaz ve faturalar bölümünde seçin.',
+        'The Energy page has several gas sources. Choose one under Configure → Gas and bills.',
+      ],
+      gone: [
+        'Seçtiğiniz gaz kaynağı artık Enerji sayfasında yok. Yapılandır → Gaz ve faturalar bölümünde başka birini seçin.',
+        'The chosen gas source is no longer on the Energy page. Choose another one under Configure → Gas and bills.',
+      ],
+      empty: ['Gaz kaynağında henüz tamamlanmış bir dönem yok.', 'The gas source has no complete period yet.'],
+      error: ['Gaz verisi şimdi okunamadı. Daha sonra yeniden denenecek.', 'The gas data could not be read now. It will be tried again later.'],
+    },
+    openEnergy: ['Enerji ayarlarını aç', 'Open energy settings'],
+    openSettings: ['Cosa Local ayarlarını aç', 'Open Cosa Local settings'],
+  },
+
+  card: {
+    description: ['Program, hedef ve havalandırma tek kartta', 'Program, target and ventilation in one card'],
+    idle: ['Bekliyor', 'Idle'],
+    ventilating: ['Havalandırılıyor', 'Ventilating'],
+    program: ['Program', 'Program'],
+    byHand: [name => `Elle seçildi: ${name}`, name => `Chosen by hand: ${name}`],
+    until: [time => `${time} saatine kadar`, time => `until ${time}`],
+    heatedToday: [time => `Bugün ${time} ısıttı`, time => `Heated ${time} today`],
+    ventilate: [minutes => `${minutes} dk havalandır`, minutes => `Ventilate ${minutes} min`],
+    ventilateShort: ['Havalandır', 'Ventilate'],
+    stopVentilation: ['Havalandırmayı bitir', 'Stop ventilation'],
+    openPanel: ['Cosa Local panelini aç', 'Open the Cosa Local panel'],
+    today: ['Bugünün programı', 'Program of today'],
+    unavailable: ['Termostata ulaşılamıyor', 'The thermostat cannot be reached'],
+    missing: ['Bu kart için Cosa termostatını seçin.', 'Choose the Cosa thermostat for this card.'],
+    entity: ['Termostat', 'Thermostat'],
+    size: ['Boy', 'Size'],
+    large: ['Büyük', 'Large'],
+    small: ['Küçük', 'Small'],
+  },
+
   device: {
     banner: {
       ventilation: ['Havalandırma açık', 'Ventilation is on'],

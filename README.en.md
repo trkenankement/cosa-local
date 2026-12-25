@@ -15,6 +15,8 @@ The boiler control unit normally connects to `kiwi-iot.cosa.com.tr`. Cosa Local 
 - Manages the Home, Sleep, Away and Custom profiles and the weekly program.
 - Has its own panel: weekly program editor, ready-made templates, heating statistics.
 - Recommends a [radiator water temperature](docs/petek-suyu-sicakligi.md) from the weather and the room temperature. If your boiler is also connected to Home Assistant, it can [write the value to the boiler](docs/otomatik-yazma.md).
+- Reports how your home [holds heat](docs/isi-karnesi.md) and compares the gas bills of the Energy page with the weather taken out.
+- Brings its own dashboard [card](docs/kullanim.md#ana-ekran-kartı).
 - Estimates [efficiency and savings](docs/verim-ve-tasarruf.md) from the same outdoor temperature.
 - Watches the device clock and raises a Repairs issue if it is lost or drifts.
 - Shows the child-lock state. The lock can only be changed on the thermostat itself (menu P04); it cannot be written remotely.
@@ -77,7 +79,7 @@ If you have another device, report your experience as an [issue](https://github.
 
 ## Documentation
 
-Most pages are in Turkish: [install](docs/kurulum.md), [daily use](docs/kullanim.md), [fully local use](docs/tamamen-yerel.md), [water temperature](docs/petek-suyu-sicakligi.md), [efficiency](docs/verim-ve-tasarruf.md), [boiler write rule](docs/otomatik-yazma.md), [validation record](docs/dogrulama.md), [protocol](docs/protokol.md), [changelog](CHANGELOG.md). [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
+Most pages are in Turkish: [install](docs/kurulum.md), [daily use](docs/kullanim.md), [fully local use](docs/tamamen-yerel.md), [water temperature](docs/petek-suyu-sicakligi.md), [efficiency](docs/verim-ve-tasarruf.md), [heat report and gas](docs/isi-karnesi.md), [boiler write rule](docs/otomatik-yazma.md), [validation record](docs/dogrulama.md), [protocol](docs/protokol.md), [changelog](CHANGELOG.md). [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
 
 ## Development
 

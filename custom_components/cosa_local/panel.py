@@ -16,8 +16,9 @@ from homeassistant.components import frontend, panel_custom, websocket_api
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.core import CoreState, callback
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 
-from . import efficiency, flow_ha, statistics_ha
+from . import card, demo, efficiency, flow_ha, gas, gas_ha, home_report, statistics_ha
 from .const import DEMO, DOMAIN
 from .program_editor import apply_draft
 from .statistics import PREVIOUS
@@ -74,6 +75,7 @@ async def setup(hass):
     # Domain setup runs once. The folder holds only the panel's modules, no user
     # data, and Home Assistant does not list its content.
     await hass.http.async_register_static_paths([StaticPathConfig(ASSETS_URL, str(FRONTEND), True)])
+    frontend.add_extra_js_url(hass, f'{ASSETS_URL}/dashboard-card.js')
     hass.data[DOMAIN] = {'entries': {}, 'panel_registered': False, 'panel_lock': asyncio.Lock()}
     for command in (
         ws_entries,
@@ -82,6 +84,8 @@ async def setup(hass):
         ws_draft,
         ws_resync,
         ws_statistics,
+        ws_home_report,
+        card.ws_card,
         ws_clear_statistics,
         ws_templates,
         ws_save_template,
@@ -307,6 +311,72 @@ async def ws_statistics(hass, connection, msg):
         _LOGGER.warning('Cosa Local savings estimate failed (%s)', type(err).__name__)
         result['efficiency'] = {'available': False, 'reason': 'error'}
     connection.send_result(msg['id'], result)
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {vol.Required('type'): 'cosa_local/home_report', vol.Required('entry_id'): vol.All(str, vol.Length(min=1, max=128))}
+)
+@websocket_api.async_response
+async def ws_home_report(hass, connection, msg):
+    """The home's heat report. It only reads; a forecast is told, never carried out."""
+    runtime = _runtime(hass, msg['entry_id'])
+    stats = runtime.statistics if runtime and not runtime.closed else None
+    if stats is None:
+        connection.send_result(msg['id'], {'available': False})
+        return
+    try:
+        source = await _gas(hass, runtime, stats)
+    except Exception as err:  # the Energy page or the recorder: the rest of the report does not need them
+        _LOGGER.warning('Cosa Local could not read the gas source (%s)', type(err).__name__)
+        source = {'status': 'error', 'factor': gas.KWH_PER_M3, 'periods': []}
+    if runtime.closed or runtime.statistics is not stats:
+        connection.send_error(msg['id'], 'history_changed', 'History changed during read')
+        return
+    south = (hass.config.latitude or 0) < 0
+    try:
+        result = home_report.report(
+            stats,
+            hass.config.time_zone,
+            time(),
+            source.pop('periods'),
+            (12, 1, 2, 3) if south else (6, 7, 8, 9),
+        )
+        result['forecast'] = _forecast(runtime, stats)
+    except (ValueError, TypeError, ZeroDivisionError, OverflowError, KeyError) as err:
+        _LOGGER.warning('Cosa Local home report failed (%s)', type(err).__name__)
+        connection.send_result(msg['id'], {'available': False, 'reason': 'error'})
+        return
+    connection.send_result(msg['id'], {'available': True, 'simulation': runtime.simulation, 'gas': source, **result})
+
+
+async def _gas(hass, runtime, stats):
+    if runtime.simulation:
+        return {
+            'status': 'ready',
+            'factor': gas.KWH_PER_M3,
+            'unit': 'm³',
+            'per_kwh': 1 / gas.KWH_PER_M3,
+            'converted': True,
+            'currency': hass.config.currency,
+            'periods': demo.bills(stats, time(), dt_util.DEFAULT_TIME_ZONE),
+        }
+    return await gas_ha.read(hass, runtime.statistics_entry.options)
+
+
+def _forecast(runtime, stats):
+    """When the home will be warm after the weekly program's next rise, while that program runs."""
+    snap = runtime.snapshot()
+    if snap is None:
+        return None
+    control = runtime.local_control
+    if snap.mode != 'schedule' and (control is None or control.running_profile() is None):
+        return None
+    average = runtime.flow_advisor.recorded_outdoor if runtime.flow_advisor is not None else None
+    outdoor = runtime.backend.outdoor() if runtime.simulation else average.value if average is not None else None
+    return home_report.forecast(
+        stats, snap.program, snap.profiles, runtime.sensor('temperature'), outdoor, dt_util.now()
+    )
 
 
 def _file_size(path):

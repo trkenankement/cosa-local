@@ -132,6 +132,7 @@
           "pair": "Cosa'nın bağlanmasına izin ver",
           "services": "Yerel ad ve saat hizmeti",
           "outdoor": "Dış sıcaklık kaynağı",
+          "gas": "Gaz ve faturalar",
           "flow": "Petek suyu sıcaklığı",
           "control": "Haftalık program ve manuel mod",
           "history": "İstatistik ve depolama"
@@ -145,6 +146,7 @@
           "pair": "Cosa'nın bağlanmasına izin ver",
           "services": "Yerel ad ve saat hizmeti",
           "outdoor": "Dış sıcaklık kaynağı",
+          "gas": "Gaz ve faturalar",
           "flow": "Petek suyu sıcaklığı",
           "control": "Haftalık program ve manuel mod",
           "history": "İstatistik ve depolama"
@@ -158,6 +160,7 @@
           "pair": "Cosa'nın bağlanmasına izin ver",
           "services": "Yerel ad ve saat hizmeti",
           "outdoor": "Dış sıcaklık kaynağı",
+          "gas": "Gaz ve faturalar",
           "flow": "Petek suyu sıcaklığı",
           "control": "Haftalık program ve manuel mod",
           "history": "İstatistik ve depolama"
@@ -254,6 +257,22 @@
         },
         "data_description": {
           "outdoor_entity": "Bir hava durumu ya da dış sıcaklık sensörü. Boş bırakırsanız ve Home Assistant'ta tek bir hava durumu varsa o kullanılır. Hiç yoksa ya da birden fazla varsa buradan seçin; yoksa bu hesaplar yapılamaz."
+        }
+      },
+      "gas": {
+        "title": "Gaz ve faturalar",
+        "description": "Faturanız ya da gaz sayacınız Home Assistant'ın **Enerji** sayfasında varsa miktarlar, tarihler ve tutarlar oradan okunur; yeniden yazmanız gerekmez. m³ ve kWh kendiliğinden tanınır. Enerji sayfasında hiçbir şey değişmez.\n\nŞu anda kullanılan: {source}",
+        "data": {
+          "gas_enabled": "Gaz verisini kullan",
+          "gas_statistic": "Gaz kaynağı (isteğe bağlı)",
+          "gas_dates": "Fatura kaydının tarihi neyi gösterir?",
+          "gas_kwh_per_m3": "1 m³ gazın enerjisi"
+        },
+        "data_description": {
+          "gas_enabled": "Kapatırsanız ısı karnesi yalnız Cosa kayıtlarıyla hesaplanır.",
+          "gas_statistic": "Enerji sayfasındaki gaz kaynakları. Tek kaynak varsa boş bıraksanız da o kullanılır. Listede yoksa önce **Ayarlar → Panolar → Enerji → Gaz tüketimi** bölümüne ekleyin.",
+          "gas_dates": "Yalnız elle girilen faturalar için. Panelde faturaların tarihleri yanlış görünüyorsa değiştirin.",
+          "gas_kwh_per_m3": "m³ ile kWh arasında çevirmek için. Türkiye için 10,64 uygundur; faturanızda başka bir değer varsa onu yazın."
         }
       },
       "flow": {
@@ -628,6 +647,13 @@
       "options": {
         "approve_startup": "Başlangıcı bir kez onayla",
         "reconcile": "Doğrulanmamış ayarı kapat"
+      }
+    },
+    "gas_dates": {
+      "options": {
+        "auto": "Kendiliğinden anlaşılsın (önerilir)",
+        "end": "Dönemin sonunu (sayaç okuma günü)",
+        "start": "Dönemin başını"
       }
     }
   },

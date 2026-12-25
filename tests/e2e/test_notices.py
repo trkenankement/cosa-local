@@ -396,7 +396,7 @@ def test_every_dialog_shows_its_texts(ha, tmp_path, screen):
     for name in ('fresh', 'device'):
         dialog.open_setup(name)
         check(dialog.setup['step'][name], 'setup_' + name)
-    for name in ('native', 'pair', 'services', 'outdoor', 'flow', 'control', 'history'):
+    for name in ('native', 'pair', 'services', 'outdoor', 'gas', 'flow', 'control', 'history'):
         dialog.open_option(ha, name)
         check(dialog.options['step'][name], 'option_' + name)
     dialog.close()

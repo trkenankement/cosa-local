@@ -25,6 +25,8 @@ Kombi kontrol ünitesi normalde `kiwi-iot.cosa.com.tr` adresine bağlanır. Cosa
 - Evde, Uyku, Dışarıda ve Özel profilleri ile haftalık programı yönetir.
 - Kendi paneli vardır: haftalık program editörü, hazır şablonlar, ısıtma istatistikleri.
 - Hava durumuna ve oda sıcaklığına göre [petek suyu sıcaklığı](docs/petek-suyu-sicakligi.md) önerir. Kombiniz Home Assistant'a ayrıca bağlıysa, isterseniz bu değeri [kombinize de yazar](docs/otomatik-yazma.md).
+- Evinizin [ısı karnesini](docs/isi-karnesi.md) çıkarır; Enerji sayfasındaki gaz faturalarını havanın etkisinden arındırarak karşılaştırır.
+- Panolar için kendi [kartı](docs/kullanim.md#ana-ekran-kartı) vardır.
 - Aynı dış sıcaklıkla [verim ve tasarruf](docs/verim-ve-tasarruf.md) tahmini yapar.
 - Cihaz saatini izler, saat kaybolur ya da kayarsa Home Assistant'ın Onarımlar ekranında uyarır.
 - Termostatın çocuk kilidi durumunu gösterir. Kilit yalnız termostatın menüsünden (P04) değişir; uzaktan değiştirilemez ([ayrıntı](docs/dogrulama.md)).
@@ -89,6 +91,7 @@ Cihazı Home Assistant'a yönlendirmek tek başına yetmez. Modemden cihazın in
 - [Günlük kullanım: program, sıcaklık, istatistikler](docs/kullanim.md)
 - [Tamamen yerel kullanım ve saat](docs/tamamen-yerel.md)
 - [Petek suyu sıcaklığı: formüller ve kaynaklar](docs/petek-suyu-sicakligi.md)
+- [Isı karnesi, gaz ve faturalar](docs/isi-karnesi.md)
 - [Verim ve tasarruf tahmini](docs/verim-ve-tasarruf.md)
 - [Kombiye otomatik yazma kuralı](docs/otomatik-yazma.md)
 - [Doğrulama kaydı](docs/dogrulama.md)

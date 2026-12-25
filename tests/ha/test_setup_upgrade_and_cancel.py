@@ -142,14 +142,14 @@ async def test_options_of_1_1_0_survive_opening_saving_and_reloading(hass, loopb
     assert exact(entry.options) == exact(stored)  # loading alone writes nothing
 
     # Opening every page and closing it again.
-    for step in ('native', 'pair', 'services', 'outdoor', 'flow', 'control', 'history'):
+    for step in ('native', 'pair', 'services', 'outdoor', 'gas', 'flow', 'control', 'history'):
         form = await open_step(hass, entry, step)
         assert form['type'] is FlowResultType.FORM, form
         hass.config_entries.options.async_abort(form['flow_id'])
     assert exact(entry.options) == exact(stored)
 
     # Saving every page untouched: stored values stay, only defaults that were never stored are added.
-    for step in ('services', 'outdoor', 'flow', 'control', 'history'):
+    for step in ('services', 'outdoor', 'gas', 'flow', 'control', 'history'):
         form = await open_step(hass, entry, step)
         result = await hass.config_entries.options.async_configure(
             form['flow_id'], unchanged_input(form['data_schema'])

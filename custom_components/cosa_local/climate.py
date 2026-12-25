@@ -24,6 +24,11 @@ class CosaClimate(CosaEntity, ClimateEntity):
     # says that the thermostat has no target temperature, instead of the reason.
     _attr_supported_features = ClimateEntityFeature.PRESET_MODE | ClimateEntityFeature.TARGET_TEMPERATURE
 
+    # Home Assistant fills the window that opens on a tap with this element of frontend/dashboard-card.js.
+    # Without a connection the attribute is missing and its own window appears.
+    _attr_extra_state_attributes = {'custom_ui_more_info': 'cosa-local-details'}
+    _unrecorded_attributes = frozenset({'custom_ui_more_info'})
+
     def __init__(self, entry):
         super().__init__(entry, 'climate', None)
         # Name stays the device name; the key only translates preset names.

@@ -15,6 +15,7 @@ import { ProgramDraft } from './program-draft.js';
 import { GridDrag } from './program-grid.js';
 import { Resync } from './resync.js';
 import { TABS, drawPanel } from './shell.js';
+import { HomeReport } from './home-report.js';
 import { Statistics } from './statistics.js';
 import { forget, recall, remember, rememberedNames } from './storage.js';
 import { TemperatureInput } from './temperature-input.js';
@@ -71,6 +72,7 @@ class CosaLocalPanel extends HTMLElement {
   dial = new TargetDial(this);
   ownTemplates = new OwnTemplates(this);
   stats = new Statistics(this);
+  report = new HomeReport(this);
 
   constructor() {
     super();
@@ -156,6 +158,7 @@ class CosaLocalPanel extends HTMLElement {
     this.#forgetSession();
     this.temperatures.forget();
     this.stats.forget();
+    this.report.forget();
     this.epoch++;
     this.#polling = null;
     this.#started = false;
@@ -274,6 +277,7 @@ class CosaLocalPanel extends HTMLElement {
     if (!this.entry || !this.isLoaded) return;
     if (this.tab === 'program') void this.ownTemplates.read();
     if (this.tab === 'statistics' && this.stats.isOld()) void this.stats.read();
+    if (this.tab === 'statistics' && this.report.isOld()) void this.report.read();
   }
 
   #selectEntry(remembered) {
@@ -282,6 +286,7 @@ class CosaLocalPanel extends HTMLElement {
       this.view = null;
       this.#forgetSession();
       this.stats.forget();
+      this.report.forget();
     }
     this.entry = entry;
     this.#restoreDraft();
@@ -318,6 +323,7 @@ class CosaLocalPanel extends HTMLElement {
     this.#restoreDraft();
     this.view = null;
     this.stats.forget();
+    this.report.forget();
     void this.reload();
   }
 
@@ -445,7 +451,7 @@ class CosaLocalPanel extends HTMLElement {
     this.#rememberPlace();
     this.render();
     if (tab === 'statistics' && this.isLoaded) void this.stats.read();
-    else this.#readTab();
+    this.#readTab();
   }
 
   focusTab() {

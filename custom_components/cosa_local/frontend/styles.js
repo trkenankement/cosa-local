@@ -2,10 +2,11 @@
    its own styles-*.js. Colours come from the Home Assistant theme; type sizes are rem, so a larger font setting works. */
 import { DEVICE } from './styles-device.js';
 import { GENERAL } from './styles-general.js';
+import { REPORT } from './styles-report.js';
 import { PROGRAM } from './styles-program.js';
 import { STATISTICS } from './styles-statistics.js';
 
-const BASE = `
+export const BASE = `
 :host {
   --space-1: 4px;
   --space-2: 8px;
@@ -300,4 +301,4 @@ details.compactDetails > .body { display: grid; gap: var(--space-3); padding-bot
 }
 `;
 
-export const CSS = [BASE, GENERAL, PROGRAM, STATISTICS, DEVICE].join('\n');
+export const CSS = [BASE, GENERAL, PROGRAM, STATISTICS, REPORT, DEVICE].join('\n');

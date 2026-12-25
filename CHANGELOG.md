@@ -2,6 +2,23 @@
 
 0.13.6 ve 0.13.13 sürümleri yayımlanmadı.
 
+## 1.3.0
+
+Isı karnesi, gaz ve faturalar, ana ekran kartı. Termostata giden komutlarda değişiklik yok.
+
+### İstatistik
+
+- **Evinizin ısı karnesi**: ısıtma kapalıyken evin ne kadar soğuduğu, 1 °C'yi ne kadar sürede ısındığı ve soğuk havanın günde ne kadar gaz istediği. Yeterli kayıt yoksa sayı yerine neyin eksik olduğu yazar. [Nasıl hesaplanır?](docs/isi-karnesi.md)
+- **Bugün ev kaçta ısınır?** Haftalık programdaki sıradaki ısıtmayla evin yaklaşık kaçta hedefe varacağı yazar. Yalnız bilgidir, termostata komut gitmez.
+- **Gaz ve faturalar**: Home Assistant'ın Enerji sayfasındaki faturalar ya da sayaç okunur; yeniden yazmak gerekmez. Hangi birimle tutuyorsanız (m³, kWh ya da başkası) o birimle gösterilir. Kaynak **Yapılandır → Gaz ve faturalar** bölümünden seçilir; tek kaynak varsa kendiliğinden kullanılır.
+- **Önceki döneme göre karşılaştırma**: farkın ne kadarı havadan, ne kadarı sizin kullanımınızdan geliyor, ayrı yazar. Gaz verisi yoksa ısıtma süresi karşılaştırılır.
+- **Petek suyu tasarrufu düzeltildi**: elle ayarlanan kombide dönüş suyu artık petek yasasıyla hesaplanıyor. Örnek bir evde 60 → 50 °C'nin kazancı 0-10 °C havada 0,5-2,4 puan fazla, 14 °C'de 0,4 puan az gösteriliyordu.
+
+### Ana ekran
+
+- **Termostata dokununca açılan pencere** artık Cosa Local'in tasarımıyla gelir: aynı kadran, bugünün programı, profiller ve havalandırma. Kendi kartınızdan ya da başka bir yerden açmanız fark etmez. Güncellemeden sonra pencere boş görünürse sayfayı yenileyin.
+- Panolara eklenebilen **Cosa Local** kartı: bugünün programı, sıradaki değişim, + ve −, tek dokunuşla Program / Evde / Uyku / Dışarıda ve havalandırma. Büyük ve küçük boyu var. Ayrıca bir şey kurmak gerekmez. [Nasıl eklenir?](docs/kullanim.md#ana-ekran-kartı)
+
 ## 1.2.0
 
 Yeni panel ve yeni kurulum akışı. Bu sürüm `1.2.0b1` deneme sürümündeki tüm değişiklikleri içerir.

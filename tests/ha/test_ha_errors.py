@@ -297,6 +297,8 @@ async def test_every_panel_command_is_for_administrators(hass, hass_ws_client, h
         'cosa_local/templates/delete': {**entry, 'template_id': 'x'},
         'cosa_local/statistics': {**entry, 'days': 7, 'tolerance': 0.5},
         'cosa_local/statistics/clear': {**entry, 'confirm': True},
+        'cosa_local/home_report': entry,
+        'cosa_local/card': {'entity_id': 'climate.any'},
     }
     registered = {name for name in hass.data['websocket_api'] if name.startswith('cosa_local/')}
     assert registered == commands.keys()  # a new command must be added here

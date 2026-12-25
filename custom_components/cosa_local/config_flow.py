@@ -17,7 +17,7 @@ from homeassistant.core import callback
 from homeassistant.helpers import selector
 from homeassistant.util import dt as dt_util
 
-from . import flow_options, outdoor_choice, wifi_scan
+from . import flow_options, gas_ha, outdoor_choice, wifi_scan
 from .bootstrap_file import StartupFileError, read_bootstrap
 from .const import DEFAULT_BOOTSTRAP, DEMO, DOMAIN, PAIRING_SECONDS, PHYSICAL
 from .device_store import DeviceStore
@@ -493,7 +493,7 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
     """Admin-only options. Automatic entries: connecting the device, services, preferences."""
 
     CONNECTION_STEPS = ['native', 'pair', 'services']
-    PREFERENCE_STEPS = ['outdoor', 'flow', 'control', 'history']
+    PREFERENCE_STEPS = ['outdoor', 'gas', 'flow', 'control', 'history']
 
     def __init__(self) -> None:
         self._task: asyncio.Task | None = None  # Wi-Fi setup, or waiting for the device
@@ -875,6 +875,17 @@ class CosaLocalOptionsFlow(config_entries.OptionsFlow):
                     ): outdoor_choice.picker(self.hass)
                 }
             ),
+        )
+
+    async def async_step_gas(self, user_input=None):
+        """Where the gas use comes from: the Energy page of Home Assistant (read only)."""
+        options = dict(self.config_entry.options)
+        if user_input is not None:
+            return self.async_create_entry(data=gas_ha.merged(options, user_input))
+        return self.async_show_form(
+            step_id='gas',
+            description_placeholders={'source': await gas_ha.in_use(self.hass, options)},
+            data_schema=await gas_ha.form(self.hass, options),
         )
 
     async def async_step_flow(self, user_input=None):

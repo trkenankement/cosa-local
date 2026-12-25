@@ -7,7 +7,9 @@ docs/verim-ve-tasarruf.md
 
 from __future__ import annotations
 
+from functools import lru_cache
 import math
+from typing import NamedTuple
 
 from . import flow
 
@@ -75,9 +77,45 @@ def boiler_efficiency(
     }
 
 
-def return_temperature(flow: float, spread: float, load: float) -> float:
-    """Return water with a constant-speed pump: the spread follows the load."""
-    return flow - spread * max(0.0, min(1.5, load))
+class Emitters(NamedTuple):
+    """The radiators at the design load: mean water above the room, flow - return, exponent."""
+
+    excess: float
+    spread: float
+    exponent: float
+
+
+def emitters(cfg) -> Emitters:
+    excess = (cfg['design_flow'] + cfg['design_return']) / 2 - 20.0
+    return Emitters(excess, cfg['design_flow'] - cfg['design_return'], flow.EXPONENT[cfg['emitter']])
+
+
+@lru_cache(maxsize=4096)
+def emitted_load(excess: float, design: Emitters) -> float:
+    """Heat given off (1.0 = design load) with the flow ``excess`` K above the room.
+
+    The emitter law on the mean water temperature: ``design.excess * L^(1/n) +
+    design.spread * L / 2 = excess``. The left side grows with L, so it is halved in.
+    """
+    low, high = 0.0, 3.0
+    for _ in range(24):
+        middle = (low + high) / 2
+        if design.excess * middle ** (1 / design.exponent) + design.spread * middle / 2 < excess:
+            low = middle
+        else:
+            high = middle
+    return (low + high) / 2
+
+
+def return_temperature(flow_temp: float, room: float, need: float, design: Emitters) -> float:
+    """Return water while the burner fires, with a constant-speed pump.
+
+    The spread follows the heat that the radiators give off at this flow
+    temperature. A thermostat that switches a boiler on and off lets it fire
+    hotter than the home needs, so that is more than the home's own ``need``.
+    """
+    load = emitted_load(round(max(0.0, flow_temp - room), 1), design)
+    return flow_temp - design.spread * max(load, min(1.5, need))
 
 
 # --- Heat demand: degree-hours and energy signature -------------------------
@@ -140,7 +178,7 @@ def schedule_saving(hours, comfort: float, gains: float) -> float | None:
 
 
 def flow_saving(
-    hours, cfg_curve, current: float | None, spread: float, design_span: float, gains: float, **boiler
+    hours, cfg_curve, current: float | None, design: Emitters, design_span: float, gains: float, **boiler
 ) -> dict | None:
     """Gas saved by the recommended flow against the boiler's current setting.
 
@@ -157,8 +195,8 @@ def flow_saving(
             continue
         load = need / s / design_span
         rec = cfg_curve(room, out)
-        gas_now += need / boiler_efficiency(return_temperature(current, spread, load), **boiler)['lhv']
-        gas_rec += need / boiler_efficiency(return_temperature(rec, spread, load), **boiler)['lhv']
+        gas_now += need / boiler_efficiency(return_temperature(current, room, load, design), **boiler)['lhv']
+        gas_rec += need / boiler_efficiency(return_temperature(rec, room, load, design), **boiler)['lhv']
         heat += need
     if heat <= 0:
         return None
@@ -234,12 +272,12 @@ def estimate(rows, flow_cfg, curve, comfort=None, current=None, cycle=None) -> d
         'schedule': _pct(schedule_saving(hours, comfort, gains)) if comfort is not None else None,
         'cycling_loss': None if cycle is None else round(cycling_loss(cycle), 1),
     }
-    spread = flow_cfg['design_flow'] - flow_cfg['design_return']
+    design = emitters(flow_cfg)
     span = 20.0 - gains - flow_cfg['design_outdoor']
-    recommended = flow_saving(hours, curve, current, spread, span, gains)
+    recommended = flow_saving(hours, curve, current, design, span, gains)
     if recommended is None:
         # Without a hand value: the season efficiency the recommendation gives.
-        recommended = flow_saving(hours, curve, 0.0, spread, span, gains)
+        recommended = flow_saving(hours, curve, 0.0, design, span, gains)
         if recommended is not None:
             recommended = {'efficiency_recommended': recommended['efficiency_recommended']}
     if recommended:

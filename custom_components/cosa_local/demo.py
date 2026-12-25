@@ -7,10 +7,11 @@ program advances. ``past`` gives the statistics a made-up history to show.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
 from math import cos, pi, sin
 
+from . import gas
 from .protocol_core import protocol as p
 from .protocol_core.runtime import Controller
 from .statistics import LocalStatistics
@@ -70,6 +71,32 @@ def past(profiles: dict, now: float, zone) -> tuple[House, LocalStatistics, list
             _hour, low, high = cold.get(hour, (hour, outside, target))
             cold[hour] = (hour, min(low, outside), max(high, target))
     return house, stats, [list(row) for row in cold.values()]
+
+
+GAS_PRICE = 14.0  # made up, for 1 m³
+HOT_WATER = 0.6  # m³ a day
+BURNING = 0.95, 1.08  # m³ in an hour of heat demand: latest bill, the one before it
+OLDER_BILLS = {1: 6.4, 2: 5.9, 3: 4.3, 4: 2.2, 5: 0.9, 6: 0.6, 7: 0.6, 8: 0.6, 9: 0.7, 10: 1.6, 11: 3.4, 12: 5.4}
+
+
+def bills(stats: LocalStatistics, now: float, zone) -> list[gas.Period]:
+    """Made-up gas bills: a year without records, then two periods from the flat's own heating."""
+    today = datetime.fromtimestamp(now, zone).date()
+    ends = [today - timedelta(days=2 + 29 * i) for i in range(14)][::-1]
+    heated: dict = {}
+    for hour, row in stats.hours.items():
+        day = datetime.fromtimestamp(hour, zone).date()
+        heated[day] = heated.get(day, 0.0) + row[1] / 3600
+    found = []
+    for i, (first, end) in enumerate(zip(ends, ends[1:])):
+        days = (end - first).days
+        if i < len(ends) - 3:
+            used = days * OLDER_BILLS[(first + timedelta(days=days // 2)).month]
+        else:
+            burning = BURNING[len(ends) - 2 - i]
+            used = days * HOT_WATER + burning * sum(h for day, h in heated.items() if first <= day < end)
+        found.append(gas.Period(first, end, used, used * gas.KWH_PER_M3, used * GAS_PRICE))
+    return found
 
 
 class DemoPeer:
