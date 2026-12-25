@@ -314,7 +314,7 @@ Kural: her satır masaüstü ve telefonda, açık ve koyu temada, Türkçe ve İ
 
 - [x] **D01 (P1) Sentetik cihazı depoya ekle.** Yapıldı: `tests/e2e`. Bu incelemede kullanılan düzen (gerçek HA + TLS/MQTT ile bağlanan sahte Cosa + tıklayan tarayıcı) `tests/e2e` altına yazılsın. Gecikme, yanıtsız kalma, kopma ve dışarıdan değişiklik ayarlanabilsin. **Diğer test işleri buna dayanır; önce bu yapılmalı.**
 - [x] **D02 (P1) A bölümündeki her madde için bir test.** Önce hatayı gösteren test, sonra düzeltme.
-- [ ] **D03 (P1) B tablosunun tamamı otomatik test olsun.** Her düğme için en az bir başarı, bir hata.
+- [ ] **D03 (P1) B tablosunun tamamı otomatik test olsun.** Her düğme için en az bir başarı, bir hata. *Düğmeler otomatik ve elle denendi; tablonun her satırı tek tek eşleştirilmedi.*
   - Panelin düğmeleri tarayıcı testlerinde, günlük kullanım yolu `tests/e2e` içinde denenir. Her düğme için ayrı bir hata testi yok.
 - [x] **D04 (P1) Program kaydı:** 1, 41, 480 ve 672 dilim; 0,1, 1 ve 3 saniye gecikme; yarıda kopma; gece yarısı geçişi. Gece yarısı geçişi dışındakiler `tests/e2e/test_program_save.py` içinde yapıldı.
 - [x] **D05 (P2) Kapsamı düşük dosyalar:** `config_flow.py` %72, `panel.py` %74, `number.py` %79, `native_config.py` %80, `select.py` %81, `climate.py` %82, `local_services.py` %82.
@@ -323,8 +323,8 @@ Kural: her satır masaüstü ve telefonda, açık ve koyu temada, Türkçe ve İ
 - [x] **D07 (P2) JavaScript denetimi.** Bugün yalnız yazım hatası kontrolü var. ESLint ve küçük birim testleri eklensin.
 - [x] **D08 (P2) Tür denetimi (mypy)** `protocol_core` ile başlasın.
 - [x] **D09 (P2) Çeviri testi.** Türkçe ve İngilizce anahtarlar bugün eşit (216/216); koddaki sabit İngilizce metni de yakalasın.
-- [ ] **D10 (P2) Güvenlik incelemesi.** Eşleştirme, ağ dinleyicileri ve özel dosyalar. Bulgular herkese açık bu dosyaya değil, size yazılır.
-- [ ] **D11 (P3) Uzun süre testi.** 24 saat çalışma, tekrar tekrar kopma, bellek ve disk yazımı.
+- [x] **D10 (P2) Güvenlik incelemesi.** Eşleştirme, ağ dinleyicileri ve özel dosyalar. Bulgular herkese açık bu dosyaya değil, size yazılır.
+- [ ] **D11 (P3) Uzun süre testi.** 24 saat çalışma, tekrar tekrar kopma, bellek ve disk yazımı. *21 dakikalık, 857 adımlık deneme yapıldı; 24 saatlik deneme yapılmadı.*
   - 20 dakikalık karışık kullanım denemeleri yapıldı; 24 saatlik deneme yapılmadı.
 - [x] **D12 (P3) Tarayıcı testleri** Playwright'ın kendi Chromium'u yoksa açılmıyor (64 hata). `COSA_TEST_CHROMIUM` ayarı belgelere yazılsın.
 
