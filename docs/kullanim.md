@@ -20,6 +20,8 @@ Tek komutla kayıt ve eski programı geri yükleme, Cosa Local 1.2.0 ile gerçek
 - "Özel" profili haftalık programda kullanılmıyorsa sıcaklık Özel profile yazılır ve termostat manuel moda geçer.
 - "Özel" programda kullanılıyorsa o an çalışan profilin sıcaklığı kalıcı olarak değişir; mod aynı kalır.
 
+Bütün ekranların ne gösterdiği ve düğmelerin ne yaptığı: [ekranlar](ekranlar.md).
+
 ## Termostata dokununca açılan pencere
 
 Home Assistant'ın herhangi bir yerinde termostata dokununca Cosa Local'in kendi penceresi açılır: kadran, bugünün programı, profiller ve havalandırma. Üstteki geçmiş ve ayar düğmeleri Home Assistant'ındır. Güncellemeden sonra pencere boş görünürse sayfayı yenileyin; mobil uygulamada uygulamayı kapatıp açın.

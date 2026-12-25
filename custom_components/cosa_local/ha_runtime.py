@@ -145,6 +145,19 @@ class EntryRuntime(SharedState):
                 offset = round(epoch - now.timestamp() - zone_offset)
         return source, offset
 
+    def _ventilation_offset(self, now):
+        """Use only a recent receiver clock sample from this connection."""
+        received = self.auto.state.extra.get('time_received')
+        connected = self.controller.connected_at
+        if type(received) is not float or connected is None or received < connected:
+            return 0
+        if not 0 <= now.timestamp() - received <= self.controller.telemetry_stale_after:
+            return 0
+        source, offset = self.device_clock()
+        # Only verified with the boot clock. Never turn a clock jump or a
+        # misconfigured time zone into a large change in heating suspension.
+        return offset if source == 'boot' and offset is not None and abs(offset) <= 60 else 0
+
     def state_changed(self):
         """Debounced private save of the device's own last settings."""
         source, _offset = self.device_clock()
@@ -464,6 +477,7 @@ async def create_runtime(config_dir, data, executor):
             runtime._bind_known_device()
         holder['runtime'] = runtime
         backend.controller.save_unconfirmed = runtime.save_unconfirmed
+        backend.controller.ventilation_offset = runtime._ventilation_offset
         try:
             await backend.start(profile['host'], profile['port'])
             if services is not None:

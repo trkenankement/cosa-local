@@ -4,7 +4,7 @@
 
 ## 1.3.0
 
-Isı karnesi, gaz ve faturalar, ana ekran kartı. Termostata giden komutlarda değişiklik yok.
+Isı karnesi, gaz ve faturalar, termostat penceresi ve ana ekran kartı. Panelin mevcut ekranları aynı kaldı; termostata yeni bir komut gönderilmez.
 
 ### İstatistik
 
@@ -18,6 +18,11 @@ Isı karnesi, gaz ve faturalar, ana ekran kartı. Termostata giden komutlarda de
 
 - **Termostata dokununca açılan pencere** artık Cosa Local'in tasarımıyla gelir: aynı kadran, bugünün programı, profiller ve havalandırma. Kendi kartınızdan ya da başka bir yerden açmanız fark etmez. Güncellemeden sonra pencere boş görünürse sayfayı yenileyin.
 - Panolara eklenebilen **Cosa Local** kartı: bugünün programı, sıradaki değişim, + ve −, tek dokunuşla Program / Evde / Uyku / Dışarıda ve havalandırma. Büyük ve küçük boyu var. Ayrıca bir şey kurmak gerekmez. [Nasıl eklenir?](docs/kullanim.md#ana-ekran-kartı)
+
+## 1.2.1
+
+- **Havalandırma süresi** — Cihazın saati ilerideyse havalandırma erken bitebiliyordu. Cosa Local artık bu bağlantıda son altı saat içinde ölçülen, en fazla 60 saniyelik `boot` saat farkını bitiş komutuna yansıtır. Cihazın saatini veya haftalık programını değiştirmez.
+- **Panel** — Cihazın geri bildirdiği saat iki denemede de gerçek bitişten bir dakikadan fazla ilerideydi. Panel artık Home Assistant'tan başlatılan ve cihazın onayladığı havalandırmanın tahmini bitişini gösterir. Bağlantı yenilendiyse veya tahmin geçtiyse yalnızca durum gösterilir. Bitişi cihazın mod değişikliği doğrular.
 
 ## 1.2.0
 

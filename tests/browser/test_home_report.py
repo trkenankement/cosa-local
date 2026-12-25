@@ -317,6 +317,19 @@ def test_window_fits_a_phone(open_window, admin):
     assert page.evaluate('document.scrollingElement.scrollWidth') <= 320
 
 
+@pytest.mark.parametrize(
+    ('end', 'shown'),
+    [("'2026-12-25T11:12:23Z'", 'tahmini bitiş 14:12'), ("'2026-12-25T10:59:00Z'", None), ('null', None)],
+)
+def test_window_shows_only_a_current_end_of_ventilation(open_window, end, shown):
+    page = open_window(setup=f"attributes.preset_mode='ventilation';day.ventilation_estimate={end};")
+    expect(page.locator('.dayBar')).to_be_visible()  # the details were read
+    if shown:
+        expect(page.locator('#ventilation-end')).to_contain_text(shown)
+    else:
+        expect(page.locator('#ventilation-end')).to_have_count(0)
+
+
 def test_window_during_ventilation(open_window):
     page = open_window(setup="attributes.preset_mode='ventilation';")
     expect(page.locator('.dialHandle')).to_have_count(0)

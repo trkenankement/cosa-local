@@ -91,6 +91,7 @@ Cihazı Home Assistant'a yönlendirmek tek başına yetmez. Modemden cihazın in
 - [Günlük kullanım: program, sıcaklık, istatistikler](docs/kullanim.md)
 - [Tamamen yerel kullanım ve saat](docs/tamamen-yerel.md)
 - [Petek suyu sıcaklığı: formüller ve kaynaklar](docs/petek-suyu-sicakligi.md)
+- [Ekranlar: ne nerede, hangi düğme ne yapar?](docs/ekranlar.md)
 - [Isı karnesi, gaz ve faturalar](docs/isi-karnesi.md)
 - [Verim ve tasarruf tahmini](docs/verim-ve-tasarruf.md)
 - [Kombiye otomatik yazma kuralı](docs/otomatik-yazma.md)

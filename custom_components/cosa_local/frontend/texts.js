@@ -275,7 +275,7 @@ const TABLE = {
     ventilationNote: ['Isıtmayı kısa süre durdurur', 'Stops the heating for a short time'],
     startVentilation: [time => `${time} aç`, time => `Start ${time}`],
     stopVentilation: ['Kapat', 'Stop'],
-    ventilationUntil: [time => `Açık, ${time} saatinde biter`, time => `On, ends at ${time}`],
+    ventilationUntil: [time => `Açık, tahmini bitiş ${time}`, time => `On, estimated end ${time}`],
     ventilationThen: {
       program: ['Sonra haftalık program devam eder.', 'Then the weekly program goes on.'],
       before: ['Sonra önceki ayara dönülür.', 'Then the setting from before returns.'],

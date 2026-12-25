@@ -71,6 +71,8 @@ Home Assistant'taki havalandırma sensörünün canlı `last_changed` değerleri
 
 Termostat haftalık programa ve 17 °C hedefine kendiliğinden döndü. Düzenleme kilidi açıldı, bekleyen komut kalmadı ve bağlantı kopmadı.
 
+İkinci deneme 15.25.23,904'te başladı ve 15.40.01,515'te bitti. Süre 14 dakika 37,6 saniyeydi. Alıcının bildirdiği bitiş 15.41.36 idi. Her iki denemede de cihaz saati kaynağı `boot`, ölçülen fark +22 saniyeydi. İkinci bitişte çalışma modu ve havalandırma sensörü aynı saniyede değişti. Kart haftalık programa döndü. Sıcaklık değeri değişmedi. Bu gözlem pil ünitesinin paket gönderme aralığını ölçmez. [Saatlerin nasıl ele alındığı](protokol.md#havalandırma-saati-121)
+
 ## Yeni bir doğrulama eklemek
 
 Bir cihaz ve yazılım için bir özelliği denediyseniz [issue](https://github.com/trkenankement/cosa-local/issues) açın: donanım, yazılım, Home Assistant sürümü, ne yaptığınız, ne gördüğünüz. Seri numarası, MAC adresi ve kimlikleri silin.

@@ -30,6 +30,7 @@ def view(runtime, zone) -> dict:
         'program': not state['program_hold'] if state['program_by_ha'] else snap.mode == 'schedule',
         'program_by_ha': state['program_by_ha'],
         'ventilation_minutes': snap.open_window_duration,
+        'ventilation_estimate': runtime.controller.live.ventilation_estimate if snap.mode == 'ventilation' else None,
         'heat_today': heat,
     }
 

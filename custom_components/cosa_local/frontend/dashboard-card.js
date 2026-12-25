@@ -284,7 +284,9 @@ class CosaLocalCard extends HTMLElement {
     const { attributes } = this.#state;
     const target = this.#dial.shown(this.#target);
     const heating = attributes.hvac_action === 'heating';
-    const text = heating ? t.general.heating : attributes.preset_mode === 'ventilation' ? t.general.notHeatingVentilation : t.general.idle;
+    const ventilating = attributes.preset_mode === 'ventilation';
+    const text = heating ? t.general.heating : ventilating ? t.general.notHeatingVentilation : t.general.idle;
+    const end = ventilating ? new Date(this.#details?.ventilation_estimate ?? NaN) : null;
     const stopsProgram = attributes.preset_mode === 'schedule' && !this.#isLocked;
     return h('div.cardBody.window', null,
       h('div.hero', null,
@@ -299,6 +301,7 @@ class CosaLocalCard extends HTMLElement {
         h('div.dialSteps', null, this.#step(t, format, -1), h('span.sending'), this.#step(t, format, 1)),
         h('div.stateLine', null,
           h('div.heatingLine', { class: heating ? 'active' : '' }, glyph('flame'), text),
+          end > Date.now() && h('div.muted', { id: 'ventilation-end' }, t.general.ventilationUntil(format.time(end, { hour: '2-digit', minute: '2-digit' }))),
           Number.isFinite(attributes.current_humidity)
             && h('div.muted', null, `${t.general.humidity} ${format.percent(Math.round(attributes.current_humidity))}`),
           this.#heatedToday && h('div.muted', null, this.#heatedToday)),
