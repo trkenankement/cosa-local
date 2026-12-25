@@ -196,39 +196,39 @@ class NetworkTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(rep.result.result().ip, '192.168.0.50')
         self.assertEqual({ip for ip, _ in rep.seen}, {'192.168.0.50', '192.168.0.66'})
 
-    def test_pairing_bound_to_provisioned_ip(self):
+    async def test_pairing_bound_to_provisioned_ip(self):
         from time import monotonic
 
         m = object.__new__(LocalMQTT)
         m.identity, m.auth, m._on_paired = p.DeviceIdentity(E, 'b' * 24, 'c' * 24), None, None
         m._auto, m._pairing_until, m._pairing_peer = object(), monotonic() + 60, None
         m.bind_pairing('192.168.0.50')
-        self.assertFalse(m._pair(w.Connect('x', E, b'secret', 60), '192.168.0.66'))
+        self.assertFalse(await m._pair(w.Connect('x', E, b'secret', 60), '192.168.0.66'))
         self.assertIsNone(m.auth)
-        self.assertTrue(m._pair(w.Connect('dev', E, b'secret', 60), '192.168.0.50'))
+        self.assertTrue(await m._pair(w.Connect('dev', E, b'secret', 60), '192.168.0.50'))
         self.assertIsNone(m._pairing_peer)
 
-    def test_failed_repair_does_not_lock_out_paired_device(self):
+    async def test_failed_repair_does_not_lock_out_paired_device(self):
         from time import monotonic
         from custom_components.cosa_local.protocol_core.transport import PeerAuth
 
         m = object.__new__(LocalMQTT)
         m.identity, m._on_paired = p.DeviceIdentity(E, 'b' * 24, 'c' * 24), None
         m._auto, m._pairing_until, m._pairing_peer, m._previous_auth = object(), None, None, None
-        old = PeerAuth('dev', credentials_sha256=PeerAuth.digest_credentials(E, b'secret'))
+        old = PeerAuth.enroll(w.Connect('dev', E, b'secret', 60))
         m.auth = old
         m.open_pairing(60)
         self.assertIsNone(m.auth)
         # The paired device reconnects during the window: still accepted.
-        self.assertTrue(m._login_ok(w.Connect('dev', E, b'secret', 60), '192.168.0.50'))
+        self.assertTrue(await m._login_ok(w.Connect('dev', E, b'secret', 60), '192.168.0.50'))
         self.assertIs(m.auth, old)
         # A window that ran out without a new device restores the old login.
         m.open_pairing(60)
         m._pairing_until = monotonic() - 1
-        self.assertFalse(m._login_ok(w.Connect('x', E, b'other', 60), '192.168.0.66'))
+        self.assertFalse(await m._login_ok(w.Connect('x', E, b'other', 60), '192.168.0.66'))
         self.assertIs(m.auth, old)
 
-    def test_close_pairing(self):
+    async def test_close_pairing(self):
         from custom_components.cosa_local.protocol_core.transport import PeerAuth
 
         m = object.__new__(LocalMQTT)
@@ -240,9 +240,9 @@ class NetworkTests(unittest.IsolatedAsyncioTestCase):
         m.close_pairing()
         self.assertFalse(m.pairing)
         self.assertIsNone(m.auth)
-        self.assertFalse(m._login_ok(w.Connect('dev', E, b'secret', 60), '192.168.0.66'))
+        self.assertFalse(await m._login_ok(w.Connect('dev', E, b'secret', 60), '192.168.0.66'))
         # Re-pair window: closing it gives the paired device its pairing back.
-        old = PeerAuth('dev', credentials_sha256=PeerAuth.digest_credentials(E, b'secret'))
+        old = PeerAuth.enroll(w.Connect('dev', E, b'secret', 60))
         m.auth = old
         m.open_pairing(60)
         m.close_pairing()
@@ -662,8 +662,7 @@ class AutoTransportTests(unittest.IsolatedAsyncioTestCase):
         r, wr, ack = await self.connect()
         self.assertEqual(ack, (0x20, b'\x00\x00'))
         self.assertEqual(len(self.paired), 1)
-        self.assertEqual(len(self.paired[0].credentials_salt), 32)  # salted digest, never the plain hash
-        self.assertNotEqual(self.paired[0].credentials_sha256, PeerAuth.digest_credentials(E, b'device-secret'))
+        self.assertEqual(len(self.paired[0].credentials_salt), 32)
         self.assertTrue(self.paired[0].accepts(w.Connect('cosa-client', E, b'device-secret', 60)))
         subs = (ID.control_topic, '/remote/' + E, '/device/' + R, '/subscription/' + R)
         wr.write(w.packet(0x82, b'\x00\x01' + b''.join(w.text_field(t) + b'\x00' for t in subs)))
@@ -806,7 +805,7 @@ class AutoTransportTests(unittest.IsolatedAsyncioTestCase):
     async def test_status_read_does_not_restore_expired_repair(self):
         from time import monotonic
 
-        old = PeerAuth('dev', credentials_sha256=PeerAuth.digest_credentials(E, b'secret'))
+        old = PeerAuth.enroll(w.Connect('dev', E, b'secret', 60))
         self.t.auth = old
         self.t.open_pairing(60)
         self.assertTrue(self.t.connection_status()['pairing_open'])
@@ -1119,42 +1118,42 @@ class SecurityHardeningTests(unittest.IsolatedAsyncioTestCase):
         svc._tokens['dns'] = 0  # shared budget used up by a spoofed flood
         self.assertIsNotNone(svc.handle(dns_query('kiwi-iot.cosa.com.tr'), '192.168.0.50'))
 
-    def test_login_records_trusted_peer(self):
+    async def test_login_records_trusted_peer(self):
         m = object.__new__(LocalMQTT)
         m.identity, m._on_paired = p.DeviceIdentity(E, R, N), None
         m._auto, m._pairing_until, m._pairing_peer, m._previous_auth = object(), None, None, None
-        m.auth = PeerAuth('dev', credentials_sha256=PeerAuth.digest_credentials(E, b'secret'))
-        self.assertFalse(m._login_ok(w.Connect('x', E, b'other', 60), '192.168.0.66'))
+        m.auth = PeerAuth.enroll(w.Connect('dev', E, b'secret', 60))
+        self.assertFalse(await m._login_ok(w.Connect('x', E, b'other', 60), '192.168.0.66'))
         self.assertIsNone(m._trusted_peer)
-        self.assertTrue(m._login_ok(w.Connect('dev', E, b'secret', 60), '192.168.0.50'))
+        self.assertTrue(await m._login_ok(w.Connect('dev', E, b'secret', 60), '192.168.0.50'))
         self.assertEqual(m._trusted_peer, '192.168.0.50')
 
-    def test_unsalted_digest_upgraded_on_verified_login(self):
+    async def test_closing_window_during_enrollment_does_not_pair(self):
         saved = []
         m = object.__new__(LocalMQTT)
         m.identity, m._on_paired = p.DeviceIdentity(E, R, N), saved.append
         m._auto, m._pairing_until, m._pairing_peer, m._previous_auth, m._trusted_peer = object(), None, None, None, None
-        m.auth = PeerAuth('dev', credentials_sha256=PeerAuth.digest_credentials(E, b'secret'))
-        self.assertFalse(m._login_ok(w.Connect('dev', E, b'wrong', 60), '192.168.0.50'))
-        self.assertEqual(saved, [])  # no upgrade on a refused login
-        self.assertTrue(m._login_ok(w.Connect('dev', E, b'secret', 60), '192.168.0.50'))
-        self.assertEqual(len(saved), 1)
-        new = saved[0]
-        self.assertIs(m.auth, new)
-        self.assertEqual(len(new.credentials_salt), 32)
-        self.assertNotEqual(new.credentials_sha256, PeerAuth.digest_credentials(E, b'secret'))
-        self.assertTrue(m._login_ok(w.Connect('dev', E, b'secret', 60), '192.168.0.50'))
-        self.assertFalse(m._login_ok(w.Connect('dev', E, b'wrong', 60), '192.168.0.50'))
-        self.assertEqual(len(saved), 1)  # upgraded only once
+        m.auth = None
+        m.open_pairing(60)
 
-    def test_salted_enrollment_uses_fresh_key(self):
+        async def finish_after_window_closes(operation, connect):
+            m.close_pairing()
+            return await LocalMQTT._credential_work(operation, connect)
+
+        m._credential_work = finish_after_window_closes
+        self.assertFalse(await m._login_ok(w.Connect('dev', E, b'secret', 60), '192.168.0.50'))
+        self.assertIsNone(m.auth)
+        self.assertEqual(saved, [])
+
+    def test_salted_enrollment_uses_fresh_salt(self):
         c = w.Connect('dev', E, b'secret', 60)
         a, b = PeerAuth.enroll(c), PeerAuth.enroll(c)
         self.assertNotEqual(a.credentials_salt, b.credentials_salt)
-        self.assertNotEqual(a.credentials_sha256, b.credentials_sha256)
+        self.assertNotEqual(a.credential_digest, b.credential_digest)
         self.assertTrue(a.accepts(c) and b.accepts(c))
+        self.assertFalse(a.accepts(w.Connect('dev', E, b'wrong', 60)))
         with self.assertRaises(ValueError):
-            PeerAuth('dev', credentials_sha256=a.credentials_sha256, credentials_salt=b'short')
+            PeerAuth('dev', credential_digest=a.credential_digest, credentials_salt=b'short')
 
     def test_runtime_binds_pairing_to_configured_ip(self):
         from custom_components.cosa_local.ha_runtime import EntryRuntime

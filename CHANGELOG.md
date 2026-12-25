@@ -2,6 +2,11 @@
 
 0.13.6, 0.13.13 ve 1.2.1 ayrı sürümler olarak yayımlanmadı.
 
+## 2.0.1
+
+- Cihazın yerel MQTT giriş doğrulayıcısı her eşleşmede rastgele tuz ve 600.000 PBKDF2-HMAC-SHA256 yinelemesiyle oluşturulur.
+- Güncellemeden sonra cihazı [bir kez yeniden eşleştirin](docs/kurulum.md#güncelleme). Entegrasyon kaydı, program ve istatistikler korunur.
+
 ## 2.0.0
 
 Sadeleşme ve sağlamlık sürümü. Panelin görünümü, düğmeleri ve ayarları aynıdır; güncelledikten sonra bir şey yapmanız gerekmez.

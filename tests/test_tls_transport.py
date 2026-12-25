@@ -124,9 +124,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         await self.store.provision_new()
         await self.store.save_pending(False)
         self.password = secrets.token_bytes(32)
-        self.auth = PeerAuth(
-            'fixture-client', credentials_sha256=PeerAuth.digest_credentials('fixture-user', self.password)
-        )
+        self.auth = PeerAuth.enroll(w.Connect('fixture-client', 'fixture-user', self.password, 60))
         self.t = None
         self.clients = []
 
@@ -707,11 +705,11 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
     async def test_configuration_guards(self):
         for digest in (None, b'short', 'x' * 32):
             with self.assertRaises(ValueError):
-                PeerAuth('fixture-client', credentials_sha256=digest)
+                PeerAuth('fixture-client', credential_digest=digest, credentials_salt=b's' * 32)
         with self.assertRaises(ValueError):
-            PeerAuth('', credentials_sha256=b'x' * 32)
+            PeerAuth('', credential_digest=b'x' * 32, credentials_salt=b's' * 32)
         with self.assertRaises(ValueError):
-            PeerAuth('fixture-client', credentials_sha256=b'x' * 32, credentials_salt=b'short')
+            PeerAuth('fixture-client', credential_digest=b'x' * 32, credentials_salt=b'short')
         other = p.DeviceIdentity('d' * 24, ID.receiver, ID.node)
         client = ssl.create_default_context()
         for identity, context, limits in (

@@ -1,13 +1,16 @@
 """Changing the HA listen address in the private device store (no HA needed)."""
 
 import ipaddress
+import json
 import os
 import tempfile
 import unittest
 
 from custom_components.cosa_local.device_store import MAX_FILE, DeviceStore, StoreError, write_private
+from custom_components.cosa_local.protocol_core import mqtt_wire as w
 from custom_components.cosa_local.protocol_core.bootstrap import import_bootstrap
-from tests.test_local_auto import bootstrap
+from custom_components.cosa_local.protocol_core.transport import PeerAuth
+from tests.test_local_auto import E, bootstrap
 
 
 def san_addresses(pem):
@@ -34,7 +37,7 @@ class ChangeHostTests(unittest.TestCase):
         profile = self.store.load()
         profile['peer'] = {
             'client_id': 'cosa-client',
-            'credential_digest_sha256': 'ab' * 32,
+            'credential_pbkdf2_sha256': 'ab' * 32,
             'credential_salt': 'cd' * 32,
         }
         self.store.save(profile)
@@ -88,6 +91,35 @@ class StoreRecoveryTests(unittest.TestCase):
 
     def test_missing_state_is_not_a_warning(self):
         self.assertIsNone(self.store.load_state())
+
+    def test_legacy_verifier_is_discarded_without_losing_profile_or_state(self):
+        original = self.store.load()
+        state = {'endpoint': {'customTemperature': 22.4}}
+        self.store.save_state(state)
+        for salt in ({}, {'credential_salt': 'bc' * 32}):
+            legacy = {**original, 'peer': {'client_id': 'cosa-client', 'credential_digest_sha256': 'ab' * 32, **salt}}
+            write_private(self.store.directory, 'device.json', json.dumps(legacy).encode())
+            with self.assertLogs('custom_components.cosa_local.device_store', 'WARNING'):
+                loaded = self.store.load()
+            self.assertEqual(loaded, {**original, 'peer': None, 'pairing_required': True})
+            self.assertEqual(json.loads(self.read('device.json')), loaded)
+            self.assertIsNone(self.store.peer_auth(loaded))
+            self.assertEqual(self.store.load_state(), state)
+
+    def test_persisted_enrollment_checks_the_device_credentials(self):
+        connect = w.Connect('cosa-client', E, b'fixture-secret', 60)
+        auth = PeerAuth.enroll(connect)
+        profile = self.store.load()
+        profile['peer'] = {
+            'client_id': auth.client_id,
+            'credential_pbkdf2_sha256': auth.credential_digest.hex(),
+            'credential_salt': auth.credentials_salt.hex(),
+        }
+        self.store.save(profile)
+        restored = self.store.peer_auth(self.store.load())
+        self.assertIsNotNone(restored)
+        self.assertTrue(restored.accepts(connect))
+        self.assertFalse(restored.accepts(w.Connect('cosa-client', E, b'other-secret', 60)))
 
     @unittest.skipUnless(os.path.isdir('/proc/self/fd'), 'TLS files are opened through /proc (Linux)')
     def test_mismatched_certificate_and_key_are_replaced(self):

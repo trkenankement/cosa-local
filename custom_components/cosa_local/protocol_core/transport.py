@@ -56,27 +56,24 @@ class PeerAuth:
     """Login of the paired device; a client ID alone is NOT authentication."""
 
     client_id: str
-    credentials_sha256: bytes = field(repr=False)
-    # Random per-entry key: the stored digest is HMAC-SHA256 instead of a bare hash.
-    credentials_salt: bytes | None = field(default=None, repr=False)
+    credential_digest: bytes = field(repr=False)
+    credentials_salt: bytes = field(repr=False)
 
     def __post_init__(self):
         if not isinstance(self.client_id, str) or not self.client_id or len(self.client_id) > 128:
             raise ValueError('invalid enrollment')
-        if type(self.credentials_sha256) is not bytes or len(self.credentials_sha256) != 32:
+        if type(self.credential_digest) is not bytes or len(self.credential_digest) != 32:
             raise ValueError('invalid enrollment digest')
-        if self.credentials_salt is not None and (
-            type(self.credentials_salt) is not bytes or len(self.credentials_salt) != 32
-        ):
+        if type(self.credentials_salt) is not bytes or len(self.credentials_salt) != 32:
             raise ValueError('invalid enrollment salt')
 
     @staticmethod
-    def digest_credentials(username: str | None, password: bytes | None, salt: bytes | None = None) -> bytes:
-        # Use a high-entropy locally enrolled password. Never print or persist it.
+    def digest_credentials(username: str | None, password: bytes | None, salt: bytes) -> bytes:
+        # The work factor is part of the stored PBKDF2 format.
         if not username or not isinstance(password, bytes) or not password:
             raise ValueError('credentials required')
         data = w.text_field(username) + w.field_bytes(password)
-        return hmac.new(salt, data, hashlib.sha256).digest() if salt is not None else hashlib.sha256(data).digest()
+        return hashlib.pbkdf2_hmac('sha256', data, salt, 600_000, dklen=32)
 
     @classmethod
     def enroll(cls, connect: w.Connect) -> 'PeerAuth':
@@ -84,7 +81,7 @@ class PeerAuth:
         salt = os.urandom(32)
         return cls(
             connect.client_id,
-            credentials_sha256=cls.digest_credentials(connect.username, connect.password, salt),
+            credential_digest=cls.digest_credentials(connect.username, connect.password, salt),
             credentials_salt=salt,
         )
 
@@ -97,7 +94,7 @@ class PeerAuth:
             digest = self.digest_credentials(connect.username, connect.password, self.credentials_salt)
         except ValueError:
             return False
-        return hmac.compare_digest(digest, self.credentials_sha256)
+        return hmac.compare_digest(digest, self.credential_digest)
 
 
 def server_context(certfile: str, keyfile: str) -> ssl.SSLContext:
@@ -220,6 +217,7 @@ class LocalMQTT:
         self._pairing_peer: str | None = None  # optional source IP the pairing is bound to
         self._trusted_peer: str | None = None  # device's LAN IP: never evicted by other hosts
         self._previous_auth: PeerAuth | None = None  # kept while a re-pair window is open
+        self._auth_lock = asyncio.Lock()
         self._evicted: dict = {}  # cancelled pre-auth connections still shutting down
         self._on_paired = on_paired
         self._on_state = on_state
@@ -282,13 +280,20 @@ class LocalMQTT:
             self.auth is not None and s is not None and s.task is self._task and s.peer is not None and peer == s.peer
         )
 
-    def _takeover_ok(self, connect: w.Connect, peer: str | None) -> bool:
+    async def _takeover_ok(self, connect: w.Connect, peer: str | None) -> bool:
         """A live session yields only to the paired device itself (MQTT 3.1.1 §3.1.4-2).
 
-        Unlike _login_ok this never pairs, restores a previous pairing or
-        upgrades a digest: during a pairing window no takeover happens.
+        During a pairing window no takeover happens.
         """
-        return self.auth is not None and self._takeover_candidate(peer) and self.auth.accepts(connect)
+        auth, session = self.auth, self._session
+        if auth is None or not self._takeover_candidate(peer):
+            return False
+        return (
+            await self._credential_work(auth.accepts, connect)
+            and self.auth is auth
+            and self._session is session
+            and self._takeover_candidate(peer)
+        )
 
     async def _take_over(self) -> bool:
         """Close the live session, then let the caller start a fresh one."""
@@ -358,41 +363,52 @@ class LocalMQTT:
             self._pairing_peer = None
             self._restore_expired_pairing()
 
-    def _login_ok(self, connect: w.Connect, peer) -> bool:
+    @staticmethod
+    async def _credential_work(operation, connect):
+        # Keep the event loop responsive. A cancelled connection still occupies
+        # its authentication slot until the worker finishes.
+        work = asyncio.create_task(asyncio.to_thread(operation, connect))
+        try:
+            return await asyncio.shield(work)
+        except asyncio.CancelledError:
+            await asyncio.gather(work, return_exceptions=True)
+            raise
+
+    async def _login_ok(self, connect: w.Connect, peer: str | None) -> bool:
         self._restore_expired_pairing()
-        if self.auth is not None:
-            ok = self.auth.accepts(connect)
-            if ok and peer:
+        auth, previous, until = self.auth, self._previous_auth, self._pairing_until
+        if auth is not None:
+            if not await self._credential_work(auth.accepts, connect) or self.auth is not auth:
+                return False
+            if peer:
                 self._trusted_peer = peer
-            if ok and self.auth.credentials_salt is None and self._on_paired is not None:
-                # One-time upgrade of an unsalted digest, using the login just verified.
-                try:
-                    self.auth = PeerAuth.enroll(connect)
-                    self._on_paired(self.auth)
-                except ValueError:
-                    pass
-            return ok
-        if self._previous_auth is not None and self._previous_auth.accepts(connect):
-            # The paired device came back during a re-pair window: keep it.
-            self.auth, self._previous_auth, self._pairing_until = self._previous_auth, None, None
-            self._trusted_peer = peer or self._trusted_peer
             return True
-        return self._pair(connect, peer)
+        if previous is not None:
+            matches = await self._credential_work(previous.accepts, connect)
+            if self.auth is not None or self._previous_auth is not previous or self._pairing_until != until:
+                return False
+            if matches:
+                # The paired device came back during a re-pair window: keep it.
+                self.auth, self._previous_auth, self._pairing_until = previous, None, None
+                self._trusted_peer = peer or self._trusted_peer
+                return True
+        return await self._pair(connect, peer)
 
     def bind_pairing(self, ip: str) -> None:
         """Accept the pairing login only from this LAN address (the provisioned device)."""
         self._pairing_peer = str(ipaddress.IPv4Address(ip))
         self._trusted_peer = self._pairing_peer
 
-    def _pair(self, connect: w.Connect, peer: str | None = None) -> bool:
+    async def _pair(self, connect: w.Connect, peer: str | None = None) -> bool:
         """Trust on first use, scoped to the enrolled endpoint and a time window.
 
         The device logs in with its endpoint id as user name and a device
-        secret. Only a SHA-256 digest is kept; the secret is never stored.
+        secret. Only a salted PBKDF2 verifier is kept.
         """
         if not self.pairing or not connect.username or not connect.password:
             return False
-        if self._pairing_peer is not None and peer != self._pairing_peer:
+        until, bound_peer = self._pairing_until, self._pairing_peer
+        if bound_peer is not None and peer != bound_peer:
             # Most often the device got a new address from DHCP: say how to fix it.
             _LOGGER.warning(
                 'Cosa Local: pairing login refused from another LAN address; '
@@ -402,8 +418,10 @@ class LocalMQTT:
         if not hmac.compare_digest(connect.username.encode(), self.identity.endpoint.encode()):
             return False
         try:
-            auth = PeerAuth.enroll(connect)
+            auth = await self._credential_work(PeerAuth.enroll, connect)
         except ValueError:
+            return False
+        if not self.pairing or self._pairing_until != until or self._pairing_peer != bound_peer:
             return False
         self.auth = auth
         self._previous_auth = None
@@ -645,11 +663,13 @@ class LocalMQTT:
         tls = writer.get_extra_info('ssl_object')
         # A live session is never displaced by an unauthenticated or
         # differently authenticated login, nor by a pairing login.
-        live = bool(self._task and not self._task.done())
-        if tls and (self._takeover_ok(connect, peer) if live else self._login_ok(connect, peer)):
-            # Live: the paired device logged in again from the same address;
-            # its previous connection is dead or about to be.
-            return await self._take_over() if live else True
+        async with self._auth_lock:
+            live = bool(self._task and not self._task.done())
+            if tls and not (self._closing or self._stopped):
+                if live and await self._takeover_ok(connect, peer):
+                    return await self._take_over()
+                if not live and await self._login_ok(connect, peer):
+                    return True
         self._log_refused(live)
         if not live:
             # While a session is alive the newcomer is only closed, as before.
