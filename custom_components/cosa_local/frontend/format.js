@@ -57,9 +57,10 @@ export class Formatter {
     return `${days} ${this.units.days} ${Math.floor((seconds % 86400) / 3600)} ${this.units.hours}`;
   }
 
+  /** 24 hours in every language, like the weekly program. */
   time(date, options = {}) {
     try {
-      return date.toLocaleTimeString(this.language, { ...options, ...(this.zone ? { timeZone: this.zone } : {}) });
+      return date.toLocaleTimeString(this.language, { ...options, hourCycle: 'h23', ...(this.zone ? { timeZone: this.zone } : {}) });
     } catch {
       return '—'; // a time zone that this browser does not know
     }

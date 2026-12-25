@@ -7,8 +7,8 @@ from panel_page import DESKTOP, FULL, PHONE, TABS, commands, tab  # noqa: E402
 from playwright.sync_api import expect  # noqa: E402
 
 
-def device(open_panel, setup=FULL, language='tr', size=DESKTOP):
-    page = open_panel(size, setup=setup, language=language)
+def device(open_panel, setup=FULL, language='tr', size=DESKTOP, now=None):
+    page = open_panel(size, setup=setup, language=language, now=now)
     tab(page, 'device')
     return page
 
@@ -115,3 +115,52 @@ def test_tab_reaches_every_control_in_reading_order(open_panel, size):
 def test_no_line_above_the_only_setting(open_panel):
     page = device(open_panel, FULL + 'online=false;')
     assert page.locator('.panelPrefs').evaluate('e=>getComputedStyle(e).borderTopWidth') == '0px'
+
+
+# ---- a boiler entity is written by Home Assistant, or the boiler is set by hand
+
+WRITTEN = FULL + 'delete flow.manual;delete flow.boiler_set;flow.advice=null;flow.recommended=47.6;'
+
+
+@pytest.mark.parametrize(
+    ('language', 'plan', 'now', 'next_write'),
+    [
+        ('tr', '{boiler_now:52,next_write_at:1782220800}', '52 °C', 'Kombiye yazılacak: 16:20'),
+        ('en', '{boiler_now:52,next_write_at:1782220800}', '52 °C', 'Next write to the boiler: 16:20'),
+        (
+            'tr',
+            '{boiler_now:47.5,next_write_at:null}',
+            '47,5 °C',
+            'Kombideki değer öneriye uygun, yazılacak bir şey yok.',
+        ),
+        ('tr', '{boiler_now:null,next_write_at:null}', '—', None),
+        ('tr', '{boiler_now:52,next_write_at:null}', '52 °C', None),  # an open window, for example
+    ],
+)
+def test_the_boiler_entity_shows_its_value_and_the_next_write(open_panel, language, plan, now, next_write):
+    page = device(open_panel, WRITTEN + f'Object.assign(flow,{plan});', language, now='2026-06-23T13:12:00Z')
+    expect(page.locator('#boiler-now b')).to_have_text(now)
+    if next_write:
+        expect(page.locator('#boiler-next')).to_have_text(next_write)
+    else:
+        expect(page.locator('#boiler-next')).to_have_count(0)
+
+
+def test_an_older_backend_does_not_tell_the_value_of_the_boiler_entity(open_panel):
+    page = device(open_panel, WRITTEN)
+    expect(page.locator('.flowAdvice')).to_contain_text('47,6 °C')
+    expect(page.locator('#boiler-now, #boiler-next')).to_have_count(0)
+
+
+def test_a_value_that_is_good_enough_is_the_reason_for_the_recommendation(open_panel):
+    """The recommendation keeps a value that covers the week, so it can follow the one that the user enters."""
+    page = device(
+        open_panel,
+        FULL
+        + """Object.assign(flow,{manual:50,boiler_set:46,advice:'raise'});fakeHass.callService=async(d,s,{value})=>{
+          Object.assign(flow,value>=47?{manual:value,boiler_set:value,advice:null}:{boiler_set:value});};""",
+    )
+    expect(page.locator('#boiler-hint')).to_have_text('Kombiyi 50 °C’ye çıkarın.')
+    page.locator('#boiler-inc').click()
+    expect(page.locator('.flowAdvice .fact').first).to_contain_text('47 °C')
+    expect(page.locator('#boiler-hint')).to_have_text('Kombideki 47 °C bu hafta için yeterli, değiştirmeniz gerekmez.')

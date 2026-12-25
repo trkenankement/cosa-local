@@ -830,6 +830,15 @@ const TABLE = {
     advice: ['Öneri', 'Recommended'],
     current: ['Kombide', 'On the boiler'],
     raise: [value => `Kombiyi ${value}’ye çıkarın.`, value => `Raise the boiler to ${value}.`],
+    enough: [
+      value => `Kombideki ${value} bu hafta için yeterli, değiştirmeniz gerekmez.`,
+      value => `The ${value} on the boiler is enough for this week, no need to change it.`,
+    ],
+    nextWrite: [time => `Kombiye yazılacak: ${time}`, time => `Next write to the boiler: ${time}`],
+    nothingToWrite: [
+      'Kombideki değer öneriye uygun, yazılacak bir şey yok.',
+      'The boiler has the recommended value, there is nothing to write.',
+    ],
     lower: [value => `Kombiyi ${value}’ye düşürebilirsiniz.`, value => `You can lower the boiler to ${value}.`],
     didFollow: [value => `Öneriyi kombiye girdim (${value})`, value => `I set the boiler to ${value}`],
     recordQuestion: [
