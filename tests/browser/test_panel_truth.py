@@ -1,9 +1,11 @@
 """What the panel says stays true: after a lost connection, a change by hand or a restart of Home Assistant."""
 
+import re
+
 import pytest
 
 pytest.importorskip('playwright', reason='needs playwright and Chromium (CI "browser" job)')
-from panel_page import BY_HA, TABS, commands, paint, poll, status, tab  # noqa: E402
+from panel_page import BY_HA, FULL, PHONE, TABS, commands, paint, poll, status, tab  # noqa: E402
 from playwright.sync_api import expect  # noqa: E402
 
 # From now on nothing answers, as after a lost connection. ``applied``: what the thermostat did before.
@@ -267,3 +269,77 @@ def test_the_open_panel_follows_a_new_name_and_a_removed_device(open_panel):
     poll(page)
     expect(page.locator('#target-dial')).to_have_count(0)
     expect(page.locator('main')).to_contain_text('entegrasyonu eklenmemiş')
+
+
+# ---- one explanation at a time
+
+
+@pytest.mark.parametrize('mode', ['station', 'auto'])
+def test_the_locked_ventilation_says_why_in_another_mode(open_panel, mode):
+    page = open_panel(setup=f"mode='{mode}';")
+    expect(page.locator('#ventilation')).to_be_disabled()
+    expect(page.locator('#ventilationNote')).to_contain_text('haftalık programı ya da bir profili seçin')
+
+
+@pytest.mark.parametrize(
+    ('next_change', 'text'),
+    [
+        ("{day:0,slot:28,profile:'home'}", 'Sonra haftalık program devam eder.'),
+        ('null', 'Sonra önceki ayara dönülür.'),
+    ],
+)
+def test_ventilation_says_what_follows(open_panel, next_change, text):
+    page = open_panel(
+        setup=f"""mode='ventilation';const plain=fakeHass.callWS;fakeHass.callWS=async m=>{{const a=await plain(m);
+        if(a.control)Object.assign(a.control,{{ventilation:true,rollback_at:'2026-12-24T09:00:00Z',next_change:{next_change}}});return a;}};"""
+    )
+    expect(page.locator('#ventilationNote')).to_contain_text(text)
+
+
+def test_an_open_window_has_one_end(open_panel):
+    page = open_panel(
+        setup="""mode='ventilation';const plain=fakeHass.callWS;fakeHass.callWS=async m=>{const a=await plain(m);
+        if(a.control)Object.assign(a.control,{ventilation:true,window_detected:true,rollback_at:'2026-12-24T09:00:00Z'});return a;};"""
+    )
+    expect(page.locator('#windowOpen')).to_be_visible()
+    expect(page.locator('main')).not_to_contain_text('saatinde biter')
+
+
+def test_a_lost_home_assistant_is_not_shown_as_connected(page):
+    expect(page.locator('.localStatus')).to_have_text('Bağlı')
+    page.evaluate('ui().hass={...fakeHass,connected:false}')
+    expect(page.locator('.localStatus')).to_have_text('Home Assistant yok')
+    expect(page.locator('.localStatus')).to_have_class('localStatus offline')
+    page.evaluate('ui().hass=fakeHass')
+    expect(page.locator('.localStatus')).to_have_text('Bağlı')
+
+
+def test_trying_again_names_the_value(page):
+    page.evaluate("refuse='cosa_unavailable'")
+    page.locator('#profile-sleep').click()
+    expect(page.locator('#status-retry')).to_have_text('Yeniden dene: Uyku')
+    page.evaluate("refuse='cosa_unavailable'")
+    page.locator('#target-inc').click()
+    expect(page.locator('#status-retry')).to_have_text(re.compile(r'Yeniden dene: \d\d,\d °C'))
+
+
+@pytest.mark.parametrize('failure', ["refuse='cosa_unavailable'", 'losesReply=true'])
+def test_a_thermostat_lost_after_a_click_is_one_box(page, failure):
+    page.evaluate(failure + ';')
+    page.evaluate(
+        '()=>{const run=fakeHass.callWS;fakeHass.callWS=m=>{if(isCommand(m.type))online=false;return run(m);};}'
+    )
+    page.locator('#profile-sleep').click()
+    expect(page.locator('#no-device')).to_be_visible()
+    expect(page.locator('#panelStatus, .notice')).to_have_count(0)
+    expect(page.locator('#no-device')).to_contain_text(
+        'Profil değişikliği ' + ('gönderilemedi' if 'refuse' in failure else 'gönderildi ama termostat onaylamadı')
+    )
+
+
+def test_the_room_stays_inside_the_dial_with_large_letters(open_panel):
+    page = open_panel(PHONE, setup=FULL)
+    page.evaluate("document.documentElement.style.fontSize='200%'")
+    gap = page.evaluate("""()=>{const s=ui().shadowRoot,r=s.querySelector('.roomNow').getBoundingClientRect(),
+      d=s.querySelector('.dialText').getBoundingClientRect();return [r.width/d.width,r.height];}""")
+    assert gap[0] < 0.58

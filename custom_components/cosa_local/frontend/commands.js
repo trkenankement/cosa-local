@@ -36,6 +36,7 @@ export class Commands {
         retry: () => this.control(operation, parameters, { okText, slot, button }), // with the state the user sees then
         okText: okText ?? result.confirmed,
         sameText: result.alreadySet,
+        value: valueText(panel, parameters),
         wanted: wantedState(panel.view, operation, parameters),
         half: operation === 'manual_target' ? halfState(panel.view, parameters.value) : undefined,
         quiet: SHOWS_SENDING_ITSELF.includes(operation),
@@ -113,4 +114,11 @@ function wantedState(before, operation, parameters) {
     window_duration: view => view.control.duration === parameters.minutes,
     pid_window: view => isNear(view.pid?.pidWindowLow, parameters.low) && isNear(view.pid?.pidWindowHigh, parameters.high),
   }[operation];
+}
+
+/** What a command sets, in words for its button; nothing for a plain on or off. */
+function valueText({ format, t }, { value, profile, minutes }) {
+  if (value !== undefined) return format.celsius(value);
+  if (profile) return t.profile[profile];
+  return minutes ? `${minutes} ${t.unit.minutes}` : null;
 }

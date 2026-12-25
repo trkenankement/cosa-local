@@ -135,7 +135,7 @@ def test_each_operation_and_code_has_its_own_text(open_panel, language):
             texts[code, operation] = page.evaluate(
                 """async([code,operation,parameters])=>{
               refuse=code;await ui().commands.control(operation,parameters);
-              return ui().shadowRoot.querySelector('#panelStatus').textContent;
+              return ui().shadowRoot.querySelector('#panelStatus .statusText').textContent;
             }""",
                 [code, operation, parameters],
             )
@@ -197,7 +197,8 @@ def test_error_survives_a_lost_connection(page):
     page.evaluate('online=false')
     poll(page)
     expect(page.locator('.localStatus')).to_have_text('Bağlı değil')
-    expect(status(page)).to_contain_text('gönderilemedi')
+    expect(page.locator('#no-device')).to_contain_text('gönderilemedi')  # one box: the card tells it
+    expect(status(page)).to_have_count(0)
     page.evaluate('online=true')
     poll(page)
     expect(page.locator('.localStatus')).to_have_text('Bağlı')
@@ -298,8 +299,10 @@ def test_unconfirmed_program_is_explained_once(open_panel, connected):
     if not connected:
         page.evaluate('online=false')
         poll(page)
-        expect(page.locator('#pendingNotice')).to_contain_text('Termostat bağlı değil')
-    expect(page.locator('#pendingNotice')).to_have_count(1)
+        expect(page.locator('#no-device')).to_contain_text('termostat onaylamadı')
+        expect(page.get_by_text('Taslağınız duruyor')).to_have_count(1)
+        expect(status(page)).to_have_count(0)
+    expect(page.locator('#pendingNotice')).to_have_count(1 if connected else 0)
     expect(page.locator('#panelMessage')).to_have_count(0)
     expect(page.get_by_text('Son ayar doğrulanana kadar')).to_have_count(0)
     expect(page.get_by_role('button', name='Termostattan doğrula')).to_have_count(1 if connected else 0)

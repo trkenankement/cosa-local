@@ -98,7 +98,7 @@ class CosaLocalPanel extends HTMLElement {
       this.#endVisit();
       this.stats.resetPeriod();
       this.render();
-    } else if (before?.language !== value?.language || wasDark !== this.classList.contains('dark')) this.render();
+    } else if (before?.language !== value?.language || before?.connected !== value?.connected || wasDark !== this.classList.contains('dark')) this.render();
     const menu = this.shadowRoot.querySelector('ha-menu-button');
     if (menu) menu.hass = value;
     this.#start();

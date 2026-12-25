@@ -32,7 +32,7 @@ function pageContent(panel) {
     message && h('p.notice', {
       id: 'panelMessage', class: isFailure(message) ? 'error' : '', 'aria-hidden': 'true',
     }, messageText(panel, message)),
-    !feedback.explainsPending() && resync.notice(),
+    !feedback.isExplained() && resync.notice(),
     feedback.aboveTab(),
     h('div.tabPanel', { key: 'tab-' + panel.tab, id: 'tabpanel', role: 'tabpanel', 'aria-labelledby': 'tab-' + panel.tab }, tab),
     footer(panel),
@@ -84,6 +84,7 @@ function connectionPill(panel) {
 
 function connectionState(panel) {
   const { view, busy, resync } = panel;
+  if (panel.hass?.connected === false) return ['noHomeAssistant', 'offline'];
   const { connected, live_ready: ready } = view?.status ?? {};
   if (panel.isPending() && (resync.isRunning || connected === true)) return ['waiting', 'waiting'];
   if (isSimulation(panel)) return ['simulation', 'sim'];

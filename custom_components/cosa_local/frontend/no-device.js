@@ -10,9 +10,10 @@ export function noDeviceCard(panel, note) {
   const { view, busy } = panel;
   const isFirstRead = panel.isLoaded && !view && busy;
   const { title, lines, icon = 'wifi', actions = [] } = isFirstRead ? { title: panel.t.general.checking, lines: [] } : explain(panel);
+  const isOffline = panel.isLoaded && view && view.status?.connected !== true;
   return h('section.surface.noDevice', { id: 'no-device' },
     glyph(icon), h('h2', null, title), lines.filter(Boolean).map(line => h('p', null, line)),
-    note && h('p', null, note), view && readings(panel), h('div.actions', null, actions));
+    isOffline ? panel.feedback.inCard(note) : note && h('p', null, note), view && readings(panel), h('div.actions', null, actions));
 }
 
 /** Never seen since Home Assistant started: this can be a new thermostat or one that is only off. */

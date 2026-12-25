@@ -24,7 +24,8 @@ export const GENERAL = `
 .dialHandle.held { cursor: grabbing; border-width: 7px; }
 .dialText { position: absolute; inset: 24% 0 auto; display: grid; justify-items: center; pointer-events: none; }
 .target { font-size: min(3.5rem, 74px); line-height: 1.05; letter-spacing: -1px; }
-.roomNow { font-size: 1rem; }
+/* Between the ends of the ring there is room for this much, however large the letters are elsewhere. */
+.roomNow { font-size: min(1rem, 21px); }
 .dialSteps { display: flex; align-items: center; gap: var(--space-2); margin-top: -44px; z-index: 1; }
 .dialSteps button { width: 52px; height: 52px; padding: 0; border-radius: 50%; background: var(--card); font-size: 1.625rem; line-height: 1; }
 .dialSteps .sending { min-width: 5.5em; }

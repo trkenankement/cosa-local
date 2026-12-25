@@ -45,6 +45,7 @@ const TABLE = {
     sending: ['Gönderiliyor…', 'Sending…'],
     details: ['Ayrıntılar', 'Details'],
     tryAgain: ['Yeniden dene', 'Try again'],
+    tryAgainWith: [value => `Yeniden dene: ${value}`, value => `Try again: ${value}`],
     retry: ['Yeniden dene', 'Retry'],
   },
 
@@ -102,6 +103,7 @@ const TABLE = {
     discardAndChange: ['Sil ve geç', 'Discard and switch'],
     pill: {
       connected: ['Bağlı', 'Connected'],
+      noHomeAssistant: ['Home Assistant yok', 'No Home Assistant'],
       simulation: ['Simülasyon', 'Simulation'],
       disconnected: ['Bağlı değil', 'Disconnected'],
       reading: ['Okunuyor…', 'Reading…'],
@@ -274,6 +276,14 @@ const TABLE = {
     startVentilation: [time => `${time} aç`, time => `Start ${time}`],
     stopVentilation: ['Kapat', 'Stop'],
     ventilationUntil: [time => `Açık, ${time} saatinde biter`, time => `On, ends at ${time}`],
+    ventilationThen: {
+      program: ['Sonra haftalık program devam eder.', 'Then the weekly program goes on.'],
+      before: ['Sonra önceki ayara dönülür.', 'Then the setting from before returns.'],
+    },
+    ventilationOtherMode: [
+      'Açmak için önce yukarıdan haftalık programı ya da bir profili seçin.',
+      'To start it, first choose the weekly program or a preset above.',
+    ],
     ventilationNeedsDetection: [
       'Önce Cihaz sekmesinde “Açık pencere algılama” ayarını açın.',
       'First switch on “Open window detection” in the Device tab.',

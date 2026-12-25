@@ -189,6 +189,8 @@ function ventilationCard(panel, control) {
   const { t: { general }, t } = panel;
   const { capabilities, ventilation, duration } = control;
   const needsDetection = !ventilation && capabilities.normal && !capabilities.ventilation_on && !control.detection;
+  const isBlockedByMode = !ventilation && !capabilities.ventilation_on && !capabilities.normal && isOtherMode(panel.view)
+    && !control.window_detected && !panel.isPending();
   const label = ventilation ? general.stopVentilation : general.startVentilation(`${duration} ${t.unit.minutes}`);
   return h('section.surface.ventCard', null, row('wind', general.ventilation, commandButton(panel, {
     type: ventilation ? 'button.primary' : 'button',
@@ -198,12 +200,15 @@ function ventilationCard(panel, control) {
     'aria-label': `${general.ventilation}: ${label}`,
     'aria-describedby': 'ventilationNote',
     content: label,
-  }), h('span', { id: 'ventilationNote' }, ventilation ? ventilationState(panel, control.rollback_at)
+  }), h('span', { id: 'ventilationNote' }, ventilation ? ventilationState(panel, control)
+    : isBlockedByMode ? general.ventilationOtherMode
     : needsDetection ? general.ventilationNeedsDetection : general.ventilationNote)));
 }
 
-function ventilationState({ t: { common, general }, format }, end) {
+function ventilationState({ t: { common, general }, format }, { rollback_at: end, next_change: next, window_detected: windowOpen }) {
+  if (windowOpen) return common.on; // the notice about the window says when it ends
   const time = typeof end === 'string' ? new Date(end) : null;
   if (!time || Number.isNaN(time.valueOf())) return common.on;
-  return general.ventilationUntil(format.time(time, { hour: '2-digit', minute: '2-digit' }));
+  const until = general.ventilationUntil(format.time(time, { hour: '2-digit', minute: '2-digit' }));
+  return `${until}. ${next ? general.ventilationThen.program : general.ventilationThen.before}`;
 }

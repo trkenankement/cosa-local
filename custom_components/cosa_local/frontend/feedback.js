@@ -13,6 +13,7 @@ export class Feedback {
   current = null;
   #panel;
   #timer;
+  #isInCard = false; // the card about the missing thermostat tells it
   #drawnInSlot = false;
 
   constructor(panel) {
@@ -120,6 +121,7 @@ export class Feedback {
 
   beginDrawing() {
     this.#drawnInSlot = false;
+    this.#isInCard = false;
   }
 
   /** The message that belongs to a control; to be drawn right after it. ``help`` is added to an error. */
@@ -127,6 +129,15 @@ export class Feedback {
     if (this.current?.slot !== slot || this.current.tab !== this.#panel.tab || !this.#isShown()) return null;
     this.#drawnInSlot = true;
     return this.#box(true, help);
+  }
+
+  /** For the card that stands in place of the controls: what became of the last command, so that one box says it all.
+      ``note``: what the card adds, unless the message says it too. */
+  inCard(note) {
+    this.#isInCard = true;
+    const said = this.current;
+    if (said?.tone === 'error' && said.tab === this.#panel.tab) return [h('p', { id: 'lastError' }, said.text), !said.text.includes(note) && noteLine(note)];
+    return [this.#panel.isPending() && this.#panel.resync.explanation(), noteLine(note)];
   }
 
   /** There is an error at this place in the tab. */
@@ -137,7 +148,13 @@ export class Feedback {
 
   /** The message above the tab, when its control is not on screen. */
   aboveTab() {
-    return this.current && !this.#drawnInSlot && this.#isShown() ? this.#box(false) : null;
+    const isInCard = this.#isInCard && this.current?.tone === 'error';
+    return this.current && !isInCard && !this.#drawnInSlot && this.#isShown() ? this.#box(false) : null;
+  }
+
+  /** Whether a box on the page already says why the settings are locked. */
+  isExplained() {
+    return this.#isInCard || this.explainsPending();
   }
 
   /** Whether the message at the control also explains the lock and offers to ask the thermostat: one box, one button. */
@@ -189,12 +206,13 @@ export class Feedback {
   }
 
   #retryButton() {
-    const { canRetry, retry, operation } = this.current;
+    const { canRetry, retry, operation, value } = this.current;
+    const { tryAgain, tryAgainWith } = this.#panel.t.common;
     const isUseless = operation === 'program' && !this.#panel.draft.canSave(); // compare first, or the draft is gone
     if (!canRetry || isUseless || this.#panel.isPending()) return null;
     return h('button', {
       id: 'status-retry', disabled: !this.#panel.commands.isPossible(), onclick: () => void retry(),
-    }, this.#panel.t.common.tryAgain);
+    }, value ? tryAgainWith(value) : tryAgain);
   }
 
   #close() {
@@ -202,6 +220,8 @@ export class Feedback {
     this.#panel.render();
   }
 }
+
+const noteLine = note => note && h('p', null, note);
 
 /** What a failed command was about. */
 function stateFor(operation, view) {
