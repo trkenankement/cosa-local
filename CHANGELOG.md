@@ -1,10 +1,15 @@
 # Sürüm notları
 
-0.13.6 ve 0.13.13 sürümleri yayımlanmadı.
+0.13.6, 0.13.13 ve 1.2.1 ayrı sürümler olarak yayımlanmadı.
+
+## 1.3.1
+
+- Havalandırma sırasında kart ve termostat penceresi artık program satırında “Havalandırma” yazar. Önceki profilin elle seçildiğini veya haftalık programın o anda çalıştığını göstermez.
+- Panel ve termostat penceresi tahmini bitişi saniyesiyle gösterir. Örneğin 17:21:59 tahmini artık 17:21 olarak görünmez.
 
 ## 1.3.0
 
-Isı karnesi, gaz ve faturalar, termostat penceresi ve ana ekran kartı. Panelin mevcut ekranları aynı kaldı; termostata yeni bir komut gönderilmez.
+Isı karnesi, gaz ve faturalar, termostat penceresi ve ana ekran kartı. Bu sürüm ayrıca 1.2.1 için hazırlanan havalandırma saati düzeltmesini içerir.
 
 ### İstatistik
 
@@ -19,7 +24,9 @@ Isı karnesi, gaz ve faturalar, termostat penceresi ve ana ekran kartı. Panelin
 - **Termostata dokununca açılan pencere** artık Cosa Local'in tasarımıyla gelir: aynı kadran, bugünün programı, profiller ve havalandırma. Kendi kartınızdan ya da başka bir yerden açmanız fark etmez. Güncellemeden sonra pencere boş görünürse sayfayı yenileyin.
 - Panolara eklenebilen **Cosa Local** kartı: bugünün programı, sıradaki değişim, + ve −, tek dokunuşla Program / Evde / Uyku / Dışarıda ve havalandırma. Büyük ve küçük boyu var. Ayrıca bir şey kurmak gerekmez. [Nasıl eklenir?](docs/kullanim.md#ana-ekran-kartı)
 
-## 1.2.1
+### Havalandırma
+
+- **Gerçek cihaz testi** — Cosa v5'te 15 dakikalık havalandırma 14 dakika 59,4 saniyede kendiliğinden bitti. Termostat haftalık programa döndü. [Ölçüm kaydı](docs/dogrulama.md#v130)
 
 - **Havalandırma süresi** — Cihazın saati ilerideyse havalandırma erken bitebiliyordu. Cosa Local artık bu bağlantıda son altı saat içinde ölçülen, en fazla 60 saniyelik `boot` saat farkını bitiş komutuna yansıtır. Cihazın saatini veya haftalık programını değiştirmez.
 - **Panel** — Cihazın geri bildirdiği saat iki denemede de gerçek bitişten bir dakikadan fazla ilerideydi. Panel artık Home Assistant'tan başlatılan ve cihazın onayladığı havalandırmanın tahmini bitişini gösterir. Bağlantı yenilendiyse veya tahmin geçtiyse yalnızca durum gösterilir. Bitişi cihazın mod değişikliği doğrular.

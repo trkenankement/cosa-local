@@ -100,6 +100,10 @@ Cihazı Home Assistant'a yönlendirmek tek başına yetmez. Modemden cihazın in
 - [Güvenlik](SECURITY.md) · [Katkı](CONTRIBUTING.md)
 - [Sürüm notları](CHANGELOG.md)
 
+## 1.3.0 gerçek cihaz testi
+
+Cosa v5 üzerinde 15 dakikalık havalandırma 14 dakika 59,4 saniyede kendiliğinden sona erdi. Termostat haftalık programa döndü. Güncellemeden sonra programın tamamını, kartın günlük programını ve gaz verilerinin okunmasını kontrol ettik. [Ölçümler ve sınırlar](docs/dogrulama.md#v130)
+
 ## 1.2.0 gerçek cihaz testi
 
 25 Aralık 2026'da Home Assistant 2026.12.3 üzerinde 1.1.0'dan 1.2.0'a güncelledik. Home Assistant yeniden başlayınca Cosa v5 kendiliğinden bağlandı. Yedi günlük program ve dört profil sıcaklığı korundu.
@@ -113,7 +117,7 @@ Bir, iki, beş ve yedi günlük değişiklikleri ayrı ayrı tek komutla kaydett
 - Gerçek cihaz denemeleri tek bir cihazla yapıldı: Cosa v5, `KKU1_230V`, yazılım 3.4.0. Diğer donanım ve yazılımlar doğrulanmadı.
 - Çocuk kilidi uzaktan değiştirilemez; resmî uygulamada da böyle bir seçenek yoktur.
 - Yerel saat hizmeti (DNS + 80 portu) ve uzun süreli kopmalar gerçek cihazda doğrulanmadı.
-- Havalandırma 15 dakika ayarında kendiliğinden bitti. [Bu denemede](docs/dogrulama.md#havalandırmanın-kendiliğinden-bitmesi) 14 dakika 37 saniye sürdü ve bildirilen bitiş saatinden önce sona erdi.
+- Havalandırmanın kendiliğinden bitişini yalnız 15 dakika ayarında denedik.
 - OpenTherm ile bağlı Cosa'larda su sıcaklığı alanları denenmedi.
 - Panel, termostatın ısı istediği süreyi gösterir; brülör süresini ya da gaz tüketimini ölçmez.
 
