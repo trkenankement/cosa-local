@@ -50,6 +50,8 @@ class StatisticsTests(unittest.TestCase):
         s.observe(self.t + 420, self.on)
         s.observe(self.t + 480, self.on)
         self.assertIsNone(mean())  # 180 of 240 seconds
+        s.hours[self.t][8] = 290  # a demand that began shortly before the period
+        self.assertIsNotNone(mean())
         s.hours[self.t][8] = 360  # cycle from before the period
         self.assertIsNone(mean())
 
@@ -103,6 +105,20 @@ class StatisticsTests(unittest.TestCase):
         restored.observe(self.t + 300, self.on)
         restored.observe(self.t + 360, self.on)
         self.assertEqual(restored.summary(1, 0.5, 'UTC', now=self.t + 360)['valid'], 120)
+
+    def comfort(self, *rooms, target=20.0, tolerance=0.5):
+        stats = LocalStatistics(now=self.t)
+        for i, room in enumerate([*rooms, rooms[-1]]):
+            stats.observe(self.t + 60 * i, (room, target, False, 'schedule', 'home', False))
+        report = LocalStatistics(stats.data(), now=self.t + 600).summary(1, tolerance, 'UTC', now=self.t + 600)
+        return round(report['comfort'], 3), round(report['above'], 3)
+
+    def test_a_home_that_is_warm_by_itself_is_comfortable(self):
+        self.assertEqual(self.comfort(22.4, 22.4), (1.0, 1.0))
+        self.assertEqual(self.comfort(20.2, 22.4), (1.0, 0.5))
+        self.assertEqual(self.comfort(19.0, 21.0), (0.5, 0.5))  # an hour with both sides is divided by their size
+        self.assertEqual(self.comfort(19.0, 20.0), (0.5, 0.0))
+        self.assertEqual(self.comfort(19.0), (0.0, 0.0))
 
     def test_away_excluded_from_comfort(self):
         s = self.stats

@@ -599,10 +599,14 @@ const TABLE = {
     noRecords: ['Bu dönem için kayıt yok.', 'No records for this period.'],
     comfort: ['Konfor', 'Comfort'],
     comfortText: [
-      (share, tolerance) => `Sürenin ${share} kadarında oda hedefe ±${tolerance} yakındı.`,
-      (share, tolerance) => `For ${share} of the time the room was within ±${tolerance} of target.`,
+      (share, tolerance) => `Sürenin ${share} kadarında oda yeterince sıcaktı: hedefte, üstünde ya da en çok ${tolerance} altında.`,
+      (share, tolerance) => `For ${share} of the time the room was warm enough: at the target, above it, or at most ${tolerance} below.`,
     ],
-    tolerance: ['Ne kadar fark “yakın” sayılsın?', 'How large a difference still counts as close?'],
+    warmer: [
+      (share, tolerance) => `Sürenin ${share} kadarında oda hedeften ${tolerance} ve daha fazla sıcaktı.`,
+      (share, tolerance) => `For ${share} of the time it was more than ${tolerance} above the target.`,
+    ],
+    tolerance: ['Hedefin ne kadar altı yeterli sayılsın?', 'How far below the target is still warm enough?'],
     meanRoom: ['Ortalama oda / hedef', 'Mean room / target'],
     below: ['Hedefin altında kalma', 'Below target'],
     above: ['Hedefin üstüne çıkma', 'Above target'],
@@ -610,8 +614,8 @@ const TABLE = {
     cycle: ['Ortalama tam çevrim süresi', 'Mean demand cycle'],
     recorded: ['Kayıtlı süre', 'Recorded time'],
     comfortNote: [
-      'Dışarıda, havalandırma ve kaydı olmayan süreler konfor hesabına katılmaz.',
-      'Away, ventilation and unrecorded time are left out of comfort.',
+      'Dışarıda, havalandırma ve kaydı olmayan süreler konfor hesabına katılmaz. Oda ısıtma olmadan hedefin üstünde kalırsa konfor düşmez.',
+      'Away, ventilation and unrecorded time are left out of comfort. A room that stays above the target without heating does not lower it.',
     ],
     demandNote: [
       'Süre, termostatın ısı talebini gösterir. Brülör süresi ve gaz tüketimi ayrıca ölçülmelidir.',
@@ -641,6 +645,10 @@ const TABLE = {
     needsOutdoor: [
       'Tahmin için en az 12 saatlik dış sıcaklık kaydı gerekiyor.',
       'At least 12 hours of outdoor temperature records are needed.',
+    ],
+    noHeating: [
+      'Bu dönemde neredeyse hiç ısıtma gerekmedi, hesaplanacak bir tasarruf yok.',
+      'Almost no heating was needed in this period, so there is no saving to estimate.',
     ],
     none: ['Bu dönem için tahmin yapılamadı.', 'No estimate for this period.'],
     preliminary: [

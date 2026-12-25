@@ -72,6 +72,16 @@ def _add_comfort(row, error, seconds):
         row[offset + 2] += max(0, error - tolerance) * seconds
 
 
+def _time_above(row, offset):
+    """Seconds of one hour with the room warmer than the target plus the tolerance.
+
+    An hour stores the time within the tolerance and the degree-seconds outside it
+    on either side. Only an hour with both sides, about one a day, is an estimate: divided by their size.
+    """
+    within, cold, hot = row[offset : offset + 3]
+    return max(0.0, row[2] - within) * hot / (hot + cold) if hot > 0 else 0.0
+
+
 class LocalStatistics:
     """UTC hourly aggregates. Intervals with missing data are never zero-filled."""
 
@@ -326,9 +336,17 @@ class LocalStatistics:
         total = [sum(r[i] for _, r in hours) for i in range(SIZE)]
         valid, heat, eligible, error, room, target, starts, cycles, cycle_seconds = total[:BASE]
         # A restart loses the beginning of a cycle. A cycle ending in this
-        # period may also include time before it. Reject unrepresentative totals.
-        representative = cycles >= MIN_CYCLES and heat > 0 and MIN_CYCLE_SHARE * heat <= cycle_seconds <= heat + 1
+        # period may also include time before it. Reject unrepresentative totals,
+        # but not a demand that merely ran a little over midnight.
+        representative = (
+            cycles >= MIN_CYCLES
+            and heat > 0
+            and MIN_CYCLE_SHARE * heat <= cycle_seconds
+            and MIN_CYCLE_SHARE * cycle_seconds <= heat
+        )
         offset = BASE + TOLERANCES.index(tolerance) * 3
+        # A heating thermostat cannot cool: a home that is warm by itself is not a loss of comfort.
+        above = sum(_time_above(r, offset) for _, r in hours)
         one_day = days in (1, 'yesterday') or (days == 'custom' and start == end)
         form = '%H:00' if one_day else '%Y-%m' if days == 365 else '%Y-%m-%d'
 
@@ -352,7 +370,8 @@ class LocalStatistics:
             'heat': round(heat) if valid else None,
             'ratio': heat / valid if valid else None,
             'coverage': min(1, valid / (now - first)) if now > first else None,
-            'comfort': total[offset] / eligible if eligible else None,
+            'comfort': min(1.0, (total[offset] + above) / eligible) if eligible else None,
+            'above': min(1.0, above / eligible) if eligible else None,
             'eligible': round(eligible),
             'mae': error / eligible if eligible else None,
             'cold': total[offset + 1] / 3600 if eligible else None,

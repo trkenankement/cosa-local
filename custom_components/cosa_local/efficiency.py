@@ -65,6 +65,8 @@ def schedule_saving(hours, comfort: float, gains: float) -> float | None:
     Uses the measured room temperature, so slow cool-down and recovery of a
     heavy building are counted as they really happened (not the setpoint).
     """
+    # A room above ``comfort`` was warm by itself and would have been as warm anyway.
+    hours = [(min(r, comfort), o, s) for r, o, s in hours]
     held = degree_hours([(comfort, o, s) for _r, o, s in hours], gains)
     if held <= 0:
         return None
@@ -129,6 +131,7 @@ def cycling_loss(burn_seconds: float | None) -> float | None:
 ASSUMED_GAINS = 2.8  # K; ASHRAE Fundamentals, typical home gains ~5 F
 MIN_OUTDOOR_HOURS = 12  # below this no estimate at all
 PRELIMINARY_HOURS = 72  # below this the estimate is marked as preliminary
+HARDLY_HEATED = 0.01  # share of the time with demand (a quarter of an hour a day); below it nothing was there to save
 
 
 def estimate(rows, flow_cfg, curve, comfort=None, current=None, cycle=None) -> dict:
@@ -141,6 +144,8 @@ def estimate(rows, flow_cfg, curve, comfort=None, current=None, cycle=None) -> d
     hours = [(room, out, osec) for _d, room, out, osec, _h, _v, _t in rows]
     if sum(s for *_x, s in hours) < MIN_OUTDOOR_HOURS * 3600:
         return {'available': False, 'reason': 'outdoor_history'}
+    if sum(r[4] for r in rows) < HARDLY_HEATED * sum(r[5] for r in rows):
+        return {'available': False, 'reason': 'no_heating'}
     days = {}
     for day, room, out, osec, heat, valid, _t in rows:
         acc = days.setdefault(day, [0.0, 0.0, 0.0, 0.0])

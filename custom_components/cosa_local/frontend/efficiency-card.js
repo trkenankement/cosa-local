@@ -9,7 +9,8 @@ export function efficiencyCard(panel, estimate) {
   const { t: { efficiency, unit }, format } = panel;
   const card = (...content) => h('section.surface', { id: 'stats-efficiency' }, h('h2', null, efficiency.heading), content);
   if (!estimate?.available) {
-    return card(h('p.small', null, estimate?.reason === 'outdoor_history' ? efficiency.needsOutdoor : efficiency.none));
+    const why = { outdoor_history: efficiency.needsOutdoor, no_heating: efficiency.noHeating };
+    return card(h('p.small', null, why[estimate?.reason] ?? efficiency.none));
   }
   const percent = value => format.percent(value, 1);
   return card(

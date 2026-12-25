@@ -67,6 +67,10 @@ class DemandTests(unittest.TestCase):
         saved = e.schedule_saving(hours, 21.0, 3.0)
         self.assertAlmostEqual(saved, 8 * 3 / (24 * 13))
 
+    def test_a_room_that_is_warm_by_itself_is_no_loss_of_the_schedule(self):
+        warm = [(22.4, 10.0, 3600)] * 24
+        self.assertEqual(e.schedule_saving(warm, 21.0, 3.0), 0.0)
+
     def test_signature_recovers_slope_and_gains(self):
         days = [(dt, 0.05 * (dt - 3.0)) for dt in range(5, 19)]
         fit = e.signature(days)
@@ -94,6 +98,12 @@ class EstimateTests(unittest.TestCase):
 
     def test_needs_half_a_day_of_outdoor_history(self):
         self.assertFalse(e.estimate(self.rows(hours=10), flow.DEFAULTS, self.curve)['available'])
+
+    def test_no_estimate_without_heating(self):
+        rows = [(*r[:4], 0.0, *r[5:]) for r in self.rows()]
+        self.assertEqual(e.estimate(rows, flow.DEFAULTS, self.curve)['reason'], 'no_heating')
+        rows[0] = (*rows[0][:4], 0.02 * 48 * 3600, *rows[0][5:])
+        self.assertTrue(e.estimate(rows, flow.DEFAULTS, self.curve)['available'])
 
     def test_a_few_hours_give_a_preliminary_estimate(self):
         r = e.estimate(self.rows(hours=18), flow.DEFAULTS, self.curve, cycle=0)

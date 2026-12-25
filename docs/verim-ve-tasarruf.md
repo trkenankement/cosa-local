@@ -7,7 +7,7 @@
 
 Panelin **İstatistik** sekmesindeki "Verim ve tasarruf (tahmini)" kartı dört sayı gösterir. Hepsi fizik modeli ile bu evin kendi ölçümlerinden hesaplanır; **sayaçtan okunmuş gaz değildir**. Kod: `custom_components/cosa_local/efficiency.py`, `combustion.py` ve `flow.py`.
 
-Kullanılan ölçümler (seçilen dönem, saatlik): oda sıcaklığı, hedef, kombinin ısı talebi süresi, termostat çevrimleri ve **dış sıcaklık**. Tahmin en az 12 saatlik dış sıcaklık kaydı ister. 72 saatten az kayıt varsa sonuç ön tahmin olarak işaretlenir.
+Kullanılan ölçümler (seçilen dönem, saatlik): oda sıcaklığı, hedef, kombinin ısı talebi süresi, termostat çevrimleri ve **dış sıcaklık**. Tahmin en az 12 saatlik dış sıcaklık kaydı ister. 72 saatten az kayıt varsa sonuç ön tahmin olarak işaretlenir. Isı talebi kayıtlı sürenin %1'inden azsa tahmin gösterilmez.
 
 Simgeler: `Ti` oda, `To` dış sıcaklık, `g` bedava ısı (güneş, insan, cihaz; kelvin cinsinden), `Δt` süre.
 
@@ -56,10 +56,10 @@ Isıtma süren her saatte bu ≈ `1 / ortalama(Ti − g − To)` olur. Örnek: d
 Haftalık programın (gece, yokken düşürme) sürekli konfor sıcaklığına göre kazancı:
 
 ```text
-kazanç = 1 − Σ max(0, Ti_ölçülen − g − To) / Σ max(0, T_konfor − g − To)
+kazanç = 1 − Σ max(0, min(Ti_ölçülen, T_konfor) − g − To) / Σ max(0, T_konfor − g − To)
 ```
 
-`T_konfor` "Evde" profilinin sıcaklığıdır. **Ayar değeri değil, ölçülen oda sıcaklığı** kullanılır: ağır (yüksek ısıl kütleli) bir ev gece yavaş soğur ve sabah yeniden ısınır; ölçülen oda bunu kendiliğinden içerir, ayar değeri kazancı abartırdı (Rabl vd. 1986; Burch vd. 1984). Karşılaştırma için ölçülmüş değerler: CCHT test evinde 22 °C'ye göre gece 18 °C ≈ %6,5, gece ve gündüz 18 °C ≈ %10, 16 °C ≈ %13 gaz tasarrufu (CMHC 2005). Programlanabilir termostat saha çalışmalarında ortalama tasarruf ≈ %6, bazılarında anlamlı fark yok (Peffer vd. 2011).
+`T_konfor` "Evde" profilinin sıcaklığıdır. Oda bundan sıcaksa fark programa yazılmaz. **Ayar değeri değil, ölçülen oda sıcaklığı** kullanılır: ağır (yüksek ısıl kütleli) bir ev gece yavaş soğur ve sabah yeniden ısınır; ölçülen oda bunu kendiliğinden içerir, ayar değeri kazancı abartırdı (Rabl vd. 1986; Burch vd. 1984). Karşılaştırma için ölçülmüş değerler: CCHT test evinde 22 °C'ye göre gece 18 °C ≈ %6,5, gece ve gündüz 18 °C ≈ %10, 16 °C ≈ %13 gaz tasarrufu (CMHC 2005). Programlanabilir termostat saha çalışmalarında ortalama tasarruf ≈ %6, bazılarında anlamlı fark yok (Peffer vd. 2011).
 
 ## 4. Petek suyu: yoğuşma verimi
 
@@ -136,7 +136,7 @@ Her brülör çalışmasında ön ve son süpürme (≈ 30-45 sn) ısı kaybetti
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Verim kaybı (puan) | 11,8 | 6,8 | 4,1 | 2,3 | 1,5 |
 
-Arası doğrusal, 3 dakikadan uzunu `1,5 × 180 / t` ile hesaplanır. Cosa yalnız termostatın açık kaldığı süreyi bilir; kombi bu süre içinde kendi kendine de açıp kapanabilir. Çevrim kaybı yüzde puan cinsinden bir tahmindir. Çalışma süresi ortalamasından hesaplanır, ölçülen brülör kaybı değildir. Kart, en az üç tamamlanmış talep çevrimi varsa ve bunların toplamı ısıtma süresinin en az %80’ini karşılıyorsa ortalama ve kayıp gösterir. Dönem öncesinden taşan süre nedeniyle toplam, kayıtlı ısıtma süresini bir saniyeden fazla aşarsa sonuç gizlenir. Bu eşikler veri kalitesi için seçildi, istatistiksel güven sınırı belirtmez. İngiltere'deki 221 kombide günde ortanca 53 çalışma vardı ve %70'inde ortalama çalışma 10 dakikanın altındaydı (Bennett vd. 2018).
+Arası doğrusal, 3 dakikadan uzunu `1,5 × 180 / t` ile hesaplanır. Cosa yalnız termostatın açık kaldığı süreyi bilir; kombi bu süre içinde kendi kendine de açıp kapanabilir. Çevrim kaybı yüzde puan cinsinden bir tahmindir. Çalışma süresi ortalamasından hesaplanır, ölçülen brülör kaybı değildir. Kart, en az üç tamamlanmış talep çevrimi varsa ve bunların toplamı ısıtma süresinin en az %80’ini karşılıyorsa ortalama ve kayıp gösterir. Dönem öncesinden taşan süre nedeniyle toplam, kayıtlı ısıtma süresini %25'ten fazla aşarsa sonuç gizlenir. Bu eşikler veri kalitesi için seçildi, istatistiksel güven sınırı belirtmez. İngiltere'deki 221 kombide günde ortanca 53 çalışma vardı ve %70'inde ortalama çalışma 10 dakikanın altındaydı (Bennett vd. 2018).
 
 ## Bilinen sınırlar
 
