@@ -7,115 +7,9 @@ docs/verim-ve-tasarruf.md
 
 from __future__ import annotations
 
-from functools import lru_cache
-import math
-from typing import NamedTuple
-
 from . import flow
-
-# Methane, 25 C reference (NIST): higher / lower heating value per mole.
-HHV, LHV = 890.3, 802.3  # kJ/mol CH4
-H2O_PER_FUEL = 2.0  # CH4 + 2 O2 -> CO2 + 2 H2O
-N2_PER_O2 = 3.76  # dry air, molar
-# Mean molar heat capacities 20-80 C, J/(mol K) (NIST webbook, Shomate).
-CP = {'CO2': 37.4, 'H2O': 33.6, 'O2': 29.4, 'N2': 29.1}
-PRESSURE = 101.325  # kPa
-# BRE STP09/B02 (Hayton 2009) test points: ~9 % dry CO2 (excess air ~1.27),
-# flue ~5 K above the return water, casing loss 0.2-0.45 %.
-DEFAULTS = {'excess_air': 1.27, 'approach': 5.0, 'other_loss': 0.003, 'air': 20.0}
-
-
-def saturation_pressure(t: float) -> float:
-    """Water vapour saturation pressure, kPa (Magnus, Alduchov & Eskridge 1996)."""
-    return 0.61094 * math.exp(17.625 * t / (t + 243.04))
-
-
-def _dry_moles(excess_air: float) -> float:
-    """Dry flue gas per mole CH4: CO2 + excess O2 + N2."""
-    return 1.0 + 2.0 * (excess_air - 1.0) + 2.0 * N2_PER_O2 * excess_air
-
-
-def dew_point(excess_air: float = DEFAULTS['excess_air']) -> float:
-    """Flue gas water dew point, C (inverse Magnus at the vapour partial pressure)."""
-    p = PRESSURE * H2O_PER_FUEL / (_dry_moles(excess_air) + H2O_PER_FUEL)
-    x = math.log(p / 0.61094)
-    return 243.04 * x / (17.625 - x)
-
-
-def latent_heat(t: float) -> float:
-    """Water condensation enthalpy at t C, kJ/mol (2501 - 2.37 t kJ/kg)."""
-    return (2501.0 - 2.37 * t) * 0.018015
-
-
-def boiler_efficiency(
-    return_temp: float,
-    excess_air: float = DEFAULTS['excess_air'],
-    approach: float = DEFAULTS['approach'],
-    other_loss: float = DEFAULTS['other_loss'],
-    air: float = DEFAULTS['air'],
-) -> dict:
-    """Steady-state efficiency of a gas condensing boiler from its return water.
-
-    Flue gas leaves ``approach`` K above the return water. Below the dew point
-    the vapour that exceeds saturation condenses and gives back its latent
-    heat; the rest of the flue gas carries sensible heat away.
-    """
-    flue = return_temp + approach
-    dry = _dry_moles(excess_air)
-    ps = saturation_pressure(flue)
-    vapour = H2O_PER_FUEL if ps >= PRESSURE else min(H2O_PER_FUEL, dry * ps / (PRESSURE - ps))
-    condensed = H2O_PER_FUEL - vapour
-    cp = CP['CO2'] + CP['O2'] * 2.0 * (excess_air - 1.0) + CP['N2'] * 2.0 * N2_PER_O2 * excess_air + CP['H2O'] * vapour
-    sensible = cp * max(0.0, flue - air) / 1000.0  # kJ/mol CH4
-    useful = LHV - sensible + condensed * latent_heat(flue) - other_loss * LHV
-    return {
-        'lhv': useful / LHV,
-        'hhv': useful / HHV,
-        'condensed': condensed / H2O_PER_FUEL,
-        'flue': flue,
-        'dew_point': dew_point(excess_air),
-    }
-
-
-class Emitters(NamedTuple):
-    """The radiators at the design load: mean water above the room, flow - return, exponent."""
-
-    excess: float
-    spread: float
-    exponent: float
-
-
-def emitters(cfg) -> Emitters:
-    excess = (cfg['design_flow'] + cfg['design_return']) / 2 - 20.0
-    return Emitters(excess, cfg['design_flow'] - cfg['design_return'], flow.EXPONENT[cfg['emitter']])
-
-
-@lru_cache(maxsize=4096)
-def emitted_load(excess: float, design: Emitters) -> float:
-    """Heat given off (1.0 = design load) with the flow ``excess`` K above the room.
-
-    The emitter law on the mean water temperature: ``design.excess * L^(1/n) +
-    design.spread * L / 2 = excess``. The left side grows with L, so it is halved in.
-    """
-    low, high = 0.0, 3.0
-    for _ in range(24):
-        middle = (low + high) / 2
-        if design.excess * middle ** (1 / design.exponent) + design.spread * middle / 2 < excess:
-            low = middle
-        else:
-            high = middle
-    return (low + high) / 2
-
-
-def return_temperature(flow_temp: float, room: float, need: float, design: Emitters) -> float:
-    """Return water while the burner fires, with a constant-speed pump.
-
-    The spread follows the heat that the radiators give off at this flow
-    temperature. A thermostat that switches a boiler on and off lets it fire
-    hotter than the home needs, so that is more than the home's own ``need``.
-    """
-    load = emitted_load(round(max(0.0, flow_temp - room), 1), design)
-    return flow_temp - design.spread * max(load, min(1.5, need))
+from .combustion import HHV, LHV, boiler_efficiency, dew_point as dew_point
+from .flow import Emitters, emitted_load as emitted_load, emitters, return_temperature
 
 
 # --- Heat demand: degree-hours and energy signature -------------------------
@@ -193,10 +87,9 @@ def flow_saving(
         need = max(0.0, room - gains - out) * s
         if need <= 0:
             continue
-        load = need / s / design_span
         rec = cfg_curve(room, out)
-        gas_now += need / boiler_efficiency(return_temperature(current, room, load, design), **boiler)['lhv']
-        gas_rec += need / boiler_efficiency(return_temperature(rec, room, load, design), **boiler)['lhv']
+        gas_now += need / boiler_efficiency(return_temperature(current, room, design), **boiler)['lhv']
+        gas_rec += need / boiler_efficiency(return_temperature(rec, room, design), **boiler)['lhv']
         heat += need
     if heat <= 0:
         return None
@@ -259,6 +152,7 @@ def estimate(rows, flow_cfg, curve, comfort=None, current=None, cycle=None) -> d
     fit = signature(points)
     measured = fit is not None and fit['r2'] >= 0.5 and -2.0 <= fit['gains'] <= 10.0
     gains = fit['gains'] if measured else ASSUMED_GAINS
+    loss = cycling_loss(cycle)
     result = {
         'available': True,
         'hours': round(sum(s for *_x, s in hours) / 3600),
@@ -270,7 +164,7 @@ def estimate(rows, flow_cfg, curve, comfort=None, current=None, cycle=None) -> d
         'outdoor': round(sum(o * s for _r, o, s in hours) / sum(s for *_x, s in hours), 1),
         'per_kelvin': _pct(setpoint_saving(hours, gains)),
         'schedule': _pct(schedule_saving(hours, comfort, gains)) if comfort is not None else None,
-        'cycling_loss': None if cycle is None else round(cycling_loss(cycle), 1),
+        'cycling_loss': None if loss is None else round(loss, 1),
     }
     design = emitters(flow_cfg)
     span = 20.0 - gains - flow_cfg['design_outdoor']

@@ -2,6 +2,13 @@
 
 0.13.6, 0.13.13 ve 1.2.1 ayrı sürümler olarak yayımlanmadı.
 
+## 1.3.2
+
+- Peteklerin verebildiği ısıdan dönüş sıcaklığı hesaplanır. Yoğuşma göstergesi ve verim hesabı aynı baca gazı modelini kullanır. Su buharının ısı dengesi düzeltildi.
+- Öğrenme ve petek suyu yeterlilik hesabında ölçümler geçen süreye göre ağırlıklandırılır. Bağlantı boşluğu ilk ısınma beklemesini kısaltmaz.
+- Sayaçta henüz bitmeyen günün tüketimi ve maliyeti dışarıda bırakılır. Sıcak su payı bilinmiyorsa hava etkisi ve soğuğun bedeli gösterilmez. Açıklanamayan fark kullanıcıya atfedilmez.
+- Soğuma hesabı önceki saatin de yeterince kayıtlı olmasını gerektirir. Program hedefi değişecekse ısınma saati gösterilmez. Başka güne taşan tahminlere tarih eklenir.
+
 ## 1.3.1
 
 - Havalandırma sırasında kart ve termostat penceresi artık program satırında “Havalandırma” yazar. Önceki profilin elle seçildiğini veya haftalık programın o anda çalıştığını göstermez.

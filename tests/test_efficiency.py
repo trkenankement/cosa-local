@@ -33,16 +33,28 @@ class ReturnWaterTests(unittest.TestCase):
 
     def test_a_hot_boiler_gives_more_than_the_home_needs(self):
         # The spread follows what the radiators give at that flow, not the need of a mild day.
-        self.assertAlmostEqual(e.return_temperature(60.0, 20.0, 0.1, self.design), 45.0, delta=0.1)
-        self.assertLess(e.return_temperature(60.0, 20.0, 1.3, self.design), 45.0)
+        self.assertAlmostEqual(e.return_temperature(60.0, 20.0, self.design), 45.0, delta=0.1)
+        self.assertAlmostEqual(e.return_temperature(38, 22, self.design), 33.17, delta=0.02)
+
+    def test_return_stays_in_physical_range(self):
+        for emitter in flow.EMITTERS:
+            for supply in range(20, 81):
+                design = e.emitters({**flow.DEFAULTS, 'emitter': emitter})
+                result = e.return_temperature(supply, 22, design)
+                self.assertTrue(min(22, supply) <= result <= supply)
+
+    def test_high_output_relative_to_small_design(self):
+        design = e.emitters({**flow.DEFAULTS, 'design_flow': 35, 'design_return': 30})
+        load = e.emitted_load(60, design)
+        self.assertAlmostEqual(12.5 * load ** (1 / 1.3) + 2.5 * load, 60, places=5)
 
     def test_salford_return_water(self):
         # Salford/Nesta 2022: flow 80 C returns at 55 C, flow 50 C was measured to return at 38.4 C.
         measured = e.emitters({**flow.DEFAULTS, 'design_flow': 80.0, 'design_return': 55.0})
-        self.assertAlmostEqual(e.return_temperature(50.0, 20.0, 0.0, measured), 38.4, delta=1.2)
+        self.assertAlmostEqual(e.return_temperature(50.0, 20.0, measured), 38.4, delta=1.2)
 
     def test_water_as_cold_as_the_room(self):
-        self.assertAlmostEqual(e.return_temperature(20.0, 21.0, 0.0, self.design), 20.0, delta=0.01)
+        self.assertAlmostEqual(e.return_temperature(20.0, 21.0, self.design), 20.0, delta=0.01)
 
 
 class DemandTests(unittest.TestCase):
@@ -84,7 +96,8 @@ class EstimateTests(unittest.TestCase):
         self.assertFalse(e.estimate(self.rows(hours=10), flow.DEFAULTS, self.curve)['available'])
 
     def test_a_few_hours_give_a_preliminary_estimate(self):
-        r = e.estimate(self.rows(hours=18), flow.DEFAULTS, self.curve)
+        r = e.estimate(self.rows(hours=18), flow.DEFAULTS, self.curve, cycle=0)
+        self.assertIsNone(r['cycling_loss'])
         self.assertTrue(r['available'])
         self.assertTrue(r['preliminary'])
         self.assertFalse(e.estimate(self.rows(hours=96), flow.DEFAULTS, self.curve)['preliminary'])

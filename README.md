@@ -27,7 +27,7 @@ Kombi kontrol ünitesi normalde `kiwi-iot.cosa.com.tr` adresine bağlanır. Cosa
 - Hava durumuna ve oda sıcaklığına göre [petek suyu sıcaklığı](docs/petek-suyu-sicakligi.md) önerir. Kombiniz Home Assistant'a ayrıca bağlıysa, isterseniz bu değeri [kombinize de yazar](docs/otomatik-yazma.md).
 - Evinizin [ısı karnesini](docs/isi-karnesi.md) çıkarır; Enerji sayfasındaki gaz faturalarını havanın etkisinden arındırarak karşılaştırır.
 - Panolar için kendi [kartı](docs/kullanim.md#ana-ekran-kartı) vardır.
-- Aynı dış sıcaklıkla [verim ve tasarruf](docs/verim-ve-tasarruf.md) tahmini yapar.
+- Aynı dış sıcaklıkla [verim ve tasarruf](docs/verim-ve-tasarruf.md) tahmini yapar. Gidiş ayarlarını aynı ısı ihtiyacı için karşılaştırır. Tahminler gerçek gaz ölçümü yerine geçmez.
 - Cihaz saatini izler, saat kaybolur ya da kayarsa Home Assistant'ın Onarımlar ekranında uyarır.
 - Termostatın çocuk kilidi durumunu gösterir. Kilit yalnız termostatın menüsünden (P04) değişir; uzaktan değiştirilemez ([ayrıntı](docs/dogrulama.md)).
 

@@ -8,13 +8,18 @@ from __future__ import annotations
 
 import math
 
+from functools import lru_cache
+from itertools import pairwise
 from math import exp
+from typing import NamedTuple
+
+from . import combustion
 
 METHODS = ('radiator', 'viessmann', 'linear', 'sat')
 EMITTERS = ('radiator', 'underfloor')
 EXPONENT = {'radiator': 1.3, 'underfloor': 1.1}
 UNDERFLOOR_MAX = 45.0
-CONDENSING_RETURN = 54.0
+CONDENSING_RETURN = combustion.dew_point() - combustion.DEFAULTS['approach']
 
 DEFAULTS = {
     'method': 'radiator',
@@ -109,6 +114,44 @@ def output_limits(cfg, attrs):
     return (low, high) if low <= high else None
 
 
+class Emitters(NamedTuple):
+    """The radiators at the design load: mean water above the room, flow - return, exponent."""
+
+    excess: float
+    spread: float
+    exponent: float
+
+
+def emitters(cfg) -> Emitters:
+    excess = (cfg['design_flow'] + cfg['design_return']) / 2 - 20.0
+    return Emitters(excess, cfg['design_flow'] - cfg['design_return'], EXPONENT[cfg['emitter']])
+
+
+@lru_cache(maxsize=4096)
+def emitted_load(excess: float, design: Emitters) -> float:
+    """Heat given off (1.0 = design load) with the flow ``excess`` K above the room.
+
+    The emitter law on the mean water temperature: ``design.excess * L^(1/n) +
+    design.spread * L / 2 = excess``. The left side grows with L, so it is halved in.
+    """
+    if excess <= 0 or design.excess <= 0:
+        return 0.0
+    low, high = 0.0, (excess / design.excess) ** design.exponent
+    for _ in range(36):
+        middle = (low + high) / 2
+        if design.excess * middle ** (1 / design.exponent) + design.spread * middle / 2 < excess:
+            low = middle
+        else:
+            high = middle
+    return (low + high) / 2
+
+
+def return_temperature(flow_temp: float, room: float, design: Emitters) -> float:
+    """Constant flow rate: only the heat actually emitted can cool the water."""
+    load = emitted_load(flow_temp - room, design)
+    return clamp(flow_temp - design.spread * load, min(room, flow_temp), flow_temp)
+
+
 def calculate(cfg, room_target, outdoor, room=None, trim=0.0) -> dict:
     """Recommended flow temperature and every term that produced it."""
     if not all(math.isfinite(x) for x in (room_target, outdoor, trim)):
@@ -120,9 +163,7 @@ def calculate(cfg, room_target, outdoor, room=None, trim=0.0) -> dict:
     low, high = _limits(cfg)
     wanted = base + correction + trim
     flow = clamp(wanted, low, high)
-    spread = (cfg['design_flow'] - cfg['design_return']) * load_ratio(
-        room_target, outdoor, cfg['design_outdoor'], cfg['gains']
-    )
+    returning = return_temperature(round(flow, 1), room_target if room is None else room, emitters(cfg))
     return {
         'flow': round(flow, 1),
         'curve': round(base, 1),
@@ -130,8 +171,8 @@ def calculate(cfg, room_target, outdoor, room=None, trim=0.0) -> dict:
         'trim': round(trim, 1),
         'outdoor': round(outdoor, 1),
         'method': cfg['method'],
-        'return_estimate': round(flow - spread, 1),
-        'condensing': flow - spread < CONDENSING_RETURN,
+        'return_estimate': round(returning, 1),
+        'condensing': returning < CONDENSING_RETURN,
         'limit': 'high' if wanted > high else 'low' if wanted < low else None,
     }
 
@@ -156,6 +197,25 @@ class OutdoorAverage:
             self.value += (sample - self.value) * (1 - exp(-(now - self.at) / self.TAU))
         self.at = now
         return self.value
+
+
+def time_means(samples):
+    """Each reading holds until the next. The last reading has no duration yet."""
+    elapsed = gap = duty = modulation = burning = high = low = curve_sum = 0.0
+    for (start, heating, error, power, limit, base), end in pairwise(samples):
+        dt = end[0] - start
+        elapsed += dt
+        gap += error * dt
+        curve_sum += base * dt
+        high += dt if limit == 'high' else 0
+        low += dt if limit == 'low' else 0
+        if heating:
+            duty += dt
+            if power is not None:
+                burning += dt
+                modulation += power * dt
+    saturated = burning > 0 and modulation >= 90 * burning
+    return gap / elapsed, duty / elapsed, saturated, high * 2 >= elapsed, low * 2 >= elapsed, curve_sum / elapsed
 
 
 class Trim:
@@ -191,16 +251,10 @@ class Trim:
             self.reset()
             self.key, self.start = target, now
         self.last = now
-        self.samples.append((target - room, bool(heating), modulation, limit))
+        self.samples.append((now, heating, target - room, modulation, limit, 0.0))
         if now - self.start < self.WINDOW:
             return False
-        count = len(self.samples)
-        gap = sum(s[0] for s in self.samples) / count
-        duty = sum(s[1] for s in self.samples) / count
-        burning = [s[2] for s in self.samples if s[1] and s[2] is not None]
-        saturated = bool(burning) and sum(burning) / len(burning) >= 90
-        at_high = sum(s[3] == 'high' for s in self.samples) * 2 >= count
-        at_low = sum(s[3] == 'low' for s in self.samples) * 2 >= count
+        gap, duty, saturated, at_high, at_low, _ = time_means(self.samples)
         old = self.value
         if gap > 0.5 and duty >= 0.85 and not saturated and not at_high:
             self.value = min(self.LIMIT, old + self.STEP)
@@ -276,6 +330,7 @@ class BoundTrim:
         if self.low > self.high:
             self.low, self.high = -math.inf, math.inf
         self.key = None
+        self.ready_at = -math.inf
         self.reset()
 
     def to_json(self) -> dict:
@@ -300,24 +355,19 @@ class BoundTrim:
             warm_up = self.key is None or target > self.key[0]
             self.key = key
             self.reset()
-            self.start = now + (self.WARMUP if warm_up else 0.0)
+            if warm_up:
+                self.ready_at = now + self.WARMUP
         elif self.last is not None and not 0 < now - self.last <= self.MAX_GAP:
             self.reset()
-            self.start = now
-        if self.start is None:
-            self.start = now
         self.last = now
-        if now < self.start:
-            return False  # warm-up after a higher target: not representative
-        self.samples.append((target - room, bool(heating), curve_value, modulation))
+        if now < self.ready_at:
+            return False
+        if not self.samples:
+            self.start = now
+        self.samples.append((now, heating, target - room, modulation, None, curve_value))
         if now - self.start < self.WINDOW:
             return False
-        count = len(self.samples)
-        gap = sum(s[0] for s in self.samples) / count
-        duty = sum(s[1] for s in self.samples) / count
-        c = sum(s[2] for s in self.samples) / count
-        burning = [s[3] for s in self.samples if s[1] and s[3] is not None]
-        saturated = bool(burning) and sum(burning) / len(burning) >= 90
+        gap, duty, saturated, _, _, c = time_means(self.samples)
         before = (self.value, self.low, self.high)
         if duty >= 0.95 and gap > 0.2 and not saturated:
             self.low = max(self.low, applied + 1.0 - c)
@@ -330,5 +380,4 @@ class BoundTrim:
         self.low -= self.DRIFT
         self.high += self.DRIFT
         self.reset()
-        self.start = now
         return (self.value, self.low, self.high) != before

@@ -68,6 +68,7 @@ def test_report_in_turkish(open_panel):
     expect(page.locator('#report-forecast')).to_contain_text('17:40')
     gas = page.locator('#gas')
     expect(page.locator('#gas-verdict')).to_have_text('%12 daha az gaz')
+    expect(gas).to_contain_text('Kalan fark')
     expect(gas).to_contain_text('−%8')
     expect(gas).to_contain_text('−%4 · yaklaşık ₺61 tasarruf')
     gas.locator('summary').click()

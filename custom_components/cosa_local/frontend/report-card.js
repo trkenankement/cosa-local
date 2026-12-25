@@ -43,7 +43,7 @@ function loss({ t: { report }, format }, { loss: { available, kwh }, gas, hot_wa
 
 function forecast({ t: { report }, format }, expected) {
   if (!expected) return null;
-  const time = seconds => format.time(new Date(seconds * 1000), { hour: '2-digit', minute: '2-digit' });
+  const time = seconds => format.dayTime(seconds);
   return h('p.forecast', { id: 'report-forecast' },
     report.forecast(time(expected.start), time(expected.warm), format.celsius(expected.target)),
     ' ', h('span.small', null, report.forecastNote));

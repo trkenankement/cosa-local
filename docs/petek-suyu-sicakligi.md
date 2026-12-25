@@ -128,7 +128,9 @@ Kısa çevrim: düşük petek suyu brülörün sık yanıp sönmesine yol açar.
 
 Verim ve gaz tasarrufunun formülleri ve kaynakları: [verim-ve-tasarruf.md](verim-ve-tasarruf.md).
 
-Yoğuşmalı kombiler, [dönüş suyu yaklaşık 54 °C'nin altındayken](https://www.cibsejournal.com/cpd/modules/2019-07-gas/) yoğuşmaya başlar. Cosa Local dönüş sıcaklığını ölçmez, tasarım farkından tahmin eder.
+Yoğuşmalı kombiler, [dönüş suyu yaklaşık 54 °C'nin altındayken](https://www.cibsejournal.com/cpd/modules/2019-07-gas/) yoğuşmaya başlar. Cosa Local dönüş sıcaklığını odadan, sınırlandırılmış gidişten ve petek modelinden tahmin eder. Paneldeki yoğuşma tahmini için baca gazı sıcaklığı (dönüş + 5 K) modelin çiy noktasıyla (yaklaşık 54,6 °C) karşılaştırılır. Bu varsayımlarla dönüş eşiği yaklaşık 49,6 °C olur.
+
+Öğrenme ve yeterlilik hesabında her örnek bir sonraki ölçüme kadar geçen süreyle ağırlıklandırılır. Kayıt boşluğu öğrenme penceresini sıfırlasa da ilk üç saatlik ısınma beklemesini kısaltmaz.
 
 ## Ayarlar
 

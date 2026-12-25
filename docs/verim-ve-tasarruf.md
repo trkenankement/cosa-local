@@ -5,7 +5,7 @@
 > - Hepsi bu evin ölçümlerinden ve kaynaklı formüllerden hesaplanır; sayaçtan okunmuş gaz değildir.
 > - Tahmin için en az 12 saatlik dış sıcaklık kaydı gerekir. 72 saatten azsa panel "ön tahmin" olarak işaretler; 3 günden sonra daha güvenilirdir.
 
-Panelin **İstatistik** sekmesindeki "Verim ve tasarruf (tahmini)" kartı dört sayı gösterir. Hepsi fizik modeli ile bu evin kendi ölçümlerinden hesaplanır; **sayaçtan okunmuş gaz değildir**. Kod: `custom_components/cosa_local/efficiency.py`.
+Panelin **İstatistik** sekmesindeki "Verim ve tasarruf (tahmini)" kartı dört sayı gösterir. Hepsi fizik modeli ile bu evin kendi ölçümlerinden hesaplanır; **sayaçtan okunmuş gaz değildir**. Kod: `custom_components/cosa_local/efficiency.py`, `combustion.py` ve `flow.py`.
 
 Kullanılan ölçümler (seçilen dönem, saatlik): oda sıcaklığı, hedef, kombinin ısı talebi süresi, termostat çevrimleri ve **dış sıcaklık**. Tahmin en az 12 saatlik dış sıcaklık kaydı ister. 72 saatten az kayıt varsa sonuç ön tahmin olarak işaretlenir.
 
@@ -75,7 +75,7 @@ Baca gazı dönüş suyundan `5 K` sıcak çıkar (BRE test noktaları: 60 °C d
 T_baca      = T_dönüş + 5
 kalan buhar n_v = min(2, n_k × p_s(T_baca) / (P − p_s(T_baca)))
 yoğuşan     2 − n_v
-duyulur kayıp = (Σ n_i × cp_i) × (T_baca − 20)              (CO2, O2, N2, kalan buhar)
+duyulur kayıp = (Σ n_i × cp_i) × (T_baca − 20)              (CO2, O2, N2, yoğuşmadan önceki 2 mol su buharı)
 η_alt  = [ALT − duyulur kayıp + (2 − n_v) × h_fg(T_baca) − %0,3 × ALT] / ALT
 η_üst  = η_alt × ALT / ÜST            (ALT 802,3, ÜST 890,3 kJ/mol CH4)
 ```
@@ -84,12 +84,12 @@ duyulur kayıp = (Σ n_i × cp_i) × (T_baca − 20)              (CO2, O2, N2, 
 
 | Dönüş suyu | Bu model | BRE teorik eğrisi |
 | ---: | ---: | ---: |
-| 30 °C | %95,9 | %97,3 |
-| 40 °C | %92,9 | |
+| 30 °C | %95,8 | %97,3 |
+| 40 °C | %92,8 | |
 | 50 °C | %88,3 | |
 | 60 °C | %87,8 | %88,3 |
 
-Model BRE'nin altında kalır (en fazla 1,4 puan); yani tasarrufu abartmaz. Eğri en dik 40-50 °C dönüş aralığındadır (≈ −0,4 puan/K), çiy noktasının üstünde neredeyse düzdür (≈ −0,05 puan/K).
+Model bu iki noktada BRE değerlerinin yaklaşık 1,5 ve 0,5 puan altında kalır. Bu farklar tasarruf tahmininin hata sınırını belirlemez. Eğri en dik 40-50 °C dönüş aralığındadır (≈ −0,4 puan/K), çiy noktasının üstünde neredeyse düzdür (≈ −0,05 puan/K).
 
 **Saha doğrulaması:** Salford/Nesta 2022 deneyinde (röleli termostat, kombi) petek suyu 80 °C'den 50 °C'ye inince dönüş 55 → 38,4 °C, ölçülen verim %83 → %89 oldu. Bu modelin aynı dönüş suyu değişimi için öngördüğü artış 4-8 puan aralığındadır (testlerde denetlenir). Aynı deneyde gazın %23 azalmasının kalanı odanın 0,4-1,2 K daha serin kalmasından geliyordu; bu kart o kısmı yoğuşmaya saymaz.
 
@@ -98,9 +98,8 @@ Model BRE'nin altında kalır (en fazla 1,4 puan); yani tasarrufu abartmaz. Eğr
 Pompa sabit debide çalıştığı için gidiş-dönüş farkı peteklerin verdiği ısıyla orantılıdır (`petek-suyu-sicakligi.md` ile aynı model). Termostat kombiyi açıp kapattığında kombi, evin o anki ihtiyacından daha sıcak suyla yanar; bu sırada petekler evin ihtiyacını değil, **o su sıcaklığının karşılığı olan ısıyı** verir. Fark bu ısıdan (`L`) bulunur:
 
 ```text
-ihtiyaç = (Ti − g − To) / (20 − g − To_tasarım)
 fazla_tasarım × L^(1/n) + fark_tasarım × L / 2 = T_gidiş − Ti          (L yarılama ile çözülür)
-T_dönüş = T_gidiş − fark_tasarım × max(L, ihtiyaç)
+T_dönüş = T_gidiş − fark_tasarım × L
         fark_tasarım = gidiş_tasarım − dönüş_tasarım
         fazla_tasarım = (gidiş_tasarım + dönüş_tasarım) / 2 − 20
         n = 1,3 (petek), 1,1 (yerden ısıtma)
@@ -108,14 +107,16 @@ gaz     = Σ ısı_saat / η(T_dönüş)
 tasarruf = 1 − gaz_öneri / gaz_kombideki_değer
 ```
 
+1.3.2 ile dönüş tahmini için yalnızca peteklerin verebildiği ısı kullanılır. Oda daha fazla ısı istese de dönüş sıcaklığı bu nedenle daha aşağı çekilmez. Tasarruf hesabı iki ayarda da aynı ısının sağlanabildiğini varsayar. Düşük ayar yetersiz kalırsa bu tahmin geçerli olmaz.
+
 1.2.0 ve öncesi `L` yerine evin ihtiyacını kullanıyordu; ılık havada dönüş suyunu olduğundan sıcak gösteriyordu. Denetim: Salford/Nesta 2022'de 80 °C gidişte dönüş 55 °C iken, 50 °C gidiş için bu yasa 39,3 °C verir; ölçülen 38,4 °C'dir. Örnek ev (60/45, oda 21 °C, `g` 2,8 K) için 60 → 50 °C'nin kazancı:
 
-| Dışarısı | 1.2.0 | 1.3.0 |
-| ---: | ---: | ---: |
-| 0 °C | %4,3 | %3,8 |
-| 5 °C | %4,9 | %2,5 |
-| 10 °C | %3,5 | %2,5 |
-| 14 °C | %2,1 | %2,5 |
+| Dışarısı | 1.2.0 | 1.3.0 | 1.3.2 |
+| ---: | ---: | ---: | ---: |
+| 0 °C | %4,3 | %3,8 | %2,5 |
+| 5 °C | %4,9 | %2,5 | %2,5 |
+| 10 °C | %3,5 | %2,5 | %2,5 |
+| 14 °C | %2,1 | %2,5 | %2,5 |
 
 Her kayıtlı saat için hem Cihaz sekmesinde önerilen petek suyuyla hem kombide elle ayarlı değerle hesaplanır, ısı ihtiyacıyla ağırlıklanır. Kombiye bir varlık üzerinden yazılıyorsa (elle ayar yoksa) karşılaştırma yapılmaz, yalnız öneriyle beklenen mevsim verimi gösterilir.
 

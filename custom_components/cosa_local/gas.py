@@ -87,9 +87,11 @@ def periods(daily, costs, is_volume: bool, factor: float, today: date, dates='au
         return [period(*span, used[day], paid[day]) for span, day in zip(spans, days) if span[1] <= today]
     months: dict[date, list[float]] = {}
     for day, amount in used.items():
+        if day >= today:
+            continue
         months.setdefault(day.replace(day=1), [0.0, 0.0])[0] += amount
     for day, cost in costs.items():
-        if day.replace(day=1) in months:
+        if days[0] <= day < today and day.replace(day=1) in months:
             months[day.replace(day=1)][1] += cost
     begin = days[0]  # the meter may have been added in the middle of a month
     return [

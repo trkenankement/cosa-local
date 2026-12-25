@@ -39,7 +39,7 @@ def cooling(hours: dict, now: float, gains: float = ASSUMED_GAINS) -> dict:
         before, after = hours.get(hour - 3600), hours.get(hour + 3600)
         if hour < now - RECENT or before is None or after is None:
             continue
-        if before[1] or row[1] or after[1] or min(row[0], after[0]) < FULL_HOUR:
+        if before[1] or row[1] or after[1] or min(before[0], row[0], after[0]) < FULL_HOUR:
             continue
         if min(row[OUTDOOR + 1], after[OUTDOOR + 1]) < FULL_HOUR:
             continue
@@ -101,19 +101,20 @@ def warm_up_seconds(warmups, now: float, rise: float, outdoor: float | None) -> 
     return max(pace, base / 3) * rise * 3600
 
 
+def _scheduled(program, profiles, at: datetime):
+    return profiles.get(program.profile_at(at.weekday(), at.hour * 4 + at.minute // 15))
+
+
 def next_warm_up(program, profiles: dict, now: datetime) -> tuple[datetime, float, float] | None:
     """(start, target before, target after) of the program's next rise within a day."""
-    slot = (now.hour * 60 + now.minute) // 15
-    start = now.replace(minute=slot % 4 * 15, second=0, microsecond=0)
+    start = now.replace(minute=now.minute // 15 * 15, second=0, microsecond=0)
+    before = _scheduled(program, profiles, start)
     for step in range(1, 97):
-        at = start + timedelta(minutes=15 * step)
-        days, quarter = divmod(slot + step, 96)
-        day = (now.weekday() + days) % 7
-        ahead = divmod(slot + step - 1, 96)
-        before = profiles.get(program.profile_at((now.weekday() + ahead[0]) % 7, ahead[1]))
-        after = profiles.get(program.profile_at(day, quarter))
+        at = datetime.fromtimestamp(start.timestamp() + step * 900, now.tzinfo)
+        after = _scheduled(program, profiles, at)
         if before is not None and after is not None and after - before >= 0.5:
             return at, before, after
+        before = after
     return None
 
 
@@ -127,12 +128,17 @@ def forecast(stats: LocalStatistics, program, profiles, room, outdoor, now: date
     cool = cooling(stats.hours, stamp)
     start_room = room
     if cool['available']:
-        start_room -= cool['per_hour'] * (at - now).total_seconds() / 3600
+        start_room -= cool['per_hour'] * (at.timestamp() - stamp) / 3600
     # The thermostat keeps the lower target until then, and a room above it cannot get warmer by itself.
     start_room = min(max(start_room, before), max(room, before))
     seconds = warm_up_seconds(stats.warmups, stamp, after - start_room, outdoor)
     if seconds is None:
         return None
+    # A later slot can interrupt the rise even if the final target matches again.
+    for step in range(1, min(7 * 96, int(seconds // 900)) + 1):
+        slot = datetime.fromtimestamp(at.timestamp() + step * 900, now.tzinfo)
+        if _scheduled(program, profiles, slot) != after:
+            return None
     return {'start': at.timestamp(), 'warm': at.timestamp() + seconds, 'room': start_room, 'target': after}
 
 
@@ -207,9 +213,9 @@ def hot_water(gas: list[Period], measured, summer) -> tuple[float | None, str | 
 def heat_loss(gas: list[Period], measured, base: float | None) -> dict:
     """Gas a day for each degree that it is colder outside."""
     used = [(p, m) for p, m in zip(gas, measured) if m['coverage'] >= COVERED and m['need'] >= COLD_DAY]
-    if not used:
+    if not used or base is None:
         return {'available': False}
-    kwh = sum(max(0.0, p.kwh - (base or 0.0) * p.days) for p, _m in used)
+    kwh = sum(max(0.0, p.kwh - base * p.days) for p, _m in used)
     need = sum(m['need'] * p.days for p, m in used)  # K h
     return {'available': True, 'kwh': kwh / need * 24, 'periods': len(used)}
 
@@ -222,7 +228,7 @@ def _partner(spans, known, i: int) -> int | None:
 
 
 def split_change(before: float, now: float, base: float, weather_before: float, weather_now: float) -> dict:
-    """Relative change, and how much of it the weather explains. The rest is the owner's doing."""
+    """Relative change, and how much of it the weather explains. The residual includes all unmodelled effects."""
     weather = max(0.0, before - base) * (weather_now / weather_before - 1) / before
     total = now / before - 1
     return {'total': total, 'weather': weather, 'own': total - weather}
@@ -238,15 +244,15 @@ def compare_gas(gas: list[Period], measured, base: float | None) -> dict | None:
     def covered(i):
         return measured[i]['coverage'] >= COVERED and measured[i]['weather'] >= COLD_DAY
 
-    j = _partner(spans, covered, last) if covered(last) else None
+    j = _partner(spans, covered, last) if base is not None and covered(last) else None
     knows_weather = j is not None
     if j is None:
         j = _partner(spans, lambda _i: True, last)
     a, b = gas[last], gas[j]
     before, now = b.kwh / b.days, a.kwh / a.days
     result = {'kind': 'gas', 'first': _span(b), 'second': _span(a), 'total': now / before - 1}
-    if knows_weather:
-        result.update(split_change(before, now, base or 0.0, measured[j]['weather'], measured[last]['weather']))
+    if knows_weather and before > base:
+        result.update(split_change(before, now, base, measured[j]['weather'], measured[last]['weather']))
         if a.cost:
             result['money'] = result['own'] * before * a.days * a.cost / a.kwh
     return result
