@@ -6,6 +6,7 @@ Synthetic identities and loopback sockets only; no device, router or internet.
 import asyncio
 from datetime import datetime, timezone
 import errno
+import hmac
 import ipaddress
 import json
 import os
@@ -921,6 +922,27 @@ class AutoTransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await asyncio.wait_for(w.read_packet(r2), 2))[0], 0x90)
         self.assertEqual(json.loads((await self.recv(r2))[1])['action'], 'config')
 
+    async def test_relogin_while_the_previous_session_ends(self):
+        # The old connection breaks while the new login is still being checked.
+        _r, old, ack = await self.connect()
+        self.assertEqual(ack, (0x20, b'\x00\x00'))
+        check, ended = LocalMQTT._credential_work, []
+
+        async def previous_session_ends(operation, connect):
+            result = await check(operation, connect)
+            if not ended:
+                ended.append(self.t._task)
+                old.transport.abort()
+                await asyncio.wait({ended[0]}, timeout=2)
+            return result
+
+        with mock.patch.object(self.t, '_credential_work', previous_session_ends):
+            r, wr, ack = await self.connect()
+        self.assertTrue(ended[0].done())
+        self.assertEqual(ack, (0x20, b'\x00\x00'))
+        self.assertEqual(len(self.paired), 1)
+        await self.ping_ok(r, wr)
+
     async def refused(self, **kwargs):
         """A newcomer during a live session is closed (before TLS or without CONNACK)."""
         count = len(self.writers)
@@ -1127,6 +1149,38 @@ class SecurityHardeningTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(m._trusted_peer)
         self.assertTrue(await m._login_ok(w.Connect('dev', E, b'secret', 60), '192.168.0.50'))
         self.assertEqual(m._trusted_peer, '192.168.0.50')
+
+    async def test_outdated_verifier_is_renewed_at_the_next_login(self):
+        saved, salt = [], b'k' * 32
+        data = w.text_field(E) + w.field_bytes(b'secret')
+        old = PeerAuth('dev', hmac.new(salt, data, 'sha256').digest(), salt, outdated=True)
+        m = object.__new__(LocalMQTT)
+        m.identity, m._on_paired = p.DeviceIdentity(E, R, N), saved.append
+        m._auto, m._pairing_until, m._pairing_peer, m._previous_auth, m._trusted_peer = object(), None, None, None, None
+        m.auth = old
+        self.assertFalse(await m._login_ok(w.Connect('dev', E, b'wrong', 60), '192.168.0.50'))
+        self.assertIs(m.auth, old)  # a refused login changes nothing
+        self.assertTrue(await m._login_ok(w.Connect('dev', E, b'secret', 60), '192.168.0.50'))
+        self.assertEqual(saved, [m.auth])
+        self.assertFalse(m.auth.outdated)
+        self.assertTrue(await m._login_ok(w.Connect('dev', E, b'secret', 60), '192.168.0.50'))
+        self.assertFalse(await m._login_ok(w.Connect('dev', E, b'wrong', 60), '192.168.0.50'))
+        self.assertEqual(len(saved), 1)  # only once
+
+        # A pairing window that opens meanwhile is not closed by the renewal.
+        m.auth = old
+
+        async def window_opens(operation, connect):
+            result = await LocalMQTT._credential_work(operation, connect)
+            if operation == PeerAuth.enroll:
+                m.open_pairing(60)
+            return result
+
+        m._credential_work = window_opens
+        await m._login_ok(w.Connect('dev', E, b'secret', 60), '192.168.0.50')
+        self.assertTrue(m.pairing)
+        self.assertIs(m._previous_auth, old)
+        self.assertEqual(len(saved), 1)
 
     async def test_closing_window_during_enrollment_does_not_pair(self):
         saved = []

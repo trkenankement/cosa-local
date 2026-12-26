@@ -227,12 +227,14 @@ class EntryRuntime(SharedState):
         async def save():
             try:
                 profile = await self.executor(self.device_store.load)
-                profile['peer'] = {
+                # Versions up to 2.0.0 cannot read this login. With an empty 'peer' they
+                # pair again; otherwise the whole entry would be unreadable to them.
+                profile['peer'] = None
+                profile['login'] = {
                     'client_id': auth.client_id,
                     'credential_pbkdf2_sha256': auth.credential_digest.hex(),
                     'credential_salt': auth.credentials_salt.hex(),
                 }
-                profile.pop('pairing_required', None)
                 await self.executor(self.device_store.save, profile)
                 _LOGGER.info('Cosa Local: device paired')
             except (OSError, ValueError) as err:
@@ -446,12 +448,8 @@ async def create_runtime(config_dir, data, executor):
             context,
             store,
             auto=auto,
-            # Only initial setup with a configured IP can start in pairing mode.
-            pairing_until=(
-                monotonic() + PAIRING_SECONDS
-                if auth is None and profile['services']['clients'] and not profile.get('pairing_required')
-                else None
-            ),
+            # Unpaired with no device IP: pairing opens only from the admin step.
+            pairing_until=None if auth or not profile['services']['clients'] else monotonic() + PAIRING_SECONDS,
             on_paired=lambda a: holder['runtime'].paired(a),
             on_state=lambda: holder['runtime'].state_changed(),
             on_fatal=lambda: holder['runtime'].listener_failed(),

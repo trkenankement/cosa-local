@@ -58,6 +58,8 @@ class PeerAuth:
     client_id: str
     credential_digest: bytes = field(repr=False)
     credentials_salt: bytes = field(repr=False)
+    # HMAC-SHA256 verifier of 2.0.0 and earlier; replaced at the device's next login.
+    outdated: bool = False
 
     def __post_init__(self):
         if not isinstance(self.client_id, str) or not self.client_id or len(self.client_id) > 128:
@@ -91,7 +93,11 @@ class PeerAuth:
         if not connect.username or not connect.password:
             return False
         try:
-            digest = self.digest_credentials(connect.username, connect.password, self.credentials_salt)
+            if self.outdated:
+                data = w.text_field(connect.username) + w.field_bytes(connect.password)
+                digest = hmac.new(self.credentials_salt, data, hashlib.sha256).digest()
+            else:
+                digest = self.digest_credentials(connect.username, connect.password, self.credentials_salt)
         except ValueError:
             return False
         return hmac.compare_digest(digest, self.credential_digest)
@@ -382,6 +388,8 @@ class LocalMQTT:
                 return False
             if peer:
                 self._trusted_peer = peer
+            if auth.outdated:
+                await self._renew(auth, connect)
             return True
         if previous is not None:
             matches = await self._credential_work(previous.accepts, connect)
@@ -393,6 +401,15 @@ class LocalMQTT:
                 self._trusted_peer = peer or self._trusted_peer
                 return True
         return await self._pair(connect, peer)
+
+    async def _renew(self, auth: PeerAuth, connect: w.Connect) -> None:
+        """Replace an outdated verifier, using the login that it just accepted."""
+        renewed = await self._credential_work(PeerAuth.enroll, connect)
+        if self.auth is not auth:
+            return  # a pairing window was opened meanwhile
+        self.auth = renewed
+        if self._on_paired is not None:
+            self._on_paired(renewed)
 
     def bind_pairing(self, ip: str) -> None:
         """Accept the pairing login only from this LAN address (the provisioned device)."""
@@ -668,6 +685,8 @@ class LocalMQTT:
             if tls and not (self._closing or self._stopped):
                 if live and await self._takeover_ok(connect, peer):
                     return await self._take_over()
+                # The device's previous session may have ended during that check.
+                live = bool(self._task and not self._task.done())
                 if not live and await self._login_ok(connect, peer):
                     return True
         self._log_refused(live)

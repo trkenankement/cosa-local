@@ -4,8 +4,10 @@
 
 ## 2.0.1
 
-- Cihazın yerel MQTT giriş doğrulayıcısı her eşleşmede rastgele tuz ve 600.000 PBKDF2-HMAC-SHA256 yinelemesiyle oluşturulur.
-- Güncellemeden sonra cihazı [bir kez yeniden eşleştirin](docs/kurulum.md#güncelleme). Entegrasyon kaydı, program ve istatistikler korunur.
+Güncelledikten sonra bir şey yapmanız gerekmez. Termostat kendiliğinden bağlanır; program, ayarlar ve istatistikler aynen kalır.
+
+- **Daha güçlü saklama**: Termostatın giriş parolası hiçbir zaman saklanmaz, yalnız ondan üretilen bir doğrulama kaydı tutulur. Bu kayıt artık kırılması çok daha zor bir yöntemle (rastgele tuz, 600.000 yinelemeli PBKDF2) üretilir. Var olan kayıt, termostat ilk bağlandığında yenilenir.
+- **Geri dönüş**: 2.0.0 ya da 1.x sürümüne dönerseniz termostat orada yeniden eşleşir. Cosa'nın IP adresi kayıtlıysa bu kendiliğinden olur; değilse **Yapılandır → Cosa'nın bağlanmasına izin ver** adımını bir kez yapın.
 
 ## 2.0.0
 

@@ -1,6 +1,6 @@
 # Yapılacaklar ve kararlar
 
-2.0.0 itibarıyla durum. Biten işler [sürüm notlarında](../CHANGELOG.md), gerçek cihazda görülenler [doğrulama kaydında](dogrulama.md) yazar.
+2.0.1 itibarıyla durum. Biten işler [sürüm notlarında](../CHANGELOG.md), gerçek cihazda görülenler [doğrulama kaydında](dogrulama.md) yazar.
 
 1.1.0 incelemesinin 200'den fazla maddelik listesi kapandı; testlerdeki A15, H04 gibi numaralar [o listeye](https://github.com/trkenankement/cosa-local/blob/v1.3.4/docs/is-listesi.md) aittir. Açık kalan maddeleri aşağıdadır.
 
@@ -10,7 +10,7 @@ Bunlar yapay termostatla denendi ya da hiç denenemedi. Sonucu bilinen satırı 
 
 | Ne denenecek? | Neden önemli? |
 | --- | --- |
-| 2.0.0'a güncelledikten sonra bağlantı, program ve istatistikler | 1.3.4'ten geçiş ve geri dönüş yalnız yapay termostatla denendi |
+| 2.0.1'e güncelledikten sonra termostatın kendiliğinden bağlanması | Giriş kaydı ilk bağlantıda yenilenir. Geçiş ve geri dönüş yalnız yapay termostatla denendi |
 | Home Assistant kapalıyken termostattan bir ayar değiştirip açmak | Bağlantı gelince eski ayar geri yazılabiliyor. Gerçek termostatın değişikliği koruyup korumadığı bilinmiyor |
 | Bir saatlik modem kesintisi ve elektrik kesintisi | Kısa kopmalar görüldü, uzunları denenmedi |
 | İnternet kapalıyken bir hafta kullanım | Cihaz saatinin ne kadar kaydığı bilinmiyor |

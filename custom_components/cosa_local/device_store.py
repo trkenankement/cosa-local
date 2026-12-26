@@ -65,6 +65,21 @@ def _json(obj: Any) -> bytes:
     return (json.dumps(obj, separators=(',', ':'), ensure_ascii=False, allow_nan=False, sort_keys=True) + '\n').encode()
 
 
+def _valid_login(record: Any) -> bool:
+    """The stored login of the paired device; None while there is none."""
+    if record is None:
+        return True
+    if not isinstance(record, dict) or not isinstance(record.get('client_id'), str):
+        return False
+    digest, salt = record.get('credential_pbkdf2_sha256'), record.get('credential_salt')
+    if digest is None:  # 2.0.0 and earlier; before 1.0 without a salt
+        digest = record.get('credential_digest_sha256')
+        salt = record.get('credential_salt', digest)
+    return 1 <= len(record['client_id']) <= 128 and all(
+        re.fullmatch(r'[0-9a-f]{64}', str(value)) for value in (digest, salt)
+    )
+
+
 def validate_profile(obj: Any) -> dict[str, Any]:
     if not isinstance(obj, dict) or obj.get('format') != FORMAT:
         raise StoreError('unsupported device profile')
@@ -75,16 +90,7 @@ def validate_profile(obj: Any) -> dict[str, Any]:
         raise StoreError('invalid device profile') from None
     if not is_lan_ipv4(host, allow_loopback=True) or type(obj.get('port')) is not int or not 1 <= obj['port'] <= 65535:
         raise StoreError('invalid listener address')
-    peer = obj.get('peer')
-    if peer is not None and (
-        not isinstance(peer, dict)
-        or not isinstance(peer.get('client_id'), str)
-        or not 1 <= len(peer['client_id']) <= 128
-        or not re.fullmatch(r'[0-9a-f]{64}', str(peer.get('credential_pbkdf2_sha256')))
-        or not re.fullmatch(r'[0-9a-f]{64}', str(peer.get('credential_salt')))
-    ):
-        raise StoreError('invalid peer enrollment')
-    if 'pairing_required' in obj and (obj['pairing_required'] is not True or peer is not None):
+    if not all(_valid_login(obj.get(name)) for name in ('peer', 'login')):
         raise StoreError('invalid peer enrollment')
     services = obj.get('services')
     if (
@@ -153,18 +159,9 @@ class DeviceStore:
         if raw is None:
             raise StoreError('device profile missing')
         try:
-            profile = json.loads(raw)
+            return validate_profile(json.loads(raw))
         except (json.JSONDecodeError, UnicodeDecodeError):
             raise StoreError('device profile corrupt') from None
-        peer = profile.get('peer') if isinstance(profile, dict) else None
-        if isinstance(peer, dict) and 'credential_digest_sha256' in peer and 'credential_pbkdf2_sha256' not in peer:
-            # Drop the old verifier without opening an unattended pairing window.
-            profile['peer'] = None
-            profile['pairing_required'] = True
-            self.save(profile)
-            _LOGGER.warning('Cosa Local: pair the device again to finish the security update')
-            return profile
-        return validate_profile(profile)
 
     def save(self, profile: dict) -> None:
         write_private(self.directory, 'device.json', _json(validate_profile(profile)))
@@ -225,11 +222,12 @@ class DeviceStore:
 
     @staticmethod
     def peer_auth(profile: dict) -> PeerAuth | None:
-        peer = profile.get('peer')
-        if not peer:
-            return None
+        # 2.0.0 and earlier write 'peer' only: next to a 'login' it is the newer one.
+        record = profile.get('peer') or profile.get('login')
+        if not record or 'credential_salt' not in record:
+            return None  # unpaired, or not used since a version before 1.0
+        outdated = 'credential_pbkdf2_sha256' not in record
+        digest = record['credential_digest_sha256' if outdated else 'credential_pbkdf2_sha256']
         return PeerAuth(
-            peer['client_id'],
-            credential_digest=bytes.fromhex(peer['credential_pbkdf2_sha256']),
-            credentials_salt=bytes.fromhex(peer['credential_salt']),
+            record['client_id'], bytes.fromhex(digest), bytes.fromhex(record['credential_salt']), outdated=outdated
         )

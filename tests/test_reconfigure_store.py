@@ -1,7 +1,7 @@
 """Changing the HA listen address in the private device store (no HA needed)."""
 
+import hmac
 import ipaddress
-import json
 import os
 import tempfile
 import unittest
@@ -35,7 +35,7 @@ class ChangeHostTests(unittest.TestCase):
         self.store = DeviceStore(tmp.name)
         self.store.create(import_bootstrap(bootstrap()), '192.168.0.10', dns=True, clients=['192.168.0.50'])
         profile = self.store.load()
-        profile['peer'] = {
+        profile['login'] = {
             'client_id': 'cosa-client',
             'credential_pbkdf2_sha256': 'ab' * 32,
             'credential_salt': 'cd' * 32,
@@ -54,7 +54,7 @@ class ChangeHostTests(unittest.TestCase):
         loaded = self.store.load()
         self.assertEqual(loaded['host'], '10.1.2.3')
         # Pairing, services and template are kept.
-        self.assertEqual(loaded['peer']['client_id'], 'cosa-client')
+        self.assertEqual(loaded['login']['client_id'], 'cosa-client')
         self.assertEqual(loaded['services'], {'dns': True, 'clock': False, 'clients': ['192.168.0.50']})
         self.assertEqual(loaded['template'], import_bootstrap(bootstrap()))
         self.assertEqual(san_addresses(self.read('server.pem')), [ipaddress.IPv4Address('10.1.2.3')])
@@ -92,25 +92,39 @@ class StoreRecoveryTests(unittest.TestCase):
     def test_missing_state_is_not_a_warning(self):
         self.assertIsNone(self.store.load_state())
 
-    def test_legacy_verifier_is_discarded_without_losing_profile_or_state(self):
-        original = self.store.load()
-        state = {'endpoint': {'customTemperature': 22.4}}
-        self.store.save_state(state)
-        for salt in ({}, {'credential_salt': 'bc' * 32}):
-            legacy = {**original, 'peer': {'client_id': 'cosa-client', 'credential_digest_sha256': 'ab' * 32, **salt}}
-            write_private(self.store.directory, 'device.json', json.dumps(legacy).encode())
-            with self.assertLogs('custom_components.cosa_local.device_store', 'WARNING'):
-                loaded = self.store.load()
-            self.assertEqual(loaded, {**original, 'peer': None, 'pairing_required': True})
-            self.assertEqual(json.loads(self.read('device.json')), loaded)
-            self.assertIsNone(self.store.peer_auth(loaded))
-            self.assertEqual(self.store.load_state(), state)
+    def test_login_of_an_earlier_version_is_kept_until_it_is_renewed(self):
+        connect = w.Connect('cosa-client', E, b'fixture-secret', 60)
+        salt = b'k' * 32
+        data = w.text_field(E) + w.field_bytes(b'fixture-secret')
+        peer = {
+            'client_id': 'cosa-client',
+            'credential_digest_sha256': hmac.new(salt, data, 'sha256').hexdigest(),
+            'credential_salt': salt.hex(),
+        }
+        # After a return to an earlier version its newer record counts, not the 'login' left behind.
+        left = {'client_id': 'old', 'credential_pbkdf2_sha256': 'ab' * 32, 'credential_salt': 'cd' * 32}
+        for login in ({}, {'login': left}):
+            with self.subTest(login=bool(login)):
+                self.store.save({**self.store.load(), 'peer': peer, **login})
+                before = self.read('device.json')
+                auth = self.store.peer_auth(self.store.load())
+                self.assertTrue(auth.outdated)
+                self.assertTrue(auth.accepts(connect))
+                self.assertFalse(auth.accepts(w.Connect('cosa-client', E, b'other-secret', 60)))
+                self.assertFalse(auth.accepts(w.Connect('other-client', E, b'fixture-secret', 60)))
+                self.assertEqual(self.read('device.json'), before)
+
+    def test_login_without_salt_needs_a_new_pairing(self):
+        # Written before 1.0 and never used since: 1.0 to 2.0.0 replaced it at the first login.
+        profile = {**self.store.load(), 'peer': {'client_id': 'x', 'credential_digest_sha256': 'ab' * 32}}
+        self.store.save(profile)
+        self.assertIsNone(self.store.peer_auth(self.store.load()))
 
     def test_persisted_enrollment_checks_the_device_credentials(self):
         connect = w.Connect('cosa-client', E, b'fixture-secret', 60)
         auth = PeerAuth.enroll(connect)
         profile = self.store.load()
-        profile['peer'] = {
+        profile['login'] = {
             'client_id': auth.client_id,
             'credential_pbkdf2_sha256': auth.credential_digest.hex(),
             'credential_salt': auth.credentials_salt.hex(),
@@ -144,6 +158,10 @@ class StoreRecoveryTests(unittest.TestCase):
             {'port': 0},
             {'port': '8883'},
             {'peer': {'client_id': 'x', 'credential_digest_sha256': 'short'}},
+            {'peer': {'client_id': 'x', 'credential_digest_sha256': 'ab' * 32, 'credential_salt': 'short'}},
+            {'login': {'client_id': '', 'credential_pbkdf2_sha256': 'ab' * 32, 'credential_salt': 'cd' * 32}},
+            {'login': {'client_id': 'x', 'credential_pbkdf2_sha256': 'ab' * 32}},
+            {'login': 'cosa-client'},
             {'services': None},
             {'services': {'dns': True, 'clock': 1, 'clients': []}},
             {'services': {'dns': True, 'clock': False, 'clients': ['phone']}},
