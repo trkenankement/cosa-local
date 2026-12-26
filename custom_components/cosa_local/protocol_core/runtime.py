@@ -141,8 +141,7 @@ class LiveState:
     def _child_lock_evidence(self, action: str, d: Mapping[str, Any]) -> None:
         """Log once per HA run where a childLock report came from and its type.
 
-        Debug only. Verified on hardware (2026-12-10): the thermostat reports
-        {endpoint, childLock} when P04 changes. Identity values and the lock
+        Debug only. The thermostat reports {endpoint, childLock} when P04 changes. Identity values and the lock
         value itself are never logged, only their categories.
         """
         ident = self.identity
@@ -407,7 +406,7 @@ class Controller:
         self._writing = False  # pending only because a command is being confirmed now
         # Settings the pending write may have changed and the device has not
         # reported since, and the session it was sent in. Empty when the marker
-        # does not come from a command of ours (first pairing, older version).
+        # does not come from a command of ours (first pairing).
         self._unreported: frozenset[str] = frozenset()
         self._unconfirmed_session: str | None = None
         # HA layer: durably stores these names together with the last reported

@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 from .const import DEMO, PHYSICAL, PAIRING_SECONDS
 from .demo import DemoPeer
 from .device_store import DeviceStore
-from .private import entry_directory
+from .private import EntryStoreError, entry_directory
 from .protocol_core.pending_file import FilePendingStore
 from .protocol_core.protocol import DeviceIdentity
 from .protocol_core.runtime import Unavailable
@@ -24,10 +24,6 @@ from .shared_state import SharedState
 
 _LOGGER = logging.getLogger(__name__)
 _VERSION = re.compile(r'[0-9A-Za-z][0-9A-Za-z._+-]{0,31}')
-
-
-class OldEntryError(ValueError):
-    """An entry whose start was approved by hand; only versions before 1.0 made them."""
 
 
 class EntryRuntime(SharedState):
@@ -227,8 +223,7 @@ class EntryRuntime(SharedState):
         async def save():
             try:
                 profile = await self.executor(self.device_store.load)
-                # Versions up to 2.0.0 cannot read this login. With an empty 'peer' they
-                # pair again; otherwise the whole entry would be unreadable to them.
+                # 'peer' held the plain digest; empty means that 'login' counts.
                 profile['peer'] = None
                 profile['login'] = {
                     'client_id': auth.client_id,
@@ -422,7 +417,7 @@ async def create_runtime(config_dir, data, executor):
     if data.get('kind') not in (DEMO, PHYSICAL):
         raise ValueError('Unknown configuration kind')
     if data['kind'] == PHYSICAL and data.get('format') != 3:
-        raise OldEntryError('entry approved by hand')
+        raise EntryStoreError('unknown entry format')
     path = await executor(entry_directory, config_dir, data['storage'])
     store = FilePendingStore(path)
     if data['kind'] == DEMO:

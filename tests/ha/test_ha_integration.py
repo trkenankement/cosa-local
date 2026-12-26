@@ -108,7 +108,7 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
 
     # Options menu for an automatic entry.
     menu = await hass.config_entries.options.async_init(entry.entry_id)
-    assert menu['step_id'] == 'connect'  # opened by the page right after setup (F02)
+    assert menu['step_id'] == 'connect'  # opened by the page right after setup
     hass.config_entries.options.async_abort(menu['flow_id'])
     menu = await hass.config_entries.options.async_init(entry.entry_id)
     assert menu['type'] is FlowResultType.MENU and menu['step_id'] == 'init_waiting'
@@ -478,13 +478,13 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
     store = ds.DeviceStore(directory)
     profile = await hass.async_add_executor_job(store.load)
     assert profile['login']['client_id'] == 'cosa-client'
-    assert profile['peer'] is None  # 2.0.0 and earlier ask for a new pairing instead of refusing the entry
+    assert profile['peer'] is None
     saved = await hass.async_add_executor_job(store.load_state)
     assert saved['endpoint']['homeTemperature'] == PROFILES['home']
     assert saved['endpoint']['customTemperature'] == 22.4
 
-    # Updated from 2.0.0: the paired device logs in without any help, and its login is renewed.
-    def profile_of_an_earlier_version():
+    # An entry with a plain digest: the paired device logs in without any help, and its login is renewed.
+    def profile_with_a_plain_digest():
         salt, data = b'k' * 32, w.text_field(E) + w.field_bytes(b'device-secret')
         old = {
             **{key: value for key, value in profile.items() if key != 'login'},
@@ -496,7 +496,7 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
         }
         ds.write_private(directory, 'device.json', json.dumps(old).encode())
 
-    await hass.async_add_executor_job(profile_of_an_earlier_version)
+    await hass.async_add_executor_job(profile_with_a_plain_digest)
     for start in ('updated', 'restarted'):
         assert await hass.config_entries.async_setup(entry.entry_id), start
         runtime = entry.runtime_data
@@ -691,7 +691,7 @@ async def test_startup_file_that_was_not_imported_raises_no_notice(hass, name, c
     remove = await bootstrap_issue(hass, entry, entry.runtime_data)
     try:
         assert ir.async_get(hass).async_get_issue(DOMAIN, 'bootstrap_file_' + entry.entry_id) is None
-        if name is not None:  # a dialog left open from an earlier version does not delete it either
+        if name is not None:  # a dialog that was left open does not delete it either
             flow = BootstrapFileFlow(entry.entry_id)
             flow.hass = hass
             assert (await flow.async_step_confirm({}))['reason'] == 'file_changed'

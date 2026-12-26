@@ -2,7 +2,7 @@
 
 
 def test_program_run_by_home_assistant_starts_at_once(ha):
-    """A15: switching the option on applies the running slot, not the next one."""
+    """Switching the option on applies the running slot, not the next one."""
     ha.device.set_program(['4' * 96] * 7)  # "away" all week
     ha.device.set_profile('sleep')
     before = len(ha.device.commands)
@@ -18,7 +18,7 @@ def test_program_run_by_home_assistant_starts_at_once(ha):
 
 
 def test_ventilation_is_shown_as_preset(ha):
-    """A17: the thermostat card says why the heating rests."""
+    """The thermostat card says why the heating rests."""
     ha.device.set_profile('home')
     climate = ha.climate_entity()
 

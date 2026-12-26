@@ -407,7 +407,7 @@ class FlowAdvisorTests(unittest.TestCase):
         self.assertLessEqual(rep.get('raise_to', 0), 80)
 
     def test_a_changed_boiler_value_is_judged_on_its_own_evidence(self):
-        """Each press of "I set the boiler to X" used to ask for 3 K more at once."""
+        """Pressing "I set the boiler to X" does not ask for more at once."""
         adv, _, runtime = advisor({}, trim=0.0)
         runtime.boiler_mode, runtime.boiler_set = 'fixed', 45.0
         for t in range(0, 3 * 3600 + 61, 60):

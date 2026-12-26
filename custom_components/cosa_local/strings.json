@@ -653,9 +653,6 @@
     "store_invalid": {
       "message": "The files of Cosa Local are damaged or unreadable. Restore a backup if you have one; otherwise delete the entry and set the Cosa up again."
     },
-    "entry_too_old": {
-      "message": "This entry comes from a version of Cosa Local before 1.0 and is no longer supported. Delete the entry and add the Cosa again."
-    },
     "listen_address_unavailable": {
       "message": "The address of Home Assistant changed. Choose Reconfigure in the ⋮ menu and enter the new address; details are under Settings → Repairs."
     },

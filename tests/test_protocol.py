@@ -333,7 +333,7 @@ class TestProtocol(unittest.TestCase):
         self.assertEqual(p.sensor_projection(ID, ev({'endpoint': ID.endpoint, 'childLock': True})), {'childLock': True})
         self.assertEqual(p.sensor_projection(ID, ev({'endpoint': ID.endpoint, 'childLock': 1})), {})
         self.assertEqual(p.sensor_projection(ID, ev({'endpoint': 'd' * 24, 'childLock': True})), {})
-        # The receiver ignores childLock as a write (verified on hardware 2026-12-10); P04 on the thermostat sets it.
+        # The receiver ignores childLock as a write; P04 on the thermostat sets it.
         self.assertFalse(hasattr(p, 'child_lock_command'))
 
     def test_battery_unknown(self):

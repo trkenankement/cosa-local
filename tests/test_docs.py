@@ -7,7 +7,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCUMENTS = sorted([*ROOT.glob('*.md'), *(ROOT / 'docs').glob('*.md'), ROOT / 'tests' / 'e2e' / 'README.md'])
-# It describes the past as well: old names are right there.
+# Release notes may name a menu as it was called then.
 HISTORY = {'CHANGELOG.md'}
 LINK = re.compile(r'\]\(([^)\s]+)\)')
 MENU = {'README.en.md': ('en', re.compile(r'Configure → ([^*→]+)')), None: ('tr', re.compile(r'Yapılandır → ([^*→]+)'))}

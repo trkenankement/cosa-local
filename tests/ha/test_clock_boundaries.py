@@ -135,7 +135,7 @@ def steady(tick, gap, minutes, start=0):
 
 
 async def test_two_days_off_need_no_question(hass, monkeypatch):
-    """A52: the clock was right, yet nothing was saved until somebody confirmed it."""
+    """With a right clock nobody has to confirm anything before it is saved."""
     r, tick = await setup(hass, monkeypatch, 2 * DAY)
     steady(tick, 2 * DAY, 14)
     assert clock_issue(hass) is None and r.statistics_shadow is not None

@@ -52,7 +52,7 @@ def home(hass, real_storage, monkeypatch):
 
 
 async def fill(home):
-    """The one long file of 1.3.4 and earlier."""
+    """All hours in the main file, none moved to a month's file yet."""
     hours = {str(NOW - NOW % 3600 - h * 3600): [3600, 60] + [1] * (SIZE - 2) for h in range(1, DAYS * 24)}
     data = {'version': 2, 'through': NOW - 60, 'hours': hours, 'warmups': []}
     await Store(home.hass, 1, 'cosa_local_stats.home', private=True).async_save(data)

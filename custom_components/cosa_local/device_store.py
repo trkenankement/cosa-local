@@ -72,7 +72,7 @@ def _valid_login(record: Any) -> bool:
     if not isinstance(record, dict) or not isinstance(record.get('client_id'), str):
         return False
     digest, salt = record.get('credential_pbkdf2_sha256'), record.get('credential_salt')
-    if digest is None:  # 2.0.0 and earlier; before 1.0 without a salt
+    if digest is None:  # the plain digest, renewed at the next login
         digest = record.get('credential_digest_sha256')
         salt = record.get('credential_salt', digest)
     return 1 <= len(record['client_id']) <= 128 and all(
@@ -222,10 +222,10 @@ class DeviceStore:
 
     @staticmethod
     def peer_auth(profile: dict) -> PeerAuth | None:
-        # 2.0.0 and earlier write 'peer' only: next to a 'login' it is the newer one.
+        # A plain digest stands in 'peer'; once renewed, 'peer' is empty and 'login' counts.
         record = profile.get('peer') or profile.get('login')
         if not record or 'credential_salt' not in record:
-            return None  # unpaired, or not used since a version before 1.0
+            return None  # not paired
         outdated = 'credential_pbkdf2_sha256' not in record
         digest = record['credential_digest_sha256' if outdated else 'credential_pbkdf2_sha256']
         return PeerAuth(

@@ -90,7 +90,7 @@ async def test_ventilation_is_a_visible_preset_only_while_it_runs(hass, simulati
 
 
 async def test_whole_panel_can_be_tried_without_a_device(hass, hass_ws_client, simulation):
-    """F01: statistics, boiler card and program had nothing to show in a simulation."""
+    """Statistics, boiler card and program have something to show in a simulation."""
     client = await hass_ws_client(hass)
 
     async def ask(number, kind, **fields):
@@ -180,7 +180,7 @@ async def test_each_reason_has_its_own_message_and_log_line(hass, simulation, mo
 
 
 async def test_requests_that_cannot_be_meant_are_explained(hass, simulation, monkeypatch):
-    """E12: these were fixed English sentences in every language."""
+    """These come in the user's language."""
     from custom_components.cosa_local.climate import CosaClimate
     from custom_components.cosa_local.select import DurationSelect
 
@@ -557,7 +557,7 @@ async def test_a_clock_change_does_not_stop_the_simulation(hass, simulation, mon
     assert not [issue for _, issue in ir.async_get(hass).issues if issue.startswith('statistics_clock')]
 
 
-# ---- a refused call says why ------------------------------------------------
+# ---- a refused call says why ----------------------------------------------
 
 VENTILATION = {'mode': 'ventilation', 'rollback': {'mode': 'manual', 'option': 'home'}}
 CALLS = [

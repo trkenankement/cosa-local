@@ -1,4 +1,4 @@
-"""Entries of older versions keep their options; a cancelled dialog leaves nothing behind.
+"""Stored options survive every dialog; a cancelled dialog leaves nothing behind.
 
 Real entries here: private files, listener and pairing window are the real ones,
 only on free loopback ports.
@@ -23,8 +23,8 @@ from tests.ha.test_ha_integration import free_port  # noqa: E402
 DOMAIN = 'cosa_local'
 WIFI = {'ssid': 'Home', 'password': 'pw', 'bssid': '00:11:22:33:44:55', 'confirm': True}
 
-# Everything the options dialogs of 1.1.0 could store, in the types they stored.
-OPTIONS_1_1_0 = {
+# Every option the dialogs of the boiler, the program and the statistics store.
+ALL_OPTIONS = {
     'flow_method': 'viessmann',
     'flow_emitter': 'radiator',
     'flow_design_outdoor': -6.0,
@@ -47,9 +47,9 @@ OPTIONS_1_1_0 = {
     'history_minutes': 30,
     'history_days': 90,
 }
-# 1.1.0 asked for nothing: an entry nobody ever configured.
+# 'none' is an entry nobody ever configured.
 OPTION_SETS = {
-    'all': OPTIONS_1_1_0,
+    'all': ALL_OPTIONS,
     'none': {},
     'some': {'flow_min_flow': 30.0, 'flow_max_flow': 65.0, 'history_days': 30},
 }
@@ -113,7 +113,7 @@ def unchanged_input(schema):
 
 
 def files(hass, entry):
-    """The private files that hold what the dialogs of 1.1.0 stored outside the options."""
+    """The private files that hold what the dialogs store outside the options."""
     path = Path(hass.config.path('.storage/cosa_local', entry.data['storage'], 'device.json'))
     return json.loads(path.read_text('utf-8'))
 
@@ -122,11 +122,11 @@ def exact(options):
     return json.dumps(dict(options), sort_keys=True)  # 40 and 40.0 are not the same here
 
 
-# ---- upgrade --------------------------------------------------------------
+# ---- stored options -------------------------------------------------------
 
 
 @pytest.mark.parametrize('stored', OPTION_SETS.values(), ids=OPTION_SETS)
-async def test_options_of_1_1_0_survive_opening_saving_and_reloading(hass, loopback, stored):
+async def test_options_survive_opening_saving_and_reloading(hass, loopback, stored):
     entry = await add_entry(hass, '127.0.0.2')
     hass.config_entries.async_update_entry(entry, options=stored, title='Kendi adım')
     profile = await hass.async_add_executor_job(files, hass, entry)
@@ -157,7 +157,7 @@ async def test_options_of_1_1_0_survive_opening_saving_and_reloading(hass, loopb
         assert result['type'] is FlowResultType.CREATE_ENTRY, result
         await hass.async_block_till_done()
         assert exact({key: entry.options[key] for key in stored}) == exact(stored), step
-    if stored is OPTIONS_1_1_0:
+    if stored is ALL_OPTIONS:
         assert exact(entry.options) == exact(stored)
     saved = exact(entry.options)
     await reload()

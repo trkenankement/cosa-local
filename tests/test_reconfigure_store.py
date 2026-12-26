@@ -92,7 +92,7 @@ class StoreRecoveryTests(unittest.TestCase):
     def test_missing_state_is_not_a_warning(self):
         self.assertIsNone(self.store.load_state())
 
-    def test_login_of_an_earlier_version_is_kept_until_it_is_renewed(self):
+    def test_plain_digest_is_kept_until_it_is_renewed(self):
         connect = w.Connect('cosa-client', E, b'fixture-secret', 60)
         salt = b'k' * 32
         data = w.text_field(E) + w.field_bytes(b'fixture-secret')
@@ -101,7 +101,7 @@ class StoreRecoveryTests(unittest.TestCase):
             'credential_digest_sha256': hmac.new(salt, data, 'sha256').hexdigest(),
             'credential_salt': salt.hex(),
         }
-        # After a return to an earlier version its newer record counts, not the 'login' left behind.
+        # A 'peer' counts even next to a 'login'.
         left = {'client_id': 'old', 'credential_pbkdf2_sha256': 'ab' * 32, 'credential_salt': 'cd' * 32}
         for login in ({}, {'login': left}):
             with self.subTest(login=bool(login)):
@@ -115,7 +115,6 @@ class StoreRecoveryTests(unittest.TestCase):
                 self.assertEqual(self.read('device.json'), before)
 
     def test_login_without_salt_needs_a_new_pairing(self):
-        # Written before 1.0 and never used since: 1.0 to 2.0.0 replaced it at the first login.
         profile = {**self.store.load(), 'peer': {'client_id': 'x', 'credential_digest_sha256': 'ab' * 32}}
         self.store.save(profile)
         self.assertIsNone(self.store.peer_auth(self.store.load()))

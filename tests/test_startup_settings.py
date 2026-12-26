@@ -292,13 +292,13 @@ class UnconfirmedWriteTests(StartupCase):
 
 class MarkerTests(StartupCase):
     async def test_marker_without_names_sends_everything_at_once(self):
-        """First pairing, or an upgrade from 1.1.0 with the marker set (F1, F2)."""
+        """First pairing, or a marker that names no settings."""
         for file in (True, False):
             with self.subTest(bootstrap_file=file):
                 home = await self.home(file=file, temperatures_on_request=True)
                 complete = set(home.configs()[0])
 
-                def as_1_1_0(path):
+                def without_names(path):
                     state = json.loads((path / 'state.json').read_bytes())
                     (path / 'state.json').write_text(
                         json.dumps({key: state[key] for key in ('version', 'endpoint', 'node') if key in state})
@@ -306,7 +306,7 @@ class MarkerTests(StartupCase):
                     (path / 'pending.json').write_bytes(MARKED)
 
                 with mock.patch.object(LocalMQTT, 'REPORT_FIRST_SECONDS', 60):
-                    await home.crash_and_restart(as_1_1_0)
+                    await home.crash_and_restart(without_names)
                     await home.in_sync()
                 self.assertEqual([set(config) for config in home.configs()], [complete])
 
@@ -335,7 +335,7 @@ class MarkerTests(StartupCase):
         await home.in_sync()
 
     async def test_confirmed_setting_is_stored_before_the_marker_is_cleared(self):
-        """F7a: a power cut right after a confirmation must not undo the change."""
+        """A power cut right after a confirmation must not undo the change."""
         home = await self.home()
         store, at_clearing = home.controller.store, []
         save = store.save_pending
@@ -390,7 +390,7 @@ class MarkerTests(StartupCase):
         self.assertEqual(len(home.configs()), 1)
 
     async def test_program_leaves_the_active_profile_out_only_in_weekly_mode(self):
-        """F6"""
+        """A message that comes too early does not count as a report."""
         for write, left_out in (
             ('program in manual mode', set()),
             ('program in weekly mode', {'option', 'targetTemperature'}),
@@ -423,7 +423,7 @@ class CompleteSettingsTests(StartupCase):
         self.assertNotRegex(complete[0], r'\d')
 
     async def test_unreported_band_gets_a_way_out(self):
-        """F4: a new session alone does not prove which band the device runs."""
+        """A new session alone does not prove which band the device runs."""
         home = await self.home()
         thermostat = home.device.thermostat
         await home.lose_answer('band')
@@ -523,7 +523,7 @@ class CompleteSettingsTests(StartupCase):
 
 
 class WaitingTargetTests(StartupCase):
-    """F3: a new target asked while our own program save is running."""
+    """A new target asked while our own program save is running."""
 
     async def crossing(self, before, after):
         home = await self.home('schedule')

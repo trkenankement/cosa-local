@@ -158,7 +158,7 @@ class ClockJumpTests(unittest.TestCase):
         def check(at):
             return LocalMQTT._update_check(fake, session, at)
 
-        # Observed on 2026-12-08: 1799.99 s steady, then one 1973.66 s interval.
+        # Steady intervals of 1799.99 s, then one of 1973.66 s.
         self.assertIsNone(check(0.0))
         self.assertIsNone(check(1799.99))
         self.assertEqual(check(1799.99 + 1973.66), -174)

@@ -11,7 +11,7 @@ Hedef, cihazın hiçbir durumda internete çıkmaması.
 | Hava durumu isteği | MQTT içinden gelir, Home Assistant kendi hava varlığından yanıtlar |
 | Saat (`http://time.nuvia.com.tr/`) | İnternete gitmeye çalışır |
 
-Gözlenen tek dış istek saat isteğidir. Cihaz yazılımı elimizde olmadığı için başka bir istek hiç yok diyemiyoruz. Bu yüzden internet engeli şart.
+Cihazın dışarıya yönelen bilinen tek isteği saat isteğidir. Hiçbir isteğin dışarı çıkmamasını sağlamanın yolu cihazın internetini kapatmaktır.
 
 Hava durumu varlığınız veriyi internetten alıyorsa o trafik Home Assistant'ındır, cihazın değil.
 
@@ -29,9 +29,9 @@ Haftalık program, gece modu ve süreli modlar cihazın kendi saatiyle çalış�
 
 ### 1. Termostatın saati
 
-Hiçbir ayar gerektirmez. İnternet kapalıyken yapılan bir denemede ünite açılışta saatsiz kaldı, termostatla eşleşince yaklaşık 3,5 dakika içinde saati geri aldı. Fark 26 saniyeydi. Saatin termostattan geldiği güçlü bir tahmin, kanıtlanmış değil.
+Hiçbir ayar gerektirmez. Kontrol ünitesi yeniden açıldığında saatini birkaç dakika içinde geri alır. Bu saat büyük olasılıkla termostattan gelir ve yarım dakika kadar farklı olabilir.
 
-Zayıf yanı: termostatın pili değişir ve aynı sırada ünitenin elektriği de kesilirse iki taraf da saatsiz kalabilir.
+Zayıf yanı: termostatın pili değişirken ünitenin elektriği de kesilirse ikisi birden saatsiz kalabilir.
 
 ### 2. Saati Home Assistant'tan vermek
 
@@ -48,7 +48,7 @@ Modeminiz yerel DNS kaydı desteklemiyorsa her şey HA içinde kalacak şekilde 
 3. DNS'i mümkünse **yalnız Cosa ünitesine** Home Assistant IP'si olarak verin (modemde cihaza özel DHCP/DNS seçeneği ya da sabit IP + DNS). Bütün ağın DNS'ini HA'ya verirseniz HA güncellenirken ya da yeniden başlarken evdeki bütün cihazlarda ad çözümleme durur; ikinci bir DNS sunucusu eklemek ise yeniden yazımın rastgele atlanmasına yol açar. Modem bunu desteklemiyorsa DHCP'de DNS'i HA IP'si yapın ve bu riski bilerek kabul edin. Bu durumda da entegrasyonun kendi DNS hizmetini **kapalı** tutun (53 portunu AdGuard kullanır), yalnız saat hizmetini açın.
 4. Tanılama dosyasında `clock_served: true` görünüyorsa cihaz saati HA'dan almıştır. `clock_name_resolved` yalnız entegrasyonun kendi DNS'i kullanıldığında anlamlıdır.
 
-Bu yol gerçek cihazla henüz doğrulanmadı. Denerseniz sonucu bir issue olarak paylaşın.
+Bu yol yalnız yapay termostatla denendi. Kullanırsanız sonucu [bildirim](https://github.com/trkenankement/cosa-local/issues) olarak paylaşın.
 
 ### 3. Programı Home Assistant yürütsün
 
@@ -60,8 +60,4 @@ Bu yol gerçek cihazla henüz doğrulanmadı. Denerseniz sonucu bir issue olarak
 Bilmeniz gerekenler:
 
 - Home Assistant kapalıyken ya da bağlantı yokken program ilerlemez. Geri gelince, o arada bir program geçişi kaçtıysa yalnız o an geçerli profil uygulanır. Geçiş kaçmadıysa elle seçtiğiniz ayar bir sonraki geçişe kadar kalır.
-- Cihazın kendi gece modunun manuel modda da devreye girip girmediği henüz bilinmiyor, ilk gece izleyin.
-
-## Uygulama üzerinden başka bir yol var mı
-
-Resmi uygulamanın ve aynı altyapıyı kullanan E.C.A. ile Airfel uygulamalarının paketleri (toplam sekiz sürüm) incelendi. Saat sunucusunu, DNS'i ya da cihaz saatini değiştiren bir alan bulunamadı. Kurulum isteği yalnız Wi-Fi bilgisini, cihaz kimliğini ve sunucu adresini (`apiUrl`) taşıyor. Saat sunucusunun adı cihaz yazılımının içinde görünüyor.
+- Cihazın kendi gece modu manuel modda da devreye girebilir; ilk gece izleyin.

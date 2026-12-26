@@ -122,7 +122,7 @@ def on_screen(browser, selector):
     return box is not None and box['y'] >= 0 and box['y'] + box['height'] <= browser.page.viewport_size['height']
 
 
-# ---- A01: messages --------------------------------------------------------
+# ---- messages -------------------------------------------------------------
 
 
 def test_success_stays_at_its_control_and_leaves(ha, browser):
@@ -139,7 +139,7 @@ def test_success_stays_at_its_control_and_leaves(ha, browser):
     browser.wait_until(lambda: message(browser) is None, timeout=5)
 
 
-# ---- A05, A09, A21-A24: no confirmation -----------------------------------
+# ---- no confirmation ------------------------------------------------------
 
 
 def test_lost_command_keeps_the_screen_and_explains_itself(ha, phone):
@@ -236,7 +236,7 @@ def test_click_after_a_change_at_the_thermostat(ha, browser):
     assert is_pressed(browser, 'sleep')
 
 
-# ---- A06, A26: the draft stays --------------------------------------------
+# ---- the draft stays ------------------------------------------------------
 
 
 def test_draft_survives_another_page_and_a_reload(ha, browser):
@@ -265,7 +265,7 @@ def test_draft_survives_a_restart_of_home_assistant(ha, browser):
     assert browser.page.locator('#tab-program').get_attribute('aria-selected') == 'true'
 
 
-# ---- A19, A20: state changes while the user works -------------------------
+# ---- state changes while the user works -----------------------------------
 
 
 def test_page_follows_the_device_after_choosing_it(ha, browser):
@@ -288,7 +288,7 @@ def test_draft_is_not_locked_by_a_profile_change(ha, browser):
     assert message(browser) == 'Program kaydedildi.'
 
 
-# ---- A25, A42: waiting temperatures ---------------------------------------
+# ---- waiting temperatures -------------------------------------------------
 
 
 def test_target_is_sent_when_leaving_at_once(ha, browser):
@@ -307,7 +307,7 @@ def test_temperature_and_program_are_both_saved(ha, browser):
     assert message(browser) == 'Program kaydedildi.'
 
 
-# ---- A40: finger on the program -------------------------------------------
+# ---- finger on the program ------------------------------------------------
 
 
 @pytest.mark.parametrize('size', [(390, 844), (844, 390)], ids=['portrait', 'landscape'])
@@ -329,7 +329,7 @@ def test_finger_on_the_program_scrolls_the_page(phone, size):
     assert phone.page.locator('[data-cell].selected').count() == 0
 
 
-# ---- A02, A03, A04, A41: program and Custom profile ------------------------
+# ---- program and Custom profile -------------------------------------------
 
 
 def test_large_program_is_saved_in_one_step(ha, browser):

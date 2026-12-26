@@ -730,7 +730,7 @@ class AutoTransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertGreater(self.saves, 0)
         snap = self.t.controller.snapshot()
         self.assertIsNotNone(snap)
-        # An uncertain write is not retried. Since 0.13.11 it also blocks new
+        # An uncertain write is not retried. It also blocks new
         # writes until the receiver reports fresh state after it.
         task = asyncio.create_task(self.t.controller.execute('temperature', profile='home', value=22.3))
         topic, raw = await self.recv(r)
@@ -835,7 +835,7 @@ class AutoTransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.t.controller.diagnostics()['connected'])
 
     async def test_research_settings_cannot_change_startup_or_send_packets(self):
-        # Even an injected legacy research attribute is inert in the runtime candidate.
+        # Even an injected research attribute has no effect.
         self.auto.experiment = {
             'config_endpoint': {'time': 123, 'hasTime': 'server'},
             'messages': [{'topic': 'control', 'payload': {'action': 'time'}}],

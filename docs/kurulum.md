@@ -1,6 +1,6 @@
 # Kurulum ve güncelleme
 
-Home Assistant **2026.12.0 veya üzeri** gerekir. Destek kapsamı ve gerçek cihazda yapılan denemeler için [doğrulama kaydına](dogrulama.md) bakın.
+Cosa v5 ve Home Assistant **2026.12.0 veya üzeri** gerekir.
 
 ## Başlamadan
 
@@ -31,7 +31,7 @@ Home Assistant'ta **Ayarlar → Marketplace → Bağlantıdan ekle** yolundan `h
 
 Bir şey ters giderse pencere nedenini söyler ve yazdıklarınız durur; yalnız şifreyi yeniden yazarsınız. **Daha sonra yapacağım** derseniz bağlama adımı **Yapılandır** altında sizi bekler.
 
-Termostat kendi programını ve ayarlarını korur. Cosa hesabınız ya da konumunuz gerekmez. Termostat ile kontrol ünitesi birbirine eşli olmalıdır; üniteyi kuran kişi bunu yapmıştır. Bu yol 20 Aralık 2026'da gerçek bir cihazda denendi ([doğrulama kaydı](dogrulama.md)).
+Termostat kendi programını ve ayarlarını korur. Cosa hesabınız ya da konumunuz gerekmez. Termostat ile kontrol ünitesi birbirine eşli olmalıdır; üniteyi kuran kişi bunu yapmıştır.
 
 > [!IMPORTANT]
 > Cosa'nın ESPTouch kurulum yöntemi Wi-Fi şifresini kablosuz yayında şifrelemez. Kurulumu güvendiğiniz bir ortamda yapın. Ayrı bir cihaz ağı kullanıyorsanız Cosa'nın Home Assistant'a yerelden erişebildiğini doğrulayın. Entegrasyon Wi-Fi şifresini ayarlarında saklamaz. Ağ parolası değişirse Cosa'ya yeni bilgileri göndermeniz gerekir.
@@ -77,10 +77,11 @@ Bütün ayarlar **Ayarlar → Cihazlar ve hizmetler → Cosa Local → Yapıland
 
 ## Güncelleme
 
-1. [Sürüm notlarına](../CHANGELOG.md) bakın ve yapılandırmanızı yedekleyin.
-2. Sürümü **Ayarlar → Güncellemeler** veya **Marketplace → Cosa Local** üzerinden yükleyin. Yeni sürüm listede henüz görünmüyorsa Marketplace paket sayfasında gösterilen sürümü kontrol edin. Home Assistant isterse Core'u yeniden başlatın.
-3. Entegrasyon kaydını koruyun: bağlantı, ayarlar ve istatistikler ona bağlıdır. Termostat yeniden başlatmadan sonra kendiliğinden bağlanır.
-4. Paneli yenileyin. Alt kısımdaki çalışan sürümü, **Bağlı** durumunu, oda sıcaklığını, haftalık programı ve geçmiş grafiği kontrol edin.
+1. Yapılandırmanızı yedekleyin.
+2. Yeni sürümü **Ayarlar → Güncellemeler** ya da **Marketplace → Cosa Local** üzerinden yükleyin ve Home Assistant'ı yeniden başlatın.
+3. Paneli yenileyin. En altta çalışan sürüm, üstte **Bağlı** yazar; termostat kendiliğinden bağlanır.
+
+Cosa Local kaydını silmeyin: bağlantı, ayarlar ve istatistikler ona bağlıdır. Yenilikler [sürüm notlarında](../CHANGELOG.md) yazar.
 
 ## Yedekleme, geri yükleme ve adres değişikliği
 
@@ -123,7 +124,7 @@ Yedeği başka bir makineye yüklerseniz ya da modem Home Assistant'a yeni bir a
 
 3. Olağan çalışma sorunları için [hata bildirimi](https://github.com/trkenankement/cosa-local/issues/new/choose) açın. Cihaz modeli ve sürümlerle başlayın. Gerekirse yalnız ilgili satırları ekleyin ve adres, kimlik, parola, erişim anahtarı, Wi-Fi bilgisi veya ev verilerini çıkarın. Ayrıntılı günlüğü topladıktan sonra tekrar kapatın. Güvenlik sorunları için [özel bildirim](../SECURITY.md) kullanın.
 
-## Resmi uygulamaya dönmek
+## Resmî uygulamaya dönmek
 
 1. **Yapılandır → Yerel ad ve saat hizmeti** sayfasında iki hizmeti de kapatın.
 2. Modeminizde, AdGuard Home ya da Pi-hole'da `time.nuvia.com.tr` ve `kiwi-iot.cosa.com.tr` için eklediğiniz kayıtları silin.
@@ -135,7 +136,7 @@ Yedeği başka bir makineye yüklerseniz ya da modem Home Assistant'a yeni bir a
 
 ### Başlangıç dosyasıyla kurmak
 
-Yalnız Cosa'nıza özel bir `cosa_bootstrap.json` dosyanız varsa kullanın. Bu dosya artık gerekmez ve Cosa hesabından üretilemez ([doğrulama kaydı](dogrulama.md)); başkasının dosyası sizin cihazınızda çalışmaz.
+Yalnız Cosa'nıza özel bir `cosa_bootstrap.json` dosyanız varsa kullanın. Olağan kurulum için gerekmez; başkasının dosyası sizin cihazınızda çalışmaz.
 
 1. Dosyayı Home Assistant yapılandırma klasörüne koyun.
 2. Kurulum menüsünde **Başlangıç dosyasıyla kur (ileri düzey)** seçeneğini seçin. Sonrası yukarıdakiyle aynıdır.

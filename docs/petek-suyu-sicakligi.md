@@ -39,7 +39,7 @@ yük = (Ti − kazanç − To) / (20 − kazanç − To_tasarım)
 
 Yaygın değerler 2-4 K'dır. Ilık havada önerinin fazla çıktığını görürseniz artırın. Yalnız radyatör yasasını etkiler.
 
-Radyatörde `n = 1,3`, yerden ısıtmada `n = 1,1` alınır. Üs radyatöre göre değişir. [DTU'nun bir vaka çalışmasında](https://backend.orbit.dtu.dk/ws/files/138125386/Case_study_of_low_temperature_heating.pdf) ölçülen değer 1,15'e yakın çıkmıştır. Logaritmik sıcaklık farkı yerine aritmetik ortalama kullanılır. Düşük debide [bu yaklaşımın hatası büyüyebilir](https://www.rehva.eu/rehva-journal/chapter/can-we-still-trust-in-en-442-new-operating-definitions-for-radiators-part-1-measurements-and-simulations-1).
+Radyatörde `n = 1,3`, yerden ısıtmada `n = 1,1` alınır. Üs radyatöre göre biraz değişir. Logaritmik sıcaklık farkı yerine aritmetik ortalama kullanılır; düşük debide [bu yaklaşımın hatası büyüyebilir](https://www.rehva.eu/rehva-journal/chapter/can-we-still-trust-in-en-442-new-operating-definitions-for-radiators-part-1-measurements-and-simulations-1).
 
 ### Viessmann eğrisi
 
@@ -88,7 +88,7 @@ Aynı eğim sayısı her eğride aynı anlama gelmez. SAT eğrisi, kendi PID dü
 düzeltme = kazanç × (Ti − oda)      (±8 K ile sınırlı, varsayılan kazanç 2)
 ```
 
-Hava eğrisi güneşi, misafiri, açık kapıyı görmez. Oda geri beslemesi bunu kapatır. [Salford Üniversitesi'nin BEAMA için yaptığı test evinde](https://www.beama.org.uk/static/7f5ebe31-04e1-470e-9befd249359959d9/15d07ed2-35d0-4c9f-90f958f81e9425f6/Salford-tests-on-load-and-weather-compensation.pdf) (2021), OpenTherm ile modülasyon yapan oda geri beslemeli kontrol, aç/kapa termostata göre kışlık testte %15, ilkbahar testinde %9 daha az gaz kullandı. İyi ayarlanmış bir sistemde fark %7-8'e indi. Bu rakamlar Cosa Local'in tasarrufu değildir. Testteki kontrol cihazları kombiyi doğrudan modüle ediyordu.
+Hava eğrisi güneşi, misafiri, açık kapıyı görmez. Oda geri beslemesi bunu kapatır.
 
 ## Öğrenilen kaydırma
 
@@ -100,7 +100,7 @@ Altı saatlik kesintisiz bir pencerede hedef değişmediyse eğri en fazla bir a
 | Oda hedefte ve ısı talebi sürenin yarısından az | −2 K |
 | Kombi modülasyonu ortalama %90 ve üstü | Yükseltilmez |
 
-Açık pencere, havalandırma ve bağlantı boşluğu pencereyi sıfırlar. Kaydırma yalnız **Kombinin su sıcaklığı varlığı** seçiliyken uygulanır ve yalnız o varlık son yazılan değeri tutarken öğrenir: değer kombiye gitmiyorsa ya da elle değiştirildiyse odanın tepkisi kaydırmayla ilgili değildir. Sonuç pencerenin en az yarısında Cosa Local'in ya da kombi varlığının üst sınırındaysa kaydırma yükseltilmez, alt sınırındaysa düşürülmez (birikme önlenir). Sensörün `limit` özniteliği o anki sınırı (`high`/`low`) gösterir. Eşikler ürünün temkinli başlangıç kurallarıdır, bir standarttan gelmez.
+Açık pencere, havalandırma ve bağlantı boşluğu pencereyi sıfırlar. Kaydırma yalnız **Kombinin su sıcaklığı varlığı** seçiliyken uygulanır ve yalnız o varlık son yazılan değeri tutarken öğrenir: değer kombiye gitmiyorsa ya da elle değiştirildiyse odanın tepkisi kaydırmayla ilgili değildir. Sonuç pencerenin en az yarısında Cosa Local'in ya da kombi varlığının üst sınırındaysa kaydırma yükseltilmez, alt sınırındaysa düşürülmez (birikme önlenir). Sensörün `limit` özniteliği o anki sınırı (`high`/`low`) gösterir.
 
 ## Elle ayarlı kombi (röle ile çalışan)
 
@@ -120,7 +120,7 @@ Röleyle çalışan sistemde termostat odayı hedefte tuttuğu sürece oda hatas
 | d ≤ %50 | kaydırma ≤ A − 1 − c |
 | arada | bilgi yok |
 
-Kaydırma her pencerede izin verilen aralığa en fazla 1 K yaklaşır; sınırlar her pencerede 0,25 K gevşer (ev değişirse yeniden öğrenilir), çelişen sınırlar sıfırlanır. A önerinin altındayken soğuk kalan oda eğri hakkında bilgi taşımaz ve otomatik olarak yok sayılır. A ya da hedef değişince pencere baştan başlar; hedef yükseldiyse ilk 3 saat (ısınma) sayılmaz. Açık pencere ve havalandırma pencereyi sıfırlar. İki uzman incelemesi ve bir iki düğümlü ev simülasyonuyla denetlendi: eski kural, kombi 38 ya da 45 °C'de bırakıldığında kaydırmayı +10 K'ye şişirirken bu kural 0'da kalır; %20 küçük peteklerde +3…+6 K öğrenir.
+Kaydırma her pencerede izin verilen aralığa en fazla 1 K yaklaşır; sınırlar her pencerede 0,25 K gevşer (ev değişirse yeniden öğrenilir), çelişen sınırlar sıfırlanır. A önerinin altındayken soğuk kalan oda eğri hakkında bilgi taşımaz ve otomatik olarak yok sayılır. A ya da hedef değişince pencere baştan başlar; hedef yükseldiyse ilk 3 saat (ısınma) sayılmaz. Açık pencere ve havalandırma pencereyi sıfırlar.
 
 Kısa çevrim: düşük petek suyu brülörün sık yanıp sönmesine yol açar. Dönüş suyu 50 °C'nin altında kaldığı sürece (gidiş ≲ 58 °C) biraz daha yüksek su yoğuşmayı bozmaz, çevrimi azaltır. Bu yüzden en düşük petek suyu varsayılanı 38 °C'dir. Kombinin kendi bekleme süresi (anti-cycle) varsa 5–10 dakikaya çıkarmak da yardımcı olur. Sıcak su kullanımı sırasında petekler ısınmaz; altı saatlik pencerede birkaç dakika etkisizdir.
 
@@ -166,20 +166,7 @@ Dış hava güncelliği için sınır hava durumu varlığında üç, sıcaklık
 
 ## Cosa'nın kendi alanları
 
-Cihaz yapılandırmasında `hcSlope`, `controlSetpointHC`, `controlSetpointMin`, `controlSetpointMax` ve `OTCCompensationActive` adlı alanlar var. Resmi uygulama bunları göstermiyor, yalnız kullanım suyu ayarlarını yazıyor. Denenen cihaz röleyle bağlı olduğundan (`OTConnectionStatus: false`) alanların etkisi sınanamadı. Cosa Local bu alanlara yazmaz. Kombisi Cosa'ya OpenTherm ile bağlı olanların gözlemi işe yarar.
-
-## Doğrulama (2026-12-08)
-
-Basit bir ev modeli (sabit debi, EN 442 üssü 1,3, logaritmik ortalama sıcaklık farkı) ile karşılaştırıldı:
-
-| Ev | Yalnız kaydırma ile kalan hata (−3…+15 °C) | İç kazanç ayarı + kaydırma |
-| --- | ---: | ---: |
-| Tasarıma uygun | 0,1 K | 0,1 K |
-| İç kazanç %12 | 0,9 K | 0,1 K |
-| Petekler %30 büyük | 2,1 K | 2,1 K |
-| Petekler %20 küçük | 2,2 K | 0,1 K |
-
-Kalan hatayı oda düzeltmesi kapatır. SAT ve Viessmann formülleri kaynak kodlarıyla birebir karşılaştırıldı.
+Cihaz yapılandırmasında `hcSlope`, `controlSetpointHC`, `controlSetpointMin`, `controlSetpointMax` ve `OTCCompensationActive` adlı alanlar var. Resmî uygulama bunları göstermez. Cosa Local bu alanlara yazmaz.
 
 ## Kombiyi sabit tutmak
 

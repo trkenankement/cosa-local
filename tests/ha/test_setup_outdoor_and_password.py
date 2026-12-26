@@ -22,8 +22,8 @@ from tests.ha.test_setup_dialogs import (  # noqa: E402,F401
     ports,
     running_entry,
 )
-from tests.ha.test_setup_upgrade_and_cancel import add_entry as add_real_entry  # noqa: E402
-from tests.ha.test_setup_upgrade_and_cancel import loopback  # noqa: E402,F401
+from tests.ha.test_stored_options_and_cancel import add_entry as add_real_entry  # noqa: E402
+from tests.ha.test_stored_options_and_cancel import loopback  # noqa: E402,F401
 
 pytestmark = pytest.mark.usefixtures('auto_enable_custom_integrations')
 

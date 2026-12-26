@@ -316,7 +316,7 @@ async def test_storage_failure_blocks_until_explicit_selection(hass, monkeypatch
 
 
 async def test_unreadable_history_is_reported_and_loads_on_retry(hass, hass_ws_client, monkeypatch):
-    """A38: one failed read at start used to switch statistics off in silence."""
+    """One failed read at start does not switch statistics off in silence."""
     from homeassistant.helpers import issue_registry as ir
     from homeassistant.setup import async_setup_component
     from custom_components.cosa_local import panel

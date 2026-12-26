@@ -150,7 +150,7 @@ def device_profiles(ha):
     ]
 
 
-# ---- statistics and storage (A48) -----------------------------------------
+# ---- statistics and storage -----------------------------------------------
 
 
 def selected(dialog):
@@ -253,7 +253,7 @@ def test_no_question_when_nothing_is_deleted(ha, tmp_path):
     dialog.close()
 
 
-# ---- Cosa address in "Local services" (A50) -------------------------------
+# ---- Cosa address in "Local services" -------------------------------------
 
 
 def service_clients(ha):
@@ -284,7 +284,7 @@ def test_device_address_can_be_cleared(ha, dialog):
     ha.wait_device_ready()
 
 
-# ---- Cosa address in the setup forms (A51) --------------------------------
+# ---- Cosa address in the setup forms --------------------------------------
 
 
 def startup_file():
@@ -360,7 +360,7 @@ def test_network_check_keeps_what_was_typed(ha, tmp_path):
     dialog.close()
 
 
-# ---- startup file notice in Repairs (A49) ---------------------------------
+# ---- startup file notice in Repairs ---------------------------------------
 
 
 def bootstrap_notices(dialog):
@@ -416,7 +416,7 @@ def test_only_the_imported_startup_file_is_offered_for_deletion(ha, tmp_path, sc
     dialog.close()
 
 
-# ---- from "Add device" to the connected Cosa (F02, F03, H12) --------------
+# ---- from "Add device" to the connected Cosa ------------------------------
 
 
 @pytest.fixture
@@ -448,7 +448,7 @@ def test_one_dialog_leads_to_the_connected_device(new_ha, tmp_path, screen):
     dialog = Dialog(ha, tmp_path, *screen)
     steps, errors = dialog.options['step'], dialog.options['error']
     assert dialog.page.locator('ha-config-entry-row').first.locator('ha-icon-button[slot=end]').count() == 0, (
-        'the simulation has nothing to configure (H04)'
+        'the simulation has nothing to configure'
     )
 
     dialog.open_setup('fresh')
@@ -456,7 +456,7 @@ def test_one_dialog_leads_to_the_connected_device(new_ha, tmp_path, screen):
     dialog.field(0).fill(ha.host)
     dialog.field(1).fill(ha.host)
     dialog.submit()
-    assert TEXTS[screen[1]]['config']['error']['own_address'] in dialog.text()  # A14
+    assert TEXTS[screen[1]]['config']['error']['own_address'] in dialog.text()
     dialog.screenshot('new_2_own_address')
     dialog.field(1).fill(ha.device_ip)
     dialog.submit()
@@ -498,7 +498,7 @@ def test_one_dialog_leads_to_the_connected_device(new_ha, tmp_path, screen):
 
 
 def test_page_reload_joins_the_running_wifi_setup(new_ha, tmp_path):
-    """A53: the reloaded page started a second attempt, which stopped the first."""
+    """The reloaded page started a second attempt, which stopped the first."""
     ha = new_ha
     ha.api('DELETE', f'/api/config/config_entries/entry/{ha.simulation_entry_id}')
     ha.add_device_entry()
@@ -547,7 +547,7 @@ def test_closing_the_page_ends_the_permission_to_connect(new_ha, tmp_path):
     dialog.close()
 
 
-# ---- heating water form (H03, H10) ----------------------------------------
+# ---- heating water form ---------------------------------------------------
 
 
 def test_wrong_numbers_are_named_with_their_range(ha, dialog):
@@ -572,7 +572,7 @@ def test_wrong_numbers_are_named_with_their_range(ha, dialog):
     assert 0 < message['y'] < dialog.page.viewport_size['height'] - 100, 'the message must be on the screen'
 
 
-# ---- icon (H14) -----------------------------------------------------------
+# ---- icon -----------------------------------------------------------------
 
 
 def test_home_assistant_serves_the_icon_itself(ha, tmp_path):

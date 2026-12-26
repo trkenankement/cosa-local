@@ -1,8 +1,8 @@
 """HA-process local-only MQTT/TLS listener for one paired device.
 
-Not a general MQTT broker: it serves the one paired Cosa device (verified on
-hardware, see docs/dogrulama.md) and nothing else. Every connection starts with
-the device's own last reported settings, never with a captured message.
+Not a general MQTT broker: it serves the one paired Cosa device and nothing
+else. Every connection starts with the device's own last reported settings
+(docs/protokol.md).
 """
 
 from __future__ import annotations
@@ -58,7 +58,7 @@ class PeerAuth:
     client_id: str
     credential_digest: bytes = field(repr=False)
     credentials_salt: bytes = field(repr=False)
-    # HMAC-SHA256 verifier of 2.0.0 and earlier; replaced at the device's next login.
+    # A plain HMAC-SHA256 digest; replaced by a PBKDF2 one at the device's next login.
     outdated: bool = False
 
     def __post_init__(self):
@@ -864,10 +864,9 @@ class LocalMQTT:
         """Passive clock watch between reconnects.
 
         The device reports its clock only on connect, but asks for updates on
-        a timer: 300 s after connect, then every 1800 s (observed to within
-        10 ms). Once (2026-12-08) one interval was 1973.7 s, as if the device
-        clock had been set back by ~174 s, but whether the timer follows the
-        wall clock is not proven. The estimate is therefore only logged and
+        a timer: 300 s after connect, then every 1800 s. A longer interval can
+        mean that the device clock was set back, but whether the timer follows
+        the wall clock is not certain. The estimate is therefore only logged and
         kept here; it never changes the reported offset or raises an issue.
         A forward step can fire the check early, so a short interval gives a
         lower bound only; a long gap (missed checks) gives nothing.
