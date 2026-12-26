@@ -1,7 +1,7 @@
 """The "Heating water temperature" form: what is asked, its limits and its checks.
 
-The form is divided into a daily part and a folded one. Entry options stay one
-flat ``flow_*`` list, as versions before 1.2.0 stored them.
+The form is divided into a daily part and a folded one; entry options are one
+flat ``flow_*`` list.
 """
 
 from __future__ import annotations

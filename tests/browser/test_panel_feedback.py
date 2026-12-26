@@ -23,7 +23,7 @@ from panel_page import (  # noqa: E402
 STALE = 'Durum bu sırada değişti, komut gönderilmedi. Yeni durumu görüp tekrar deneyin.'
 
 
-# ---- A01: success is short and stays where it belongs ----------------------
+# ---- success is short and stays where it belongs --------------------------
 
 
 def test_success_is_next_to_the_control_and_leaves(page):
@@ -111,7 +111,7 @@ def test_error_leaves_when_the_wanted_state_is_there(page):
     expect(status(page)).to_have_count(0)
 
 
-# ---- A09, A21, A24, A29: errors --------------------------------------------
+# ---- errors ---------------------------------------------------------------
 
 OPERATIONS = {
     'manual_target': {'value': 21},
@@ -212,7 +212,7 @@ def test_lost_home_assistant_link_says_that_the_result_is_unknown(page):
     expect(status(page)).to_contain_text('Home Assistant bağlantısı koptu')
 
 
-# ---- A05, A22: unconfirmed write -------------------------------------------
+# ---- unconfirmed write ----------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -308,7 +308,7 @@ def test_unconfirmed_program_is_explained_once(open_panel, connected):
     expect(page.get_by_role('button', name='Termostattan doğrula')).to_have_count(1 if connected else 0)
 
 
-# ---- A06, A26: the draft and the place survive -----------------------------
+# ---- the draft and the place survive --------------------------------------
 
 
 def replace_element(page):
@@ -367,7 +367,7 @@ def test_stored_draft_holds_only_what_it_needs(page):
     kept, lasting = page.evaluate("""[sessionStorage,localStorage].map(
       storage=>Object.fromEntries(Object.entries(storage).map(([k,v])=>[k,JSON.parse(v)])))""")
     assert list(kept) == ['cosa-local:draft:fixture-entry']
-    assert list(lasting) == ['cosa-local:place']  # for the next visit, see A07
+    assert list(lasting) == ['cosa-local:place']  # for the next visit
     assert sorted(kept['cosa-local:draft:fixture-entry']) == ['base', 'entry', 'rows', 'user']
     assert lasting['cosa-local:place'] == {'user': 'fixture-user', 'entry': 'fixture-entry', 'tab': 'program'}
 
@@ -412,7 +412,7 @@ def test_restored_draft_is_compared_with_a_changed_program(page):
     page.wait_for_function("rows[6]==='2'.repeat(96)&&rows[2][8]==='4'")
 
 
-# ---- A20: polling while a list or field is in use --------------------------
+# ---- polling while a list or field is in use ------------------------------
 
 
 def mark(page, selector):
@@ -506,7 +506,7 @@ def test_field_in_use_follows_the_device(page):
     assert page.locator('#window-duration').input_value() == '45'
 
 
-# ---- A25, A42: waiting temperatures ----------------------------------------
+# ---- waiting temperatures -------------------------------------------------
 
 
 @pytest.mark.parametrize('leave', ['ui().remove()', "window.dispatchEvent(new PageTransitionEvent('pagehide'))"])
@@ -548,7 +548,7 @@ def test_program_is_not_sent_when_the_temperature_fails(page):
     expect(page.locator('#draft-save')).to_be_enabled()
 
 
-# ---- A40: finger on the grid -----------------------------------------------
+# ---- finger on the grid ---------------------------------------------------
 
 
 def chosen(page):
@@ -578,7 +578,7 @@ def test_landscape_drag_and_tap_still_select(open_panel):
     assert page.evaluate('[...ui().draft.chosen]') == [230]
 
 
-# ---- A02, A08, A19, A41, A43: saving the program ---------------------------
+# ---- saving the program ---------------------------------------------------
 
 
 def test_saving_is_one_step(page):
@@ -670,7 +670,7 @@ def test_own_temperature_change_does_not_lock_the_draft(page):
     expect(page.locator('#draft-undo')).to_be_enabled()
 
 
-# ---- A04: target temperature -----------------------------------------------
+# ---- target temperature ---------------------------------------------------
 
 
 @pytest.mark.parametrize(

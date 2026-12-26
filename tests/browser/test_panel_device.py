@@ -66,7 +66,7 @@ def test_settings_are_offered_only_while_the_thermostat_answers(open_panel):
     expect(page.locator('#dial-step')).to_be_enabled()  # belongs to this screen, not to the thermostat
 
 
-# ---- C21, C22 for the whole panel
+# ---- the whole panel
 
 
 @pytest.mark.parametrize(

@@ -1,8 +1,8 @@
 """HA-process local-only MQTT/TLS listener for one paired device.
 
-Not a general MQTT broker: it serves the one paired Cosa device (verified on
-hardware, see docs/dogrulama.md) and nothing else. Every connection starts with
-the device's own last reported settings, never with a captured message.
+Not a general MQTT broker: it serves the one paired Cosa device and nothing
+else. Every connection starts with the device's own last reported settings
+(docs/protokol.md).
 """
 
 from __future__ import annotations
@@ -58,6 +58,8 @@ class PeerAuth:
     client_id: str
     credential_digest: bytes = field(repr=False)
     credentials_salt: bytes = field(repr=False)
+    # A plain HMAC-SHA256 digest; replaced by a PBKDF2 one at the device's next login.
+    outdated: bool = False
 
     def __post_init__(self):
         if not isinstance(self.client_id, str) or not self.client_id or len(self.client_id) > 128:
@@ -91,7 +93,11 @@ class PeerAuth:
         if not connect.username or not connect.password:
             return False
         try:
-            digest = self.digest_credentials(connect.username, connect.password, self.credentials_salt)
+            if self.outdated:
+                data = w.text_field(connect.username) + w.field_bytes(connect.password)
+                digest = hmac.new(self.credentials_salt, data, hashlib.sha256).digest()
+            else:
+                digest = self.digest_credentials(connect.username, connect.password, self.credentials_salt)
         except ValueError:
             return False
         return hmac.compare_digest(digest, self.credential_digest)
@@ -382,6 +388,8 @@ class LocalMQTT:
                 return False
             if peer:
                 self._trusted_peer = peer
+            if auth.outdated:
+                await self._renew(auth, connect)
             return True
         if previous is not None:
             matches = await self._credential_work(previous.accepts, connect)
@@ -393,6 +401,15 @@ class LocalMQTT:
                 self._trusted_peer = peer or self._trusted_peer
                 return True
         return await self._pair(connect, peer)
+
+    async def _renew(self, auth: PeerAuth, connect: w.Connect) -> None:
+        """Replace an outdated verifier, using the login that it just accepted."""
+        renewed = await self._credential_work(PeerAuth.enroll, connect)
+        if self.auth is not auth:
+            return  # a pairing window was opened meanwhile
+        self.auth = renewed
+        if self._on_paired is not None:
+            self._on_paired(renewed)
 
     def bind_pairing(self, ip: str) -> None:
         """Accept the pairing login only from this LAN address (the provisioned device)."""
@@ -668,6 +685,8 @@ class LocalMQTT:
             if tls and not (self._closing or self._stopped):
                 if live and await self._takeover_ok(connect, peer):
                     return await self._take_over()
+                # The device's previous session may have ended during that check.
+                live = bool(self._task and not self._task.done())
                 if not live and await self._login_ok(connect, peer):
                     return True
         self._log_refused(live)
@@ -845,10 +864,9 @@ class LocalMQTT:
         """Passive clock watch between reconnects.
 
         The device reports its clock only on connect, but asks for updates on
-        a timer: 300 s after connect, then every 1800 s (observed to within
-        10 ms). Once (2026-12-08) one interval was 1973.7 s, as if the device
-        clock had been set back by ~174 s, but whether the timer follows the
-        wall clock is not proven. The estimate is therefore only logged and
+        a timer: 300 s after connect, then every 1800 s. A longer interval can
+        mean that the device clock was set back, but whether the timer follows
+        the wall clock is not certain. The estimate is therefore only logged and
         kept here; it never changes the reported offset or raises an issue.
         A forward step can fire the check early, so a short interval gives a
         lower bound only; a long gap (missed checks) gives nothing.

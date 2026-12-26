@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Publish this exact manifest version from main (for example 1.1.0)'
+        description: 'Publish this version from main, exactly as in manifest.json (without a v)'
         type: string
         required: true
 

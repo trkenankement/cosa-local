@@ -312,7 +312,7 @@ def test_permission_to_connect_expires(ha, tmp_path, screen):
     dialog.close()
 
 
-# ---- setup from a startup file, Wi-Fi errors, all dialogs -------------------
+# ---- setup from a startup file, Wi-Fi errors, all dialogs -----------------
 
 
 @pytest.mark.parametrize('screen', SCREENS, ids=['desktop-tr', 'phone-en-dark'])

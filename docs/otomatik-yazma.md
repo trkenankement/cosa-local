@@ -2,8 +2,6 @@
 
 Cosa Local kombinin petek suyu sıcaklığını yalnız **siz bir `number` varlığı seçerseniz** değiştirir. Seçmediyseniz hiçbir şey yazılmaz; öneri yalnız sensörde ve panelde görünür. Bu sayfa seçtiğinizde ne olduğunu anlatır.
 
-Kural 1.0'ın sözleşmesidir: aşağıdaki davranış kasıtlıdır ve testlerle ([sürüm senaryoları](surum-senaryolari.md) A1-A5, G1-G2) korunur.
-
 ## Ne zaman yazar
 
 Hepsi birlikte doğru olmalıdır:
@@ -31,6 +29,6 @@ Hepsi birlikte doğru olmalıdır:
 
 **Yapılandır → Petek suyu sıcaklığı** sayfasında **Kombinin su sıcaklığı varlığı** alanını boş bırakın. Yazılmış son değer kombide kalır; Cosa Local onu geri almaz.
 
-## Neden bu kadar temkinli
+## Açmadan önce
 
-Cosa Local seçtiğiniz `number` varlığına, yapılandırılan aralık ile varlığın bildirdiği aralığın kesişiminde bir değer gönderir. Bu denetim, yanlış varlığın seçilmesini ya da kombi entegrasyonunun yanlış değer bildirmesini önleyemez. Özelliği açmadan önce varlığın gerçekten kalorifer gidiş suyu ayarına ait olduğunu ve aralığın ekipmanınıza uygun olduğunu doğrulayın. Kombinin kendi emniyet düzenekleri bu özelliğin dışında çalışır. Tek bir yazmanın büyüklüğü için ayrı bir sınır bulunmaz; komutlar arasında en az 600 saniye geçer.
+Seçtiğiniz varlığın gerçekten kombinin **kalorifer gidiş suyu** ayarı olduğundan ve aralığın tesisatınıza uygun olduğundan emin olun. Cosa Local değeri sizin sınırlarınızda ve varlığın kendi sınırlarında tutar, ama yanlış seçilmiş bir varlığı anlayamaz. Kombinin kendi güvenlik düzenekleri bundan etkilenmez.

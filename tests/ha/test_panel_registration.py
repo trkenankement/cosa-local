@@ -1,8 +1,8 @@
 """The panel stays while a Cosa Local entry exists, loaded or not.
 
-It used to vanish while its only entry was reloaded, disabled or waiting for a
-new attempt; the browser then left for the start page and an unsaved program
-was lost.
+If it vanished while its only entry is reloaded, disabled or waiting for a new
+attempt, the browser would leave for the start page and an unsaved program
+would be lost.
 """
 
 import errno

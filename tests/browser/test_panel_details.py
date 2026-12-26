@@ -1,4 +1,4 @@
-"""Smaller faults of the panel: each test names its item of the 1.1.0 review (docs/is-listesi.md)."""
+"""Details of the panel, one by one."""
 
 import json
 
@@ -86,7 +86,7 @@ def undo_steps(page):
     return page.evaluate('ui().draft.undoSteps.length')
 
 
-# ---- A07: the right device and the last place ------------------------------
+# ---- the right device and the last place ----------------------------------
 
 
 def test_a07_real_device_comes_before_the_simulation(open_panel):
@@ -107,7 +107,7 @@ def test_a07_last_device_and_tab_after_closing_the_browser_tab(open_panel):
     expect(page.locator('#tab-device')).to_have_attribute('aria-selected', 'true')
 
 
-# ---- A10, A16, A47: selecting and copying ----------------------------------
+# ---- selecting and copying ------------------------------------------------
 
 
 def test_a10_no_day_chosen_says_so(page):
@@ -161,7 +161,7 @@ def test_a47_copying_an_equal_day_changes_nothing(page):
     expect(status(page)).to_have_text('Bu günler zaten aynı, bir şey değişmedi.')
 
 
-# ---- A11, A12, A13: statistics ---------------------------------------------
+# ---- statistics -----------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -254,7 +254,7 @@ def test_a38_unreadable_statistics_file_is_named(page):
     assert 'İstatistik dosyası okunamadı' in text(page)
 
 
-# ---- A27, A28, A32, A33, A35, A36: overview and boiler ---------------------
+# ---- overview and boiler --------------------------------------------------
 
 
 def test_a27_says_why_ventilation_is_not_possible(page):
@@ -348,7 +348,7 @@ def test_a36_the_first_press_starts_at_the_recommended_value(page):
     assert page.evaluate('services') == [52]
 
 
-# ---- A44: the program was changed in both places ---------------------------
+# ---- the program was changed in both places -------------------------------
 
 
 def conflicting(page):
@@ -391,7 +391,7 @@ def test_a44_changes_in_different_slots_need_no_decision(page):
     expect(page.locator('#draft-save')).to_be_enabled()
 
 
-# ---- A46: the timetable with the keyboard -----------------------------------
+# ---- the timetable with the keyboard --------------------------------------
 
 
 def focused_cell(page):
@@ -429,7 +429,7 @@ def test_a46_shift_and_arrows_select_a_block_and_painting_returns(page):
     assert focused_cell(page) == 107
 
 
-# ---- A57, E03: failures have their real reason -----------------------------
+# ---- failures have their real reason --------------------------------------
 
 
 READ_FAILURES = [
@@ -482,7 +482,7 @@ def test_e03_statistics_say_why_they_failed(page):
     expect(page.locator('#stats-retry')).to_be_visible()
 
 
-# ---- E10: only what changed is drawn ----------------------------------------
+# ---- only what changed is drawn -------------------------------------------
 
 
 def test_e10_a_poll_changes_only_what_is_different(page):
@@ -505,7 +505,7 @@ def test_e10_a_poll_changes_only_what_is_different(page):
     )
 
 
-# ---- F01: the made-up history of the simulation -----------------------------
+# ---- the made-up history of the simulation --------------------------------
 
 
 def test_f01_history_of_the_simulation_is_marked_as_an_example(page):

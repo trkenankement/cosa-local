@@ -1,4 +1,4 @@
-"""Panel faults that depend on the real backend's answers (items of the 1.1.0 review, docs/is-listesi.md)."""
+"""Details of the panel that depend on the real backend's answers."""
 
 import pytest
 

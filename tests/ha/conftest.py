@@ -46,7 +46,7 @@ def real_storage(hass):
         yield
 
 
-# ---- every dialog shown by any test has its texts (D09) --------------------
+# ---- every dialog shown by any test has its texts -------------------------
 
 TRANSLATIONS = {
     language: json.loads(Path(ROOT, 'custom_components/cosa_local/translations', f'{language}.json').read_text('utf-8'))

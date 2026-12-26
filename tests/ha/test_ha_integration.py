@@ -4,6 +4,7 @@ Run: pytest tests/ha  (needs homeassistant + pytest-homeassistant-custom-compone
 """
 
 import asyncio
+import hmac
 import json
 import socket
 import ssl
@@ -107,7 +108,7 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
 
     # Options menu for an automatic entry.
     menu = await hass.config_entries.options.async_init(entry.entry_id)
-    assert menu['step_id'] == 'connect'  # opened by the page right after setup (F02)
+    assert menu['step_id'] == 'connect'  # opened by the page right after setup
     hass.config_entries.options.async_abort(menu['flow_id'])
     menu = await hass.config_entries.options.async_init(entry.entry_id)
     assert menu['type'] is FlowResultType.MENU and menu['step_id'] == 'init_waiting'
@@ -476,38 +477,40 @@ async def test_flow_entry_and_live_device(hass, monkeypatch, socket_enabled):
     # State and pairing persisted privately for the next start.
     store = ds.DeviceStore(directory)
     profile = await hass.async_add_executor_job(store.load)
-    assert profile['peer']['client_id'] == 'cosa-client'
+    assert profile['login']['client_id'] == 'cosa-client'
+    assert profile['peer'] is None
     saved = await hass.async_add_executor_job(store.load_state)
     assert saved['endpoint']['homeTemperature'] == PROFILES['home']
     assert saved['endpoint']['customTemperature'] == 22.4
 
-    def seed_previous_version_profile():
-        profile['peer'] = {
-            'client_id': 'cosa-client',
-            'credential_digest_sha256': 'aa' * 32,
-            'credential_salt': 'bb' * 32,
+    # An entry with a plain digest: the paired device logs in without any help, and its login is renewed.
+    def profile_with_a_plain_digest():
+        salt, data = b'k' * 32, w.text_field(E) + w.field_bytes(b'device-secret')
+        old = {
+            **{key: value for key, value in profile.items() if key != 'login'},
+            'peer': {
+                'client_id': 'cosa-client',
+                'credential_digest_sha256': hmac.new(salt, data, 'sha256').hexdigest(),
+                'credential_salt': salt.hex(),
+            },
         }
-        profile['services']['clients'] = ['127.0.0.1']
-        ds.write_private(directory, 'device.json', json.dumps(profile).encode())
+        ds.write_private(directory, 'device.json', json.dumps(old).encode())
 
-    await hass.async_add_executor_job(seed_previous_version_profile)
-    assert await hass.config_entries.async_setup(entry.entry_id)
-    runtime = entry.runtime_data
-    assert runtime.pairing_ip == '127.0.0.1'
-    assert not runtime.diagnostics()['pairing_open']
-    _reader, rejected, ack = await device_login(port)
-    assert ack == (0x20, b'\x00\x05')
-    rejected.close()
-    runtime.open_pairing()
-    _reader, paired, ack = await device_login(port)
-    assert ack == (0x20, b'\x00\x00')
-    await runtime._pair_task
-    saved_profile = await hass.async_add_executor_job(store.load)
-    assert 'pairing_required' not in saved_profile
-    assert 'credential_digest_sha256' not in saved_profile['peer']
-    assert ds.DeviceStore.peer_auth(saved_profile).accepts(w.Connect('cosa-client', E, b'device-secret', 60))
-    paired.close()
-    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_add_executor_job(profile_with_a_plain_digest)
+    for start in ('updated', 'restarted'):
+        assert await hass.config_entries.async_setup(entry.entry_id), start
+        runtime = entry.runtime_data
+        assert not runtime.diagnostics()['pairing_open']
+        _reader, refused, ack = await device_login(port, b'other-secret')
+        assert ack == (0x20, b'\x00\x05')
+        refused.close()
+        _reader, wr, ack = await device_login(port)
+        assert ack == (0x20, b'\x00\x00')
+        wr.close()
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        renewed = await hass.async_add_executor_job(store.load)
+        assert renewed['peer'] is None
+        assert ds.DeviceStore.peer_auth(renewed).accepts(w.Connect('cosa-client', E, b'device-secret', 60))
     assert await hass.async_add_executor_job(store.load_state) == saved
     await hass.async_add_executor_job(request_cleanup)
 
@@ -688,7 +691,7 @@ async def test_startup_file_that_was_not_imported_raises_no_notice(hass, name, c
     remove = await bootstrap_issue(hass, entry, entry.runtime_data)
     try:
         assert ir.async_get(hass).async_get_issue(DOMAIN, 'bootstrap_file_' + entry.entry_id) is None
-        if name is not None:  # a dialog left open from an earlier version does not delete it either
+        if name is not None:  # a dialog that was left open does not delete it either
             flow = BootstrapFileFlow(entry.entry_id)
             flow.hass = hass
             assert (await flow.async_step_confirm({}))['reason'] == 'file_changed'

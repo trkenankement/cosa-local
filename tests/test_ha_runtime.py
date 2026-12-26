@@ -6,11 +6,11 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from custom_components.cosa_local.ha_runtime import OldEntryError, create_runtime
+from custom_components.cosa_local.ha_runtime import create_runtime
+from custom_components.cosa_local.private import EntryStoreError
 from custom_components.cosa_local.private import (
     create_entry_directory,
     entry_directory,
-    EntryStoreError,
     remove_entry_directory,
 )
 from custom_components.cosa_local.protocol_core.pending_file import FilePendingStore
@@ -51,10 +51,9 @@ class EntryRuntimeTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(Unavailable):
             await r.execute('window_duration', minutes=30)
 
-    async def test_entry_approved_by_hand_is_refused(self):
-        """Versions before 1.0 kept such an entry's files elsewhere and never stored a format."""
+    async def test_entry_of_an_unknown_format_is_refused(self):
         self.data = {'kind': 'device', 'storage': self.token, 'profile': 'home'}
-        with self.assertRaises(OldEntryError):
+        with self.assertRaises(EntryStoreError):
             await self.start()
 
     async def test_demo_four_operations(self):

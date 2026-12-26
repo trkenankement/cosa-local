@@ -190,7 +190,7 @@ class ReleaseTests(ControllerCase):
 
 
 class WaitingServiceCallTests(ControllerCase):
-    """A39: a service call made while our own program save is running."""
+    """A service call made while our own program save is running."""
 
     async def asyncSetUp(self):
         await super().asyncSetUp()

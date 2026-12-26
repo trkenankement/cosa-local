@@ -1,10 +1,9 @@
-"""Without an unconfirmed write every message equals the one version 1.1.0 sent.
+"""Without an unconfirmed write every message equals the recorded one.
 
-``startup_messages_1_1_0.json`` holds what commit d83a6ab, the code of 1.1.0,
-sent in these scenarios: all server packets after the login, in their order.
-Only the real thermostat could tell whether another order or content is safe,
-so a difference here must be a deliberate decision. To record, run this file
-with ``COSA_RECORD=<file>`` in a checkout of that commit.
+``startup_messages.json`` holds all server packets after the login in these
+scenarios, in their order. The real thermostat works with them; only it could
+tell whether another order or content is safe, so a difference here must be a
+deliberate decision. To record anew, run this file with ``COSA_RECORD=<file>``.
 """
 
 import asyncio
@@ -20,7 +19,7 @@ from custom_components.cosa_local.protocol_core import protocol as p
 from custom_components.cosa_local.protocol_core.bootstrap import AutoStartup, DeviceState, fresh_template
 from tests import test_local_auto as auto
 
-RECORDED = Path(__file__).with_name('startup_messages_1_1_0.json')
+RECORDED = Path(__file__).with_name('startup_messages.json')
 NOON = datetime(2026, 12, 7, 12, tzinfo=timezone.utc)
 
 

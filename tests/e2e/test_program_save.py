@@ -403,7 +403,7 @@ def test_service_call_is_refused_after_a_change_at_the_thermostat(ha, browser):
     wait_in_sync(ha, browser)
 
 
-# ---- target temperature while the program uses Custom ----------------------
+# ---- target temperature while the program uses Custom ---------------------
 
 
 def test_target_with_custom_in_the_program(ha, browser):

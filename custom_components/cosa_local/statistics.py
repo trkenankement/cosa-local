@@ -14,7 +14,7 @@ OUTDOOR = SIZE_V1  # outdoor C*s and its covered seconds (version 2)
 SIZE = SIZE_V1 + 2
 SIGNED = (4, 5, OUTDOOR)  # room, target and outdoor sums may be negative
 LONGEST_RANGE = 1096  # days that one answer can cover: three years
-UNLIMITED = 36500  # days; the choice without a limit, harmless for an older version that takes it literally
+UNLIMITED = 36500  # days; stored for the choice without a limit
 MAX_GAP = 90
 MIN_CYCLES = 3
 MIN_CYCLE_SHARE = 0.8
@@ -475,6 +475,6 @@ class LocalStatistics:
 
 
 def kept_days(options) -> float:
-    """The chosen retention. 367 was the longest choice up to 1.3.3 and now also means without a limit."""
+    """The chosen retention; 367 days and more mean without a limit."""
     days = options.get('history_days', UNLIMITED)
     return days if days < 367 else math.inf

@@ -1,4 +1,4 @@
-"""The texts of dialogs, notices and errors (D09).
+"""The texts of dialogs, notices and errors.
 
 Same keys and placeholders in both languages: test_release_consistency.py.
 Whether every dialog a test opens has its texts: tests/ha/conftest.py.
@@ -19,7 +19,7 @@ ERROR_CLASSES = (
     'ConfigEntryNotReady',
     'ConfigEntryAuthFailed',
 )
-# English texts still written in the code (E12). Do not add any.
+# English texts still written in the code: do not add any.
 # Words that mean nothing to someone who only wants to heat their home.
 TECHNICAL = {
     'tr': r'\b(HA|TLS|MQTT|DHCP|bootstrap|router|endpoint|token|broker|servis\w*|provizyon\w*|pencere açık|entity|entegrasyon girdisi)\b',
@@ -102,7 +102,7 @@ class TranslationTests(unittest.TestCase):
         self.assertEqual(found, set())
 
     def test_number_fields_name_their_range(self):
-        """H10: the range is in the help text, and it is the one that is checked."""
+        """The range is in the help text, and it is the one that is checked."""
         for language in ('en', 'tr'):
             step = texts(language)['options']['step']['flow']
             helps = {**step['data_description'], **step['sections']['flow_advanced']['data_description']}

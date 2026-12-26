@@ -653,9 +653,6 @@
     "store_invalid": {
       "message": "Cosa Local'in dosyaları bozuk ya da okunamıyor. Bir yedeğiniz varsa onu geri yükleyin; yoksa kaydı silip Cosa'yı yeniden kurun."
     },
-    "entry_too_old": {
-      "message": "Bu kayıt Cosa Local'in 1.0'dan önceki bir sürümünden kalma ve artık desteklenmiyor. Kaydı silip Cosa'yı yeniden ekleyin."
-    },
     "listen_address_unavailable": {
       "message": "Home Assistant'ın adresi değişmiş. ⋮ menüsünden Yeniden yapılandır'ı seçip yeni adresi yazın; ayrıntılar Ayarlar → Onarımlar sayfasında."
     },
