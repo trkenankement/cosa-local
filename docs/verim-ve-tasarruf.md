@@ -35,9 +35,9 @@ Sınır: PRISM'de parametreler tek tek yaklaşık %5-10 belirsizdir ve birbirler
 
 ### Isıtma süresinin sınırları
 
-Cosa Local termostatın ısı talebini izler. Bu süre brülörün gerçek yanma süresinden farklı olabilir. 1.3.3 ile aynı değer art arda gelse bile her geçerli gözlem aralığı saatlik toplama bellekte hemen eklenir. Diske yazma sıklığı değişmez. Kapanışta son geçerli gözleme kadar olan bölüm saklanır. Yeniden başlatma, geçersiz örnek ve 90 saniyeyi aşan örnek aralıkları üzerinden süre taşınmaz. Ani güç kaybında diske henüz yazılmamış bölüm kaybolabilir.
+Cosa Local termostatın ısı talebini izler. Bu süre brülörün gerçek yanma süresinden farklı olabilir. Aynı değer art arda gelse bile her geçerli gözlem aralığı saatlik toplama bellekte hemen eklenir. Diske yazma sıklığı değişmez. Kapanışta son geçerli gözleme kadar olan bölüm saklanır. Yeniden başlatma, geçersiz örnek ve 90 saniyeyi aşan örnek aralıkları üzerinden süre taşınmaz. Ani güç kaybında diske henüz yazılmamış bölüm kaybolabilir.
 
-Home Assistant geçmiş sensörü, kayıtlı açık durumunu bir sonraki durum değişikliğine kadar sayabilir. Home Assistant açık ısı talebi sırasında kapatılırsa yeni durum ancak açılışta kayda girebilir. Bu arada kombinin gerçekten çalışıp çalışmadığı bilinmez. Önceki sürümlerde eksik kalan süreler geriye dönük doldurulmaz.
+Home Assistant geçmiş sensörü, kayıtlı açık durumunu bir sonraki durum değişikliğine kadar sayabilir. Home Assistant açık ısı talebi sırasında kapatılırsa yeni durum ancak açılışta kayda girebilir. Bu arada kombinin gerçekten çalışıp çalışmadığı bilinmez.
 
 ## 2. Odayı 1 °C düşürmek
 
@@ -115,16 +115,9 @@ gaz     = Σ ısı_saat / η(T_dönüş)
 tasarruf = 1 − gaz_öneri / gaz_kombideki_değer
 ```
 
-1.3.2 ile dönüş tahmini için yalnızca peteklerin verebildiği ısı kullanılır. Oda daha fazla ısı istese de dönüş sıcaklığı bu nedenle daha aşağı çekilmez. Tasarruf hesabı iki ayarda da aynı ısının sağlanabildiğini varsayar. Düşük ayar yetersiz kalırsa bu tahmin geçerli olmaz.
+Dönüş tahmini için yalnızca peteklerin verebildiği ısı kullanılır. Oda daha fazla ısı istese de dönüş sıcaklığı bu nedenle daha aşağı çekilmez. Tasarruf hesabı iki ayarda da aynı ısının sağlanabildiğini varsayar. Düşük ayar yetersiz kalırsa bu tahmin geçerli olmaz.
 
-1.2.0 ve öncesi `L` yerine evin ihtiyacını kullanıyordu; ılık havada dönüş suyunu olduğundan sıcak gösteriyordu. Denetim: Salford/Nesta 2022'de 80 °C gidişte dönüş 55 °C iken, 50 °C gidiş için bu yasa 39,3 °C verir; ölçülen 38,4 °C'dir. Örnek ev (60/45, oda 21 °C, `g` 2,8 K) için 60 → 50 °C'nin kazancı:
-
-| Dışarısı | 1.2.0 | 1.3.0 | 1.3.2 |
-| ---: | ---: | ---: | ---: |
-| 0 °C | %4,3 | %3,8 | %2,5 |
-| 5 °C | %4,9 | %2,5 | %2,5 |
-| 10 °C | %3,5 | %2,5 | %2,5 |
-| 14 °C | %2,1 | %2,5 | %2,5 |
+Denetim: Salford/Nesta 2022'de 80 °C gidişte dönüş 55 °C iken, 50 °C gidiş için bu yasa 39,3 °C verir; ölçülen 38,4 °C'dir. Örnek evde (60/45, oda 21 °C, `g` 2,8 K) 60 → 50 °C'nin kazancı, dışarısı 0 ile 14 °C arasındayken %2,5'tir.
 
 Her kayıtlı saat için hem Cihaz sekmesinde önerilen petek suyuyla hem kombide elle ayarlı değerle hesaplanır, ısı ihtiyacıyla ağırlıklanır. Kombiye bir varlık üzerinden yazılıyorsa (elle ayar yoksa) karşılaştırma yapılmaz, yalnız öneriyle beklenen mevsim verimi gösterilir.
 

@@ -51,7 +51,7 @@ Tam durumdaki başlıca alanlar: `mode, option, targetTemperature, operationMode
 - Bu yüzden komutun değiştirebileceği alanların adları, komut gönderilmeden önce son bildirilen ayarlarla birlikte diske yazılır (`state.json`, `unconfirmed`). Onaydan sonra önce onaylanan ayar yazılır, sonra bekleyen yazma işareti kaldırılır.
 - Böyle bir yazmadan sonraki bağlantıda Cosa Local cihazın kendi bildirimini en çok 3 saniye bekler, sonra `config` gönderir. Cihazın bu sürede bildirmediği alanlardan yalnız adı yazılı olanlar çıkarılır. Haftalık modda onaylanmayan bir programda etkin profil ve hedef sıcaklık da çıkarılır. Bu sırada gelen istekler `config` sonrasında yanıtlanır.
 - Eksik `config` sonrasında cihaz 15 saniye içinde tam durumunu bildirmezse ya da üç bağlantı üst üste bu bildirim gelmeden koparsa `config` bir kez eksiksiz gönderilir. İlk bağlantıdan sonrakilerde 3 saniye beklenmez, çünkü cihaz `config` beklerken bağlantıyı kapatabilir. Bu durumda onaylanmayan değişiklik geri alınabilir; panel cihazın bildirdiği durumu gösterir.
-- Bekleyen yazma işareti var ama alan adı yoksa (ilk eşleştirme, eski sürümden geçiş) `config` hemen ve eksiksiz gönderilir. Onaylanmayan yazma yoksa bağlantı mesajları 1.1.0 ile aynıdır.
+- Bekleyen yazma işareti var ama alan adı yoksa (ör. ilk eşleştirme) `config` hemen ve eksiksiz gönderilir. Onaylanmayan yazma yoksa beklenmez ve hiçbir alan çıkarılmaz.
 - `deviceSetTemp` mesajının yalnız `config` içindeki sıcaklıklara yanıt olarak gelip gelmediği bilinmiyor. Bu sıra her iki olasılıkla da sahte cihazda sınandı. Gerçek termostatın eksik alanlı `config` mesajına nasıl davrandığı henüz denenmedi.
 
 ### Çocuk kilidi uzaktan değiştirilemiyor (2026-12-10 denemesi)
@@ -77,11 +77,11 @@ Cihaz 80 portunu yalnız kurulum modunda açar.
 
 Sunucu (2026-12-08 yoklaması) Express'tir ve **her yola ve her `Host` başlığına** `GET`/`HEAD` için aynı yanıtı verir, `POST` için 404 döner. HTTPS (443) yanıt vermez. Cosa Local'in saat hizmeti bu davranışı birebir taklit eder. Cihazın gönderdiği ilk istek satırı HA günlüğüne `Cosa Local clock request: GET / (host clock)` biçiminde yazılır. İstek başka bir sunucu adına yapıldıysa `host other` görünür; sonraki farklı istekler yalnızca hata ayıklama günlüğüne yazılır.
 
-### Havalandırma saati (1.2.1)
+### Havalandırma saati
 
-Alıcıya gönderilen `rollbackAt` mutlak bir zamandır. Cosa v5 üzerinde saat farkı +22 saniyeyken 15 dakikalık iki deneme yaklaşık 22–23 saniye erken bitti. Buna karşılık alıcının geri gönderdiği iki zaman da Unix saniyesi cinsinden 128'in katıydı. Bu, düşük zaman çözünürlüğüyle uyumlu bir gözlem. Üretici yazılımının nasıl yuvarladığını ve internet engelinin saat farkına neden olup olmadığını bilmiyoruz.
+Alıcıya gönderilen `rollbackAt` mutlak bir zamandır. Cosa v5 üzerinde saat farkı +22 saniyeyken, aşağıdaki düzeltme olmadan 15 dakikalık iki deneme yaklaşık 22–23 saniye erken bitti; düzeltmeyle fark [0,6 saniye](dogrulama.md#havalandırma) oldu. Buna karşılık alıcının geri gönderdiği iki zaman da Unix saniyesi cinsinden 128'in katıydı. Bu, düşük zaman çözünürlüğüyle uyumlu bir gözlem. Üretici yazılımının nasıl yuvarladığını ve internet engelinin saat farkına neden olup olmadığını bilmiyoruz.
 
-1.2.1, Home Assistant saatine seçilen süreyi ekler. Yalnızca komutu gönderirken bu bitişe cihaz saati eksi Home Assistant saati farkını ekler. Örneğin 15.25.23'te 15 dakika seçildiğinde panelin tahmini 15.40.23, +22 saniye ilerideki alıcıya gönderilen bitiş 15.40.45 olur. Fark yalnız `boot` kaynağından, aynı bağlantıda, en fazla altı saat önce ölçüldüyse ve mutlak değeri 60 saniyeyi geçmiyorsa kullanılır. Diğer durumlarda komut önceki gibi gönderilir.
+Cosa Local, Home Assistant saatine seçilen süreyi ekler. Yalnızca komutu gönderirken bu bitişe cihaz saati eksi Home Assistant saati farkını ekler. Örneğin 15.25.23'te 15 dakika seçildiğinde panelin tahmini 15.40.23, +22 saniye ilerideki alıcıya gönderilen bitiş 15.40.45 olur. Fark yalnız `boot` kaynağından, aynı bağlantıda, en fazla altı saat önce ölçüldüyse ve mutlak değeri 60 saniyeyi geçmiyorsa kullanılır. Diğer durumlarda komut düzeltme yapılmadan gönderilir.
 
 Ham `rollback_at` korunur. Panelin `ventilation_estimate` alanı yalnız onaylanan başlatmaya aittir. Oturum, mod veya zamanlayıcı değişince tahmin silinir. Tahmin dolunca otomatik durdurma komutu gönderilmez. Gerçek durum alıcının mod bildiriminden gelir.
 

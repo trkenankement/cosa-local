@@ -31,7 +31,7 @@ Home Assistant'ta **Ayarlar → Marketplace → Bağlantıdan ekle** yolundan `h
 
 Bir şey ters giderse pencere nedenini söyler ve yazdıklarınız durur; yalnız şifreyi yeniden yazarsınız. **Daha sonra yapacağım** derseniz bağlama adımı **Yapılandır** altında sizi bekler.
 
-Termostat kendi programını ve ayarlarını korur. Cosa hesabınız ya da konumunuz gerekmez. Termostat ile kontrol ünitesi birbirine eşli olmalıdır; üniteyi kuran kişi bunu yapmıştır. Bu yol 20 Aralık 2026'da önceki bir sürümle gerçek bir cihazda denendi ([doğrulama kaydı](dogrulama.md)).
+Termostat kendi programını ve ayarlarını korur. Cosa hesabınız ya da konumunuz gerekmez. Termostat ile kontrol ünitesi birbirine eşli olmalıdır; üniteyi kuran kişi bunu yapmıştır. Bu yol 20 Aralık 2026'da gerçek bir cihazda denendi ([doğrulama kaydı](dogrulama.md)).
 
 > [!IMPORTANT]
 > Cosa'nın ESPTouch kurulum yöntemi Wi-Fi şifresini kablosuz yayında şifrelemez. Kurulumu güvendiğiniz bir ortamda yapın. Ayrı bir cihaz ağı kullanıyorsanız Cosa'nın Home Assistant'a yerelden erişebildiğini doğrulayın. Entegrasyon Wi-Fi şifresini ayarlarında saklamaz. Ağ parolası değişirse Cosa'ya yeni bilgileri göndermeniz gerekir.
@@ -57,7 +57,7 @@ Her Cosa ayrı bir kayıttır ve Home Assistant'ın ayrı bir IP adresini ister.
 
 ## Bağlantıdan sonra
 
-- Sol menüde **Cosa Local** paneli görünür. Panel yalnız Home Assistant yöneticilerine açıktır.
+- Sol menüde **Cosa Local** paneli görünür. Panel yalnız Home Assistant yöneticilerine açıktır. Nasıl kullanıldığı [kullanım kılavuzunda](kullanim.md).
 - İlk oda ölçümü birkaç dakika gecikebilir; termostat pille çalışır ve seyrek bildirir.
 - Küçük bir sıcaklık değişikliği yapın, termostatın ekranında gördükten sonra geri alın.
 - Ardından [Cosa'nın internetini kapatın](tamamen-yerel.md).
@@ -70,14 +70,14 @@ Bütün ayarlar **Ayarlar → Cihazlar ve hizmetler → Cosa Local → Yapıland
 | Petek suyu sıcaklığı | [Öneri hesabı](petek-suyu-sicakligi.md) ve isteğe bağlı [kombiye yazma](otomatik-yazma.md) |
 | Haftalık program ve manuel mod | [Programı Home Assistant yürütsün](tamamen-yerel.md#3-programı-home-assistant-yürütsün) |
 | Gaz ve faturalar | [Enerji sayfasındaki gaz kaynağı](isi-karnesi.md#gaz-kaynağı) |
-| İstatistik ve depolama | [Kayıt aralığı ve saklama süresi](kullanim.md#geçmiş-ve-istatistikler) |
+| İstatistik ve depolama | [Kayıt aralığı ve saklama süresi](kullanim.md#kayıtların-saklanması) |
 | Cosa'ya Wi-Fi bilgilerini gönder | İlk bağlantı; Wi-Fi ya da Home Assistant'ın adresi değişince yeniden |
 | Cosa'nın bağlanmasına izin ver | Cosa bu adrese zaten yönlendirilmiş, ama bağlantısı kabul edilmiyorsa |
 | Yerel ad ve saat hizmeti | Yalnız [saati Home Assistant'tan vermek](tamamen-yerel.md#2-saati-home-assistanttan-vermek) isterseniz |
 
 ## Güncelleme
 
-1. [Sürüm notlarına](../CHANGELOG.md) bakın ve yapılandırmanızı yedekleyin. 1.0'dan önce elle onaylanarak eklenmiş bir kaydınız varsa 2.0.0 ve sonrası onu açmaz; **Cihazlar ve hizmetler** sayfasında kaydın yanında nedeni yazar. Geçmişini saklamak için güncellemeden önce CSV olarak indirin, sonra kaydı silip Cosa'yı yeniden ekleyin.
+1. [Sürüm notlarına](../CHANGELOG.md) bakın ve yapılandırmanızı yedekleyin.
 2. Sürümü **Ayarlar → Güncellemeler** veya **Marketplace → Cosa Local** üzerinden yükleyin. Yeni sürüm listede henüz görünmüyorsa Marketplace paket sayfasında gösterilen sürümü kontrol edin. Home Assistant isterse Core'u yeniden başlatın.
 3. Entegrasyon kaydını koruyun: bağlantı, ayarlar ve istatistikler ona bağlıdır. Termostat yeniden başlatmadan sonra kendiliğinden bağlanır.
 4. Paneli yenileyin. Alt kısımdaki çalışan sürümü, **Bağlı** durumunu, oda sıcaklığını, haftalık programı ve geçmiş grafiği kontrol edin.

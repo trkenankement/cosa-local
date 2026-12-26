@@ -2,7 +2,7 @@
 
 Cosa akıllı termostatı Home Assistant'a bağlayan, üreticinin bulutuna ihtiyaç duymayan özel entegrasyon.
 
-[English README](README.en.md)
+**[Kurulum](docs/kurulum.md)** · **[Kullanım kılavuzu](docs/kullanim.md)** · [English README](README.en.md)
 
 > [!NOTE]
 > **Resmî olmayan bir projedir.** Cosa Local, Cosa'nın üreticisiyle bağlantılı, onun tarafından onaylanmış ya da desteklenen bir ürün değildir. "Cosa" ve ilgili adlar sahiplerinindir. Cihazınızın yönlendirmesini değiştirirsiniz; bunu kendi sorumluluğunuzda yaparsınız ve garanti verilmez. Isıtma güvenliği her zaman kontrol ünitesinde ve kombide kalır. Geri dönüş adımları [kurulum rehberinde](docs/kurulum.md#resmi-uygulamaya-dönmek).
@@ -69,7 +69,7 @@ Yeni veya sıfırlanmış cihazı kurmak için Cosa hesabı ya da başlangıç d
 
 Ayrıntılı adımlar, sorun giderme ve geri dönüş: [kurulum rehberi](docs/kurulum.md). Yeni sürümler **Ayarlar → Güncellemeler** altında görünür.
 
-Sol menüdeki **Cosa Local** paneli yalnız Home Assistant yöneticilerine açıktır. Programı kaydetme, hedef sıcaklık ve istatistik ayarları [günlük kullanım](docs/kullanim.md) sayfasında.
+Sol menüdeki **Cosa Local** paneli yalnız Home Assistant yöneticilerine açıktır. Panelin, pencerenin ve kartın nasıl kullanıldığı [kullanım kılavuzunda](docs/kullanim.md) adım adım anlatılır.
 
 ## Tamamen yerel kullanım
 
@@ -87,12 +87,11 @@ Cihazı Home Assistant'a yönlendirmek tek başına yetmez. Modemden cihazın in
 
 ## Belgeler
 
+- **[Kullanım kılavuzu](docs/kullanim.md)**
 - [Kurulum ve güncelleme](docs/kurulum.md)
-- [Günlük kullanım: program, sıcaklık, istatistikler](docs/kullanim.md)
 - [Örnekler ve otomasyonlar](docs/ornekler.md)
 - [Tamamen yerel kullanım ve saat](docs/tamamen-yerel.md)
 - [Petek suyu sıcaklığı: formüller ve kaynaklar](docs/petek-suyu-sicakligi.md)
-- [Ekranlar: ne nerede, hangi düğme ne yapar?](docs/ekranlar.md)
 - [Isı karnesi, gaz ve faturalar](docs/isi-karnesi.md)
 - [Verim ve tasarruf tahmini](docs/verim-ve-tasarruf.md)
 - [Kombiye otomatik yazma kuralı](docs/otomatik-yazma.md)
@@ -104,11 +103,9 @@ Cihazı Home Assistant'a yönlendirmek tek başına yetmez. Modemden cihazın in
 
 ## Gerçek cihazda denenenler
 
-**2.0.0 güncellemesi:** 26 Aralık 2026'da Home Assistant 2026.12.3 üzerinde 1.3.3'ten yükseltildi. Yeniden başlatmadan sonra bağlantı, oda ve hedef sıcaklığı, haftalık programın görüntülenmesi ve geçmiş ısıtma grafiği kontrol edildi. Bu kontrolde termostata ayar yazılmadı. [Doğrulama kaydı](docs/dogrulama.md#v200)
+25–26 Aralık 2026'da Cosa v5 ve Home Assistant 2026.12.3 ile:
 
-25 Aralık 2026'da aynı modelde Cosa Local 1.2.0–1.3.3 ile yapılan denemeler:
-
-- **Güncelleme:** Home Assistant yeniden başlayınca termostat kendiliğinden bağlandı; yedi günlük program ve dört profil sıcaklığı korundu.
+- **Güncelleme:** Yeni sürüm kurulup Home Assistant yeniden başlayınca termostat kendiliğinden bağlandı; yedi günlük program ve dört profil sıcaklığı korundu.
 - **Isıtma:** Hedef 17 °C'den 23 °C'ye çıkınca termostat ısı istedi, haftalık programa dönünce istek bitti.
 - **Program:** Bir, iki, beş ve yedi günlük değişiklikler tek komutla kaydedildi; 672 zaman diliminin tamamı geri okundu.
 - **Havalandırma:** 15 dakikalık süre 14 dakika 59,4 saniyede kendiliğinden bitti.

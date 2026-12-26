@@ -2,7 +2,7 @@
 
 Cosa Local kombinin petek suyu sıcaklığını yalnız **siz bir `number` varlığı seçerseniz** değiştirir. Seçmediyseniz hiçbir şey yazılmaz; öneri yalnız sensörde ve panelde görünür. Bu sayfa seçtiğinizde ne olduğunu anlatır.
 
-Kural 1.0'ın sözleşmesidir: aşağıdaki davranış kasıtlıdır ve testlerle ([sürüm senaryoları](surum-senaryolari.md) A1-A5, G1-G2) korunur.
+Aşağıdaki davranış kasıtlıdır ve testlerle ([sürüm senaryoları](surum-senaryolari.md) A1-A5, G1-G2) korunur.
 
 ## Ne zaman yazar
 

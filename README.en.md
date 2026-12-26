@@ -40,7 +40,7 @@ No Cosa account and no startup file is needed; Home Assistant generates the devi
 
 Detailed steps, troubleshooting and the way back: [setup guide](docs/kurulum.md) (Turkish). New versions appear under **Settings → Updates**.
 
-The **Cosa Local** sidebar panel is available only to Home Assistant administrators. Saving the program, target temperature and statistics settings are described in [daily use](docs/kullanim.md) (Turkish).
+The **Cosa Local** sidebar panel is available only to Home Assistant administrators. The [user guide](docs/kullanim.md) (Turkish) explains the panel, the thermostat dialog and the card step by step.
 
 ## Fully local use
 
@@ -58,11 +58,9 @@ For most users **the thermostat's clock** is enough. If you have trouble with th
 
 ## Tested on a real thermostat
 
-**2.0.0 upgrade:** On 26 December 2026, Home Assistant 2026.12.3 was upgraded from Cosa Local 1.3.3 to 2.0.0. After a restart, we checked the connection, room and target temperature readings, the weekly program view, and historical heating charts. This check made no device settings changes. [Validation record](docs/dogrulama.md#v200) (Turkish).
+With a Cosa v5 and Home Assistant 2026.12.3 on 25 and 26 December 2026:
 
-Earlier tests on the same device model with Cosa Local 1.2.0–1.3.3 on 25 December 2026:
-
-- **Upgrade:** the thermostat reconnected by itself after the restart; the seven-day program and all four profile temperatures were kept.
+- **Update:** the thermostat reconnected by itself after a new version was installed and Home Assistant restarted; the seven-day program and all four profile temperatures were kept.
 - **Heating:** raising the target from 17 °C to 23 °C made the thermostat ask for heat; returning to the weekly program ended it.
 - **Program:** changes of one, two, five and seven days were each saved with one command; all 672 time slots were read back.
 - **Ventilation:** the 15-minute setting ended by itself after 14 minutes 59.4 seconds.
@@ -85,7 +83,7 @@ If you have another device, you can report your experience in an [issue](https:/
 
 ## Documentation
 
-Most pages are in Turkish: [install](docs/kurulum.md), [daily use](docs/kullanim.md), [examples and automations](docs/ornekler.md), [fully local use](docs/tamamen-yerel.md), [water temperature](docs/petek-suyu-sicakligi.md), [efficiency](docs/verim-ve-tasarruf.md), [heat report and gas](docs/isi-karnesi.md), [boiler write rule](docs/otomatik-yazma.md), [validation record](docs/dogrulama.md), [protocol](docs/protokol.md), [changelog](CHANGELOG.md). [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
+Most pages are in Turkish: [install](docs/kurulum.md), [user guide](docs/kullanim.md), [examples and automations](docs/ornekler.md), [fully local use](docs/tamamen-yerel.md), [water temperature](docs/petek-suyu-sicakligi.md), [efficiency](docs/verim-ve-tasarruf.md), [heat report and gas](docs/isi-karnesi.md), [boiler write rule](docs/otomatik-yazma.md), [validation record](docs/dogrulama.md), [protocol](docs/protokol.md), [changelog](CHANGELOG.md). [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
 
 ## Development
 

@@ -37,7 +37,7 @@ Isıtmanın kapalı olduğu tam saatlerde odanın saatte kaç derece soğuduğu.
 
 ## Isınma hızı
 
-Hedefin en az 1 °C altındayken başlayan her ısınma, oda hedefe 0,2 °C yaklaşana kadar ölçülür. Hedef değişirse, pencere açılırsa ya da kayıt kesilirse o ölçüm atılır. En az 3 ölçüm gerekir. Ölçümler 1.3.0 ile başlar; önceki kayıtlar saatlik ortalama olduğu için kullanılamaz.
+Hedefin en az 1 °C altındayken başlayan her ısınma, oda hedefe 0,2 °C yaklaşana kadar ölçülür. Hedef değişirse, pencere açılırsa ya da kayıt kesilirse o ölçüm atılır. En az 3 ölçüm gerekir.
 
 Kartın altındaki "ev yaklaşık 17:40 saatinde 22 °C olur" cümlesi bu ölçümlerden, odanın şimdiki sıcaklığından ve programdaki sıradaki ısıtmadan hesaplanır. En az 8 ölçüm farklı havalarda yapılmışsa dış sıcaklık da hesaba katılır. Tahmini bitişe kadar program hedefi değişirse saat gösterilmez. Ev çok erken ısınıyorsa programdaki saati geç, ısınmıyorsa erkene alabilirsiniz; Cosa Local bunu kendisi yapmaz.
 
